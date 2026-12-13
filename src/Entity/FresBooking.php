@@ -37,7 +37,8 @@ class FresBooking
     private $changeddate;
 
     /**
-     * @var integer $changedbyuserid
+     * ALT – nur noch mitgepflegt (= updatedByUserId), Rueckfall auf alten Code.
+     * Nicht direkt lesen/schreiben; wird ueber setUpdatedByUserId() gesetzt.
      */
     #[ORM\Column(name: 'changedByUserID', type: 'integer', nullable: true)]
     private $changedbyuserid;
@@ -49,10 +50,34 @@ class FresBooking
     private $createddate;
 
     /**
-     * @var integer $createdbyuserid
+     * ALT – enthaelt trotz des Namens den INHABER (= ownerUserId), nur noch mitgepflegt
+     * fuer den Rueckfall auf alten Code. Nicht direkt lesen/schreiben; wird ueber
+     * setOwnerUserId() gesetzt. Fuer "angelegt von" gilt createdByUserId.
      */
     #[ORM\Column(name: 'createdByUserID', type: 'integer', nullable: true)]
     private $createdbyuserid;
+
+    // --- Inhaber/Ersteller/Aenderung/Storno (docs/buchung-inhaber-plan.md) ---
+
+    /** Wem gehoert die Reservierung (fliegt/zahlt) – "Reserviert fuer". */
+    #[ORM\Column(name: 'owner_user_id', type: 'integer', nullable: true)]
+    private ?int $ownerUserId = null;
+
+    /** Wer hat die Reservierung angelegt – "Angelegt von". Altdaten: NULL (unbekannt). */
+    #[ORM\Column(name: 'created_by_user_id', type: 'integer', nullable: true)]
+    private ?int $createdByUserId = null;
+
+    /** Wer hat zuletzt geaendert – "Zuletzt geaendert von". */
+    #[ORM\Column(name: 'updated_by_user_id', type: 'integer', nullable: true)]
+    private ?int $updatedByUserId = null;
+
+    /** Storno-Zeitpunkt (Ortszeit wie itemstart). Altstornos: NULL (unbekannt). */
+    #[ORM\Column(name: 'cancelled_at', type: 'datetime', nullable: true)]
+    private ?\DateTime $cancelledAt = null;
+
+    /** Wer hat storniert. Altstornos: NULL (unbekannt). */
+    #[ORM\Column(name: 'cancelled_by_user_id', type: 'integer', nullable: true)]
+    private ?int $cancelledByUserId = null;
 
     /**
      * @var integer $aircraftid
@@ -164,24 +189,58 @@ class FresBooking
         return $this->changeddate;
     }
 
-    /**
-     * Set changedbyuserid
-     *
-     * @param integer $changedbyuserid
-     */
-    public function setChangedbyuserid($changedbyuserid)
+    /** Inhaber setzen; pflegt das alte Feld createdByUserID mit. */
+    public function setOwnerUserId(?int $userId): void
     {
-        $this->changedbyuserid = $changedbyuserid;
+        $this->ownerUserId     = $userId;
+        $this->createdbyuserid = $userId;   // uebergangsweise mitpflegen
     }
 
-    /**
-     * Get changedbyuserid
-     *
-     * @return integer 
-     */
-    public function getChangedbyuserid()
+    public function getOwnerUserId(): ?int
     {
-        return $this->changedbyuserid;
+        return $this->ownerUserId;
+    }
+
+    public function setCreatedByUserId(?int $userId): void
+    {
+        $this->createdByUserId = $userId;
+    }
+
+    public function getCreatedByUserId(): ?int
+    {
+        return $this->createdByUserId;
+    }
+
+    /** Letzten Aenderer setzen; pflegt das alte Feld changedByUserID mit. */
+    public function setUpdatedByUserId(?int $userId): void
+    {
+        $this->updatedByUserId = $userId;
+        $this->changedbyuserid = $userId;   // uebergangsweise mitpflegen
+    }
+
+    public function getUpdatedByUserId(): ?int
+    {
+        return $this->updatedByUserId;
+    }
+
+    /** Storno vermerken. Ein bereits vermerktes Storno wird nicht ueberschrieben. */
+    public function markCancelled(?int $byUserId): void
+    {
+        if ($this->cancelledAt !== null) {
+            return;
+        }
+        $this->cancelledAt       = new \DateTime();
+        $this->cancelledByUserId = $byUserId;
+    }
+
+    public function getCancelledAt(): ?\DateTime
+    {
+        return $this->cancelledAt;
+    }
+
+    public function getCancelledByUserId(): ?int
+    {
+        return $this->cancelledByUserId;
     }
 
     /**
@@ -202,26 +261,6 @@ class FresBooking
     public function getCreateddate()
     {
         return $this->createddate;
-    }
-
-    /**
-     * Set createdbyuserid
-     *
-     * @param integer $createdbyuserid
-     */
-    public function setCreatedbyuserid($createdbyuserid)
-    {
-        $this->createdbyuserid = $createdbyuserid;
-    }
-
-    /**
-     * Get createdbyuserid
-     *
-     * @return integer 
-     */
-    public function getCreatedbyuserid()
-    {
-        return $this->createdbyuserid;
     }
 
     /**

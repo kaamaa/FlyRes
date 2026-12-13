@@ -397,7 +397,7 @@ class Bookings
     {
       // Prüfen ober der Nutzer Adminstratir ist oder der Eigentümer der Buchung oder Fluglehrer der Buchung
       if (Users::isAdmin($em, $user) || 
-          $booking->getCreatedbyuserid() == $user->getId()|| 
+          $booking->getOwnerUserId() == $user->getId()|| 
           (Users::isFlightinstructor($em, $user->getId()) && $booking->getFlightinstructor() == $user->getId())) 
           return TRUE;
         else return FALSE;
@@ -460,7 +460,7 @@ class Bookings
       $querystring .= "(:booking_end > b.itemstart and :booking_end <= b.itemstop)) and "; 
       
       $querystring .= "b.clientid = :clientID and " . self::ACTIVE_STATUS_DQL . " and ";
-      $querystring .= "b.createdbyuserid = :flightinstructor and b.id <> :bookingID";
+      $querystring .= "b.ownerUserId = :flightinstructor and b.id <> :bookingID";
       
       $query = $em->createQuery($querystring)->setParameters(array('booking_start' => $newBooking->getItemstart(), 'booking_end' => $newBooking->getItemstop(),
                                                                    'flightinstructor' => $fid,
@@ -647,13 +647,13 @@ class Bookings
     if ($command == 'training') $querystring .= "and (b.flightpurposeid = 2 or b.flightpurposeid = 5 or b.flightinstructor IS NOT NULL) ";
     if ($command == 'own' or $command == 'own_history')
     {
-      $querystring .= " and b.createdbyuserid = :userid ";
+      $querystring .= " and b.ownerUserId = :userid ";
       $query = $em->createQuery($querystring)->setParameters(array('day_start' => $day_start, 'day_end' => $day_end, 'clientID' =>  $clientid, 'userid' => $userID));
     }
     elseif ($command == 'own_fi' or $command == 'own_fi_history')
     {
       // PWA "Meine Flüge": eigene Buchungen UND solche, in denen man als Fluglehrer zugewiesen ist
-      $querystring .= " and (b.createdbyuserid = :userid or b.flightinstructor = :userid) ";
+      $querystring .= " and (b.ownerUserId = :userid or b.flightinstructor = :userid) ";
       $query = $em->createQuery($querystring)->setParameters(array('day_start' => $day_start, 'day_end' => $day_end, 'clientID' =>  $clientid, 'userid' => $userID));
     }
       else  $query = $em->createQuery($querystring)->setParameters(array('day_start' => $day_start, 'day_end' => $day_end, 'clientID' =>  $clientid));
@@ -742,8 +742,8 @@ class Bookings
                                 'date' => $datestring,
                                 'start' => date_format($booking->getItemstart(), 'H:i'),
                                 'end' => date_format($booking->getItemstop(), 'H:i'),
-                                'userid' => $booking->getCreatedbyuserid(),
-                                'user' => Users::GetUserName($em, $clientid, $booking->getCreatedbyuserid()),
+                                'userid' => $booking->getOwnerUserId(),
+                                'user' => Users::GetUserName($em, $clientid, $booking->getOwnerUserId()),
                                 'flightinstructor' => Users::GetUserName($em, $clientid, $booking->getFlightinstructor()), 
                                 'flightpurpose' => FlightPurposes::GetFlightpurpose($em, $booking->getflightpurposeid()), 
                                 'isflighttraining' => FlightPurposes::IsSchulung($booking->getflightpurposeid()),
@@ -771,7 +771,7 @@ class Bookings
     $querystring .= "((b.itemstart <= :day_start and b.itemstop >= :day_end) or "; 
     //Buchungen finden: Buchung startet an oder und endet genau an dem Tag der angezeigt werden soll 
     $querystring .= "(b.itemstart >= :day_start and b.itemstart <= :day_end) or (b.itemstop >= :day_start and b.itemstop <= :day_end)) and "; 
-    $querystring .= "b.clientid = :clientID and (b.flightinstructor = :fiID or b.createdbyuserid = :fiID) and " . self::ACTIVE_STATUS_DQL . " and b.flightpurposeid <> :soloID ORDER BY b.itemstart";
+    $querystring .= "b.clientid = :clientID and (b.flightinstructor = :fiID or b.ownerUserId = :fiID) and " . self::ACTIVE_STATUS_DQL . " and b.flightpurposeid <> :soloID ORDER BY b.itemstart";
     $query = $em->createQuery($querystring)->setParameters(array('day_start' => $day_start, 
                                                                  'day_end' => $day_end, 
                                                                  'fiID' => $fiid, 
@@ -1006,7 +1006,7 @@ class Bookings
                 $timestr = date_format($start, 'H:i') . "-" . date_format($stop, 'H:i');
               }
               
-              $bookerName = $getName($booking->getCreatedbyuserid());
+              $bookerName = $getName($booking->getOwnerUserId());
               $tooltip .= $timestr
                        . " " . $bookerName
                        . " (" . $flightpurpose . ") "
@@ -1109,8 +1109,8 @@ class Bookings
                                'rowspan' => $rowspan, 
                                'start' => date_format($booking->getItemstart(), 'd.m.Y H:i'),
                                'end' => date_format($booking->getItemstop(), 'd.m.Y H:i'),
-                               'userid' => $booking->getCreatedbyuserid(),
-                               'user' => Users::GetUserName($em, $booking->getClientid(), $booking->getCreatedbyuserid()),
+                               'userid' => $booking->getOwnerUserId(),
+                               'user' => Users::GetUserName($em, $booking->getClientid(), $booking->getOwnerUserId()),
                                'flightpurpose' => FlightPurposes::GetFlightpurpose($em, $booking->getflightpurposeid()), 
                                'isflighttraining' => $isFlightTraining,
                                'flightinstructor' => $flightinstructor,
@@ -1121,11 +1121,13 @@ class Bookings
     return $bookingList;
   }
   
-  public static function DeleteBooking ($em, $clientid, $id)
+  public static function DeleteBooking ($em, $clientid, $id, ?int $byUserId = null)
   {
     $booking = $em->getRepository('App\Entity\FresBooking')->findOneBy(array('clientid' => $clientid, 'id' => $id));
     if ($booking)
     {
+      // Storno vermerken (docs/buchung-inhaber-plan.md); "geaendert von" bleibt wie bisher unberuehrt
+      $booking->markCancelled($byUserId);
       $booking->setStatus('storniert');
       $em->persist($booking);
       $em->flush();
@@ -1137,7 +1139,7 @@ class Bookings
     setlocale(LC_TIME, 'de_DE.UTF-8', 'de_DE@euro', 'de_DE', 'de', 'ge');
     if ($booking)
     {
-      $owner = Users::GetUserObject($em, $booking->getClientid(), $booking->getCreatedbyuserid());
+      $owner = Users::GetUserObject($em, $booking->getClientid(), $booking->getOwnerUserId());
       if ($owner)
       {
         $telhome = $owner->getPhoneNumberHome();
@@ -1170,16 +1172,20 @@ class Bookings
                             $prefix . 'flightinstructor' => Users::GetUserName($em, $booking->getClientid(), $booking->getFlightinstructor()),
                             $prefix . 'airfield' => Airfields::GetAirfield($em, $booking->getAirfieldid()),
                             $prefix . 'flightpurpose' => FlightPurposes::GetFlightpurpose($em, $booking->getflightpurposeid()), 
-                            $prefix . 'ReservedForUser' => Users::GetUserName($em, $booking->getClientid(), $booking->getCreatedbyuserid()),
+                            $prefix . 'ReservedForUser' => Users::GetUserName($em, $booking->getClientid(), $booking->getOwnerUserId()),
                             $prefix . 'ReservedAt' => date_format($booking->getCreateddate(), 'd.m.Y H:i'),
-                            $prefix . 'ChangedFromUser' => Users::GetUserName($em, $booking->getClientid(), $booking->getChangedbyuserid()),
+                            $prefix . 'ChangedFromUser' => Users::GetUserName($em, $booking->getClientid(), $booking->getUpdatedByUserId()),
                             $prefix . 'ChangedAt' => $changedate,
+                            // Inhaber/Ersteller/Storno (docs/buchung-inhaber-plan.md); leer = unbekannt (Altdaten)
+                            $prefix . 'CreatedByUser' => Users::GetUserName($em, $booking->getClientid(), $booking->getCreatedByUserId()),
+                            $prefix . 'CancelledByUser' => Users::GetUserName($em, $booking->getClientid(), $booking->getCancelledByUserId()),
+                            $prefix . 'CancelledAt' => $booking->getCancelledAt() ? date_format($booking->getCancelledAt(), 'd.m.Y H:i') : '',
                             $prefix . 'start' => $datestart,
                             $prefix . 'end' => $dateend,
                             $prefix . 'telhome' => $telhome,
                             $prefix . 'teloffice' => $teloffice,
                             $prefix . 'telmobile' => $telmobile,
-                            $prefix . 'mail' => Users::GetUserMailaddress($em, $booking->getClientid(), $booking->getCreatedbyuserid()),
+                            $prefix . 'mail' => Users::GetUserMailaddress($em, $booking->getClientid(), $booking->getOwnerUserId()),
                             $prefix . 'description' => $booking->getDescription(),
                             $prefix . 'EmailInfoIntern' => $emailInfoIntern,
                             $prefix . 'EmailInfoExtern' => $emailInfoExtern,
@@ -1252,9 +1258,9 @@ class Bookings
       $mailExtern = explode(",", trim($data['primary_' . 'EmailInfoExtern'], ' ,'));
     
     // alten und neuen Nutzer informieren
-    if ($newbooking) $mailNewOwner = Users::GetUserMailaddress($em, $newbooking->getClientid(), $newbooking->getCreatedbyuserid(), Users::const_Buchungsmail);
+    if ($newbooking) $mailNewOwner = Users::GetUserMailaddress($em, $newbooking->getClientid(), $newbooking->getOwnerUserId(), Users::const_Buchungsmail);
       else $mailNewOwner = '';
-    if ($oldbooking) $mailOldOwner = Users::GetUserMailaddress($em, $oldbooking->getClientid(), $oldbooking->getCreatedbyuserid(), Users::const_Buchungsmail);
+    if ($oldbooking) $mailOldOwner = Users::GetUserMailaddress($em, $oldbooking->getClientid(), $oldbooking->getOwnerUserId(), Users::const_Buchungsmail);
       else $mailOldOwner = '';  
       
     // alten und neuen Fluglehrer informieren

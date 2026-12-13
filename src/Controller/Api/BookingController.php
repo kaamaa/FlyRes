@@ -163,11 +163,13 @@ class BookingController extends ApiController
         $booking->setCreatedDate(new \DateTime('now'));
         $booking->setChangeddate(new \DateTime('now'));
         $booking->setStatus(0);
-        // Ersteller: standardmaessig der angemeldete Nutzer; Override nur fuer Admins.
+        // Inhaber ("Reserviert fuer"): standardmaessig der angemeldete Nutzer; Override nur fuer Admins.
+        // Ersteller ("Angelegt von") ist immer der angemeldete Nutzer.
         $createdFor = ($this->isGranted('ROLE_ADMIN') && !empty($data['createdForUserId']))
             ? (int) $data['createdForUserId']
             : $user->getId();
-        $booking->setCreatedbyuserid($createdFor);
+        $booking->setOwnerUserId($createdFor);
+        $booking->setCreatedByUserId((int) $user->getId());
 
         $errors = $this->applyAndValidate($booking, $data, $user, $em, true);
         if (!empty($errors)) {
@@ -223,7 +225,7 @@ class BookingController extends ApiController
         // booking_old fuer den Mailvergleich (Aenderungs-Mail)
         $bookingOld = clone $booking;
         $booking->setChangeddate(new \DateTime('now'));
-        $booking->setChangedbyuserid($user->getId());
+        $booking->setUpdatedByUserId((int) $user->getId());
 
         $errors = $this->applyAndValidate($booking, $data, $user, $em, false);
         if (!empty($errors)) {
@@ -272,10 +274,10 @@ class BookingController extends ApiController
             'bookingId'  => $id,
             'aircraftId' => $booking->getAircraftid(),
             'start'      => $booking->getItemstart()?->format('Y-m-d H:i'),
-            'owner'      => $booking->getCreatedbyuserid(),
+            'owner'      => $booking->getOwnerUserId(),
         ]);
 
-        Bookings::DeleteBooking($em, $user->getClientid(), $id);
+        Bookings::DeleteBooking($em, $user->getClientid(), $id, (int) $user->getId());
 
         return $this->json(['success' => true]);
     }
@@ -339,7 +341,7 @@ class BookingController extends ApiController
         if (!$isNew && !empty($data['createdForUserId'])) {
             $newOwner = (int) $data['createdForUserId'];
             if (Users::GetUserObject($em, $clientid, $newOwner)) {
-                $booking->setCreatedbyuserid($newOwner);
+                $booking->setOwnerUserId($newOwner);
             }
         }
 
@@ -374,7 +376,7 @@ class BookingController extends ApiController
         $licenceError = Licenses::CheckIfLicencesAreValid(
             $em,
             $clientid,
-            $booking->getCreatedbyuserid(),
+            $booking->getOwnerUserId(),
             Planes::GetAircraftTypeForAircraft($em, $booking->getAircraftid(), $clientid),
             $booking->getItemstart()->format('Y-m-d'),
             $isSchulung
@@ -440,6 +442,10 @@ class BookingController extends ApiController
             'reservedAt'      => $d['ReservedAt'],
             'changedBy'       => $d['ChangedFromUser'] ?: null,
             'changedAt'       => $d['ChangedAt'] ?: null,
+            // Neu (docs/buchung-inhaber-plan.md) – nur ergaenzt, bestehende Felder unveraendert
+            'createdBy'       => $d['CreatedByUser'] ?: null,
+            'cancelledBy'     => $d['CancelledByUser'] ?: null,
+            'cancelledAt'     => $d['CancelledAt'] ?: null,
             'phone'           => [
                 'home'   => $d['telhome'],
                 'office' => $d['teloffice'],

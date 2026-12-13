@@ -97,14 +97,14 @@ class ModernPreviewController extends AbstractController
                 'purpose'  => $label,
                 'kind'     => $kindOf($label),
                 'fi'       => $b->getFlightinstructor() ? Users::GetUserName($em, $clientid, $b->getFlightinstructor()) : '',
-                'pilot'    => Users::GetUserName($em, $clientid, $b->getCreatedbyuserid()),
+                'pilot'    => Users::GetUserName($em, $clientid, $b->getOwnerUserId()),
                 'desc'     => trim((string) $b->getDescription()),
             ];
         };
 
         // --- Meine naechsten Buchungen ---
         $myBookings = array_map($mapBooking, $em->createQuery(
-            "SELECT b FROM App\Entity\FresBooking b WHERE b.clientid = :cid AND b.createdbyuserid = :uid "
+            "SELECT b FROM App\Entity\FresBooking b WHERE b.clientid = :cid AND b.ownerUserId = :uid "
             . "AND b.itemstop >= :now AND $statusOk ORDER BY b.itemstart ASC"
         )->setParameter('cid', $clientid)->setParameter('uid', $myId)->setParameter('now', $now)
          ->setMaxResults(5)->getResult());
@@ -114,7 +114,7 @@ class ModernPreviewController extends AbstractController
         $openFi = [];
         if ($assignFiId) {
             $openFi = array_map($mapBooking, $em->createQuery(
-                "SELECT b FROM App\Entity\FresBooking b WHERE b.clientid = :cid AND b.createdbyuserid = :uid "
+                "SELECT b FROM App\Entity\FresBooking b WHERE b.clientid = :cid AND b.ownerUserId = :uid "
                 . "AND b.flightinstructor = :aid AND b.itemstop >= :now AND $statusOk ORDER BY b.itemstart ASC"
             )->setParameter('cid', $clientid)->setParameter('uid', $myId)->setParameter('aid', $assignFiId)
              ->setParameter('now', $now)->getResult());
@@ -323,9 +323,9 @@ class ModernPreviewController extends AbstractController
 
             // Top-10 Piloten/Flugschueler nach gebuchten Stunden (YTD)
             $topPilotRows = $conn->executeQuery(
-                "SELECT createdbyuserid AS uid, SUM(TIMESTAMPDIFF(MINUTE, itemstart, itemstop)) AS mins FROM FRes_booking "
+                "SELECT owner_user_id AS uid, SUM(TIMESTAMPDIFF(MINUTE, itemstart, itemstop)) AS mins FROM FRes_booking "
                 . "WHERE clientid = :cid AND $statusSql AND itemstart >= :from AND itemstart < :to "
-                . "GROUP BY createdbyuserid ORDER BY mins DESC LIMIT 10",
+                . "GROUP BY owner_user_id ORDER BY mins DESC LIMIT 10",
                 ['cid' => $clientid, 'from' => $yearStart->format('Y-m-d H:i:s'), 'to' => $now->format('Y-m-d H:i:s')]
             )->fetchAllAssociative();
             $stats['topPilots'] = $topList($topPilotRows, 'uid', fn ($id) => Users::GetUserName($em, $clientid, $id));
@@ -345,7 +345,7 @@ class ModernPreviewController extends AbstractController
             // Aktive/inaktive Mitglieder + Ø Stunden je aktivem Mitglied (rollierend 12 Monate)
             $min365 = $sumMin($yearAgo, $now);
             $activeMembers = (int) $scalarSql(
-                "SELECT COUNT(DISTINCT createdbyuserid) FROM FRes_booking WHERE clientid=:cid AND $statusSql AND itemstart>=:from AND itemstart<=:to",
+                "SELECT COUNT(DISTINCT owner_user_id) FROM FRes_booking WHERE clientid=:cid AND $statusSql AND itemstart>=:from AND itemstart<=:to",
                 ['from' => $fmt($yearAgo), 'to' => $fmt($now)]
             );
             $stats['activeMembers']   = $activeMembers;
@@ -354,7 +354,7 @@ class ModernPreviewController extends AbstractController
 
             // Aktive Flugschüler (Schulungsbuchung in 12 Monaten)
             $stats['activeStudents'] = (int) $scalarSql(
-                "SELECT COUNT(DISTINCT createdbyuserid) FROM FRes_booking WHERE clientid=:cid AND $statusSql AND flightpurposeid IN (2,5) AND itemstart>=:from AND itemstart<=:to",
+                "SELECT COUNT(DISTINCT owner_user_id) FROM FRes_booking WHERE clientid=:cid AND $statusSql AND flightpurposeid IN (2,5) AND itemstart>=:from AND itemstart<=:to",
                 ['from' => $fmt($yearAgo), 'to' => $fmt($now)]
             );
 
@@ -1005,7 +1005,7 @@ class ModernPreviewController extends AbstractController
     /**
      * Reservieren-Maske (modern, am Mobil-Frontend orientiert) – plus die
      * Felder aus dem klassischen Web-Formular, die der PWA fehlen:
-     * "Reserviert fuer" (createdbyuserid), E-Mail-Info intern (emailinfoi),
+     * "Reserviert fuer" (ownerUserId), E-Mail-Info intern (emailinfoi),
      * E-Mail-Info extern (emailinfoe). Reine Maske; Speichern folgt als
      * naechste Scheibe (Buchungsanlage mit Konflikt-/Lizenzpruefung).
      */
@@ -1042,7 +1042,7 @@ class ModernPreviewController extends AbstractController
                 'endTime'          => $b->getItemstop()->format('H:i'),
                 'description'      => (string) $b->getDescription(),
                 // Fuer "Reserviert fuer" + E-Mail-Empfaenger auch im Bearbeiten-Modus:
-                'createdForUserId' => (int) $b->getCreatedbyuserid(),
+                'createdForUserId' => (int) $b->getOwnerUserId(),
                 'emailInfoExtern'  => (string) $b->getEmailinfoe(),
                 'emailInternIds'   => Users::GetUserlistByMailadresses($em, (string) $b->getEmailinfoi(), $clientid),
             ];
@@ -1867,7 +1867,7 @@ class ModernPreviewController extends AbstractController
             $errors = [sprintf('%s hat noch %d offene Buchung(en). Bitte buche oder storniere sie zuerst – danach kannst du das Flugzeug löschen. Wenn es nur vorübergehend nicht fliegt, setze es stattdessen auf inaktiv.',
                                (string) $p->getKennung(), count($future))];
             foreach (array_slice($future, 0, 10) as $b) {
-                $errors[] = sprintf('%s – %s', $b->getItemstart()->format('d.m.Y H:i'), Users::GetUserName($em, $clientid, $b->getCreatedbyuserid()));
+                $errors[] = sprintf('%s – %s', $b->getItemstart()->format('d.m.Y H:i'), Users::GetUserName($em, $clientid, $b->getOwnerUserId()));
             }
             if (count($future) > 10) {
                 $errors[] = sprintf('… und %d weitere.', count($future) - 10);

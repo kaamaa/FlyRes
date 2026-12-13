@@ -130,7 +130,7 @@
       <label>Reserviert für</label>
       <div class="fr-ctrl">
         <span class="ic"><svg viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 4-6 8-6s8 2 8 6"/></svg></span>
-        <select name="createdbyuserid">
+        <select name="owner_user_id">
           {% for label, id in users %}<option value="{{ id }}" {{ id == (edit ? edit.createdForUserId : myId) ? 'selected' : '' }}>{{ label }}</option>{% endfor %}
         </select>
       </div>
@@ -385,7 +385,7 @@
     // (die Felder sind im Edit-Modus vorbefuellt).
     var emi=q('select[name="emailinfoi[]"]');
     var emails=emi?Array.prototype.slice.call(emi.selectedOptions).map(function(o){return parseInt(o.value,10);}):[];
-    body.createdForUserId=parseInt(val('select[name="createdbyuserid"]')||'0',10);
+    body.createdForUserId=parseInt(val('select[name="owner_user_id"]')||'0',10);
     body.emailInternUserIds=emails;
     body.emailInfoExtern=val('input[name="emailinfoe"]');
     return body;

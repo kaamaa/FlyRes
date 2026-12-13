@@ -43,7 +43,10 @@
       <div id="b_msg" class="fr-msg" hidden></div>
 
       <div class="fr-detmeta">
-        Reserviert von {{ ReservedForUser }} am {{ ReservedAt }}{% if ChangedAt %} · zuletzt geändert am {{ ChangedAt }}{% endif %}
+        Reserviert für {{ ReservedForUser }}
+        · angelegt {% if CreatedByUser %}von {{ CreatedByUser }} {% endif %}am {{ ReservedAt }}{% if not CreatedByUser %} (von: unbekannt){% endif %}
+        {%- if ChangedAt %} · zuletzt geändert {% if ChangedFromUser %}von {{ ChangedFromUser }} {% endif %}am {{ ChangedAt }}{% endif %}
+        {%- if CancelledAt %} · storniert {% if CancelledByUser %}von {{ CancelledByUser }} {% endif %}am {{ CancelledAt }}{% endif %}
       </div>
 
     </div>

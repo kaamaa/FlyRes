@@ -2,7 +2,7 @@
 
 **Stand:** 2026-12-13 · Vorbereitung für das Abrechnungssystem (`FlyRes_Implementierungsplan_2026-12-08.pdf`,
 Abschnitte 04/05: Codebefunde und Storno-Metadaten)
-**Status:** abgestimmt, **noch nicht umgesetzt** – Start erst nach Freigabe.
+**Status:** Phasen 1–5 **lokal umgesetzt und getestet (2026-12-13)**, noch nicht auf Prod. Phase 6 folgt später.
 **Vorbild:** Vorgehen wie beim Löschmodell (`docs/loeschmodell-plan.md`): SQL-Skripte, DB vor Code,
 Übernahme vor und nach dem Deploy, Vergleich alt/neu.
 
@@ -130,10 +130,50 @@ am Verhalten. Das wird wie beim Löschmodell per Vergleich alt/neu belegt.
 
 - **Buchungsdetails** (`booking.html.twig`): „Reserviert für X · angelegt von Y am Z" (bei Altdaten
   „angelegt von: unbekannt"). Dazu „Zuletzt geändert von W am …" und bei Stornos „Storniert von V am …".
-- **Historie** (Buchungen → Historie): Storno-Zeitpunkt und -Person anzeigen, wo bekannt.
-- **API:** zusätzlich `createdBy`, `updatedBy`, `cancelledAt`, `cancelledBy` ausgeben. `owner` bleibt.
+- ~~Historie~~ entfällt: Die Historie zeigt nur aktive Buchungen, stornierte erscheinen dort nicht.
+- **API:** zusätzlich `createdBy`, `cancelledAt` und `cancelledBy`. „Geändert von" gab es bereits als
+  `changedBy`. `owner` und `reservedFor` bleiben.
 - **Mails:** vorerst **unverändert** (Empfehlung). „Angelegt von" kann später in die Mail-Vorlage.
 - Design gemäß `docs/modern-design.md`.
+
+### Umsetzung 2026-12-13 (Phasen 1–5)
+
+- **SQL:** Schema, Prüfung und Übernahme lokal ausgeführt. Ergebnis: 42.746 Inhaber, 12.796
+  „geändert von", 0 Konflikte. Der zweite Lauf hat 0 Zeilen geändert, `changedDate` aller Buchungen
+  ist unverändert. Die Übernahme gleicht auch **abweichende** Werte an, damit der zweite Lauf auf Prod
+  Änderungen des alten Codes zwischen den Läufen nachzieht.
+- **`FresBooking`:** neue Felder. `setOwnerUserId()` und `setUpdatedByUserId()` pflegen die alten
+  Spalten automatisch mit, und die alten Getter/Setter sind **entfernt**. So kann kein Code das
+  irreführende Feld mehr lesen. `markCancelled()` überschreibt ein vorhandenes Storno nicht.
+- **Schreiben:** `Api/BookingController` (Anlegen, Bearbeiten, Inhaberwechsel, Stornieren) und
+  `Bookings::DeleteBooking()`.
+- **Lesen:** alle Stellen in `Bookings` und `ModernPreviewController` (DQL `b.ownerUserId`, SQL
+  `owner_user_id`). Im Buchungsformular heißt das Feld jetzt `owner_user_id`, an die API geht es
+  weiter als `createdForUserId`.
+- **Anzeige:** Fußzeile der Buchungsdetails sowie die API-Felder `createdBy`, `cancelledBy` und
+  `cancelledAt`. Die Mails sind unverändert.
+- **Zeitzone geklärt:** PHP läuft auf Prod in Europe/Berlin. Das zeigt der Zeitstempel des
+  Server-Backups, 13:16:57 bei Abruf 13:17 Ortszeit. Nur lokal läuft PHP in UTC.
+- `src/hints` und `FresBooking.orm.xml` sind Notizen aus der Anfangszeit ohne Wirkung, das Mapping
+  läuft über Attribute.
+
+**Vergleich alt/neu.** Grundlage ist das Prod-Backup von 15:17 mit Löschmodell, „alt" ist `4a5fecb`
+(= Prod). Der Mailversand war aus.
+- 69 Routen × 4 Rollen. Unterschiede gibt es nur bei:
+  - Buchungsdetails (neue Fußzeile)
+  - API-Details (neue Felder hinten angehängt)
+  - Buchungsformular (Feldname)
+  - Umgebung: System-Logdatei sowie Stacktrace-Pfade auf den 403-Seiten
+- **Schreibtests** mit identischen Abläufen (Pilot bucht selbst, Admin bucht für andere,
+  Inhaberwechsel, Storno durch Pilot und Admin, doppeltes Storno, App-Token):
+  - Antwortcodes und IDs identisch
+  - alte Spalten identisch
+  - **Mail-Empfänger identisch**, ausgelesen aus dem Profiler
+  - Neue Felder wie erwartet: Inhaber, angelegt von, geändert von, storniert von. Ein zweites Storno
+    behält den ersten Zeitpunkt.
+- **Beobachtungen ohne Bezug zu dieser Änderung:** Stornierte Buchungen zeigen in der Detailansicht
+  weiter „Bearbeiten" und „Stornieren". Ein erneutes Stornieren verschickt die Storno-Mail erneut.
+  Beides ist Altverhalten.
 
 ## Phase 6 · Aufräumen (später, nach stabiler Laufzeit)
 
