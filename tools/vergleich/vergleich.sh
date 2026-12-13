@@ -86,7 +86,15 @@ log ""
 log "[1/5] Arbeitskopie fuer alt anlegen …"
 git -C "$PROJ" worktree add --detach "$WT" "$ALT_REF" >/dev/null 2>&1 || { log "FEHLER: worktree"; exit 2; }
 cp -R "$PROJ/vendor" "$WT/vendor" && cp "$PROJ/.env" "$WT/.env" && cp "$PROJ/.env.local" "$WT/.env.local" 2>/dev/null
-(cd "$WT" && composer dump-autoload -q) || { log "FEHLER: composer dump-autoload"; exit 2; }
+if cmp -s "$PROJ/composer.lock" "$WT/composer.lock"; then
+  (cd "$WT" && composer dump-autoload -q) || { log "FEHLER: composer dump-autoload"; exit 2; }
+else
+  # Paket-Update im Vergleich: alt bekommt die Paketversionen aus SEINEM composer.lock,
+  # sonst liefen beide Seiten mit den neuen Paketen und das Update bliebe ungeprueft.
+  log "  composer.lock unterscheidet sich -> alt installiert seine eigenen Paketversionen"
+  (cd "$WT" && composer install -q --no-scripts --no-interaction 2>/dev/null) || { log "FEHLER: composer install (alt)"; exit 2; }
+fi
+log "  Symfony alt: $(cd "$WT" && php bin/console --version 2>/dev/null | head -1)  neu: $(cd "$PROJ" && php bin/console --version 2>/dev/null | head -1)"
 
 # --- 2. Datenbanken ---
 log "[2/5] Datenbanken aus Backup aufbauen …"
