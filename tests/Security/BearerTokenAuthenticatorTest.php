@@ -115,6 +115,8 @@ class BearerTokenAuthenticatorTest extends TestCase
     public function testAuthenticateRejectsDeletedUser(): void
     {
         $user = $this->healthyUser();
+        // Loeschmodell: geloescht = is_deleted (wie Users::DeleteUser; status wird nur mitgepflegt)
+        $user->markDeleted(null);
         $user->setStatus('geloescht');
         $auth = $this->authenticatorForUser($user, clientActive: true);
 

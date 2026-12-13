@@ -27,6 +27,10 @@ Arbeit an modernen Seiten dort nachsehen.
 - Twig-Änderungen mit `php bin/console lint:twig <datei>` prüfen; danach
   `php bin/console cache:clear --env=dev`.
 - PHP-Lint: `php -l <datei>`.
+- Unit-Tests: `php bin/phpunit` (bzw. `composer test`) – schnell, ohne Datenbank.
+- Vor jeder Produktiv-Umstellung: Vergleich alt/neu mit `tools/vergleich/vergleich.sh`
+  (Prod-Stand gegen Arbeitsstand auf einer Backup-Kopie, inkl. Mail-Empfänger) – siehe
+  `tools/vergleich/README.md`.
 - Deploy: Dateien per Plesk/FTP hochladen, danach `var/cache/prod` leeren (gilt für Templates,
   CSS und PHP-Klassen – ein OPcache-Reset/PHP-FPM-Neustart ist nicht nötig). Datenbank-
   Änderungen als SQL-Skript in `sql/` **vor** dem Code-Upload. PWA → `cd frontend && npm run build`,

@@ -70,7 +70,8 @@
     "auto-scripts": {
       "cache:clear": "symfony-cmd",
       "assets:install %PUBLIC_DIR%": "symfony-cmd"
-    }
+    },
+    "test": "php bin/phpunit"
   },
   "config": {
     "allow-plugins": {

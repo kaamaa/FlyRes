@@ -1,13 +1,14 @@
 #!/usr/bin/env php
 <?php
 
-if (!file_exists(dirname(__DIR__).'/vendor/symfony/phpunit-bridge/bin/simple-phpunit.php')) {
-    echo "Unable to find the `simple-phpunit.php` script in `vendor/symfony/phpunit-bridge/bin/`.\n";
+// Startet das per Composer installierte PHPUnit (require-dev, Version 10).
+// Frueher lief hier simple-phpunit mit PHPUnit 9.5 – das startet unter PHP 8.5 nicht mehr.
+// Aufruf: php bin/phpunit   (oder: composer test)
+
+$phpunit = dirname(__DIR__).'/vendor/phpunit/phpunit/phpunit';
+if (!file_exists($phpunit)) {
+    echo "PHPUnit nicht gefunden – bitte zuerst 'composer install' ausfuehren.\n";
     exit(1);
 }
 
-if (false === getenv('SYMFONY_PHPUNIT_DIR')) {
-    putenv('SYMFONY_PHPUNIT_DIR='.__DIR__.'/.phpunit');
-}
-
-require dirname(__DIR__).'/vendor/symfony/phpunit-bridge/bin/simple-phpunit.php';
+require $phpunit;
