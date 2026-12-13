@@ -50,6 +50,15 @@ als inaktiv an. Danach erfolgt der Code-Upload.
   (Flugzeugliste, Formular-Hinweis, Mandanten-Zählung). Schreibabläufe und Mail-Empfänger sind
   identisch.
 
+## Produktion
+
+✅ **Datenbank am 2026-12-13 umgestellt:**
+- Backup 23:35: `flyres-prod-vor-flugzeug-inaktiv-2026-12-13_23-35.sql`, per Restore-Test geprüft
+  (19 Tabellen, 42.748 Buchungen, 26 Fremdschlüssel).
+- Vorher 9 gelöscht und 6 inaktiv, nachher 0 gelöscht und 14 inaktiv, das Duplikat ist entfernt.
+  Die Prüfsumme der Buchungen ist unverändert.
+- Code-Upload: steht noch aus.
+
 ## Hinweis
 
 D-EASX (Nr. 28) und der Platzhalter Nr. 14 verweisen auf den Platzhalter-Typ 9 „Unbekannt". Den
