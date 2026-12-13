@@ -171,9 +171,17 @@ am Verhalten. Das wird wie beim Löschmodell per Vergleich alt/neu belegt.
   - **Mail-Empfänger identisch**, ausgelesen aus dem Profiler
   - Neue Felder wie erwartet: Inhaber, angelegt von, geändert von, storniert von. Ein zweites Storno
     behält den ersten Zeitpunkt.
-- **Beobachtungen ohne Bezug zu dieser Änderung:** Stornierte Buchungen zeigen in der Detailansicht
-  weiter „Bearbeiten" und „Stornieren". Ein erneutes Stornieren verschickt die Storno-Mail erneut.
-  Beides ist Altverhalten.
+- **Altverhalten behoben (auf Martins Wunsch, 2026-12-13):** Stornierte Buchungen zeigten in der
+  Detailansicht weiter „Bearbeiten" und „Stornieren", und ein erneutes Stornieren verschickte die
+  Storno-Mail noch einmal. Jetzt prüft `Bookings::IsBookingActive()` zentral, mit derselben Statusliste
+  wie `ACTIVE_STATUS_*`:
+  - **Detailansicht:** keine Buttons, stattdessen ein Hinweis („storniert am … von …" bzw. „nicht mehr
+    aktiv, weil Nutzer/Flugzeug damals gelöscht").
+  - **API** `PATCH`/`DELETE`: HTTP 409 `not_active` mit passender Meldung, es geht keine Mail raus.
+  - **Bearbeiten-Seite:** leitet zur Detailansicht weiter.
+  - **PWA:** `canEdit=false`.
+  - Aktive Buchungen verhalten sich unverändert. Getestet mit storniert, `user_geloescht`, aktiv und
+    frisch storniert, dazu die PWA-Ansicht.
 
 ## Phase 6 · Aufräumen (später, nach stabiler Laufzeit)
 

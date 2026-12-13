@@ -1026,6 +1026,10 @@ class ModernPreviewController extends AbstractController
             if (!Bookings::IsAllowedtoChangeBooking($em, $loggedin_user, $b)) {
                 throw $this->createAccessDeniedException();
             }
+            // Stornierte/inaktive Buchungen sind nur noch lesbar -> zur Detailansicht (mit Hinweis)
+            if (!Bookings::IsBookingActive($b)) {
+                return $this->redirectToRoute('modern_booking', ['id' => $id]);
+            }
             // Vergangene Buchungen (Ende mehr als eine Woche her) nicht mehr bearbeitbar.
             if (!Bookings::IsBookingDateEditable($b)) {
                 throw $this->createAccessDeniedException('Buchungen, deren Ende mehr als eine Woche zurückliegt, können nicht mehr bearbeitet werden.');

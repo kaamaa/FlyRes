@@ -211,6 +211,13 @@ class BookingController extends ApiController
         if (!Bookings::IsAllowedtoChangeBooking($em, $user, $booking)) {
             return $this->json(['error' => 'forbidden'], 403);
         }
+        // Stornierte/inaktive Buchungen sind nur noch lesbar (verhindert auch doppelte Storno-Mails)
+        if (!Bookings::IsBookingActive($booking)) {
+            $msg = (string) $booking->getStatus() === 'storniert'
+                ? 'Diese Reservierung ist bereits storniert und kann nicht mehr geändert werden.'
+                : 'Diese Reservierung ist nicht mehr aktiv und kann nicht mehr geändert werden.';
+            return $this->json(['error' => 'not_active', 'errors' => [$msg]], 409);
+        }
         // Vergangene Buchungen (Ende mehr als eine Woche her) nicht mehr bearbeitbar –
         // Ausnahme: Admins duerfen sie noch korrigieren (z. B. tatsaechliche Zeiten).
         if (!Bookings::IsBookingDateEditable($booking) && !$this->isGranted('ROLE_ADMIN')) {
@@ -265,6 +272,13 @@ class BookingController extends ApiController
         }
         if (!Bookings::IsAllowedtoChangeBooking($em, $user, $booking)) {
             return $this->json(['error' => 'forbidden'], 403);
+        }
+        // Stornierte/inaktive Buchungen sind nur noch lesbar (verhindert auch doppelte Storno-Mails)
+        if (!Bookings::IsBookingActive($booking)) {
+            $msg = (string) $booking->getStatus() === 'storniert'
+                ? 'Diese Reservierung ist bereits storniert und kann nicht mehr geändert werden.'
+                : 'Diese Reservierung ist nicht mehr aktiv und kann nicht mehr geändert werden.';
+            return $this->json(['error' => 'not_active', 'errors' => [$msg]], 409);
         }
 
         // Erst Stornierungs-Mail (mit den noch vorhandenen Daten), dann loeschen – wie DeleteAction.

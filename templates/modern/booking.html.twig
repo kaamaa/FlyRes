@@ -18,6 +18,13 @@
     </div>
     <div class="fr-pbody">
 
+      {% if active is defined and not active %}
+      <div style="margin:0 0 14px;background:#fff6e9;border:1px solid #f0d59a;border-radius:12px;padding:12px 15px;color:#7a4f08;font-weight:700;font-size:13.5px;line-height:1.5;">
+        {% if status == 'storniert' %}Diese Reservierung ist storniert{% if CancelledAt %} (am {{ CancelledAt }}{% if CancelledByUser %} von {{ CancelledByUser }}{% endif %}){% endif %} und kann nicht mehr geändert werden.
+        {% else %}Diese Reservierung ist nicht mehr aktiv, weil {{ status == 'user_geloescht' ? 'der Nutzer' : 'das Flugzeug' }} damals gelöscht wurde. Sie bleibt nur zur Ansicht erhalten.{% endif %}
+      </div>
+      {% endif %}
+
       <div class="fr-detail">
         <div class="fr-kv full"><span class="k">Zeitraum</span><span class="v">{{ start }} – {{ end }}</span></div>
         <div class="fr-kv"><span class="k">Flugzeug</span><span class="v">{{ flugzeug }}</span></div>

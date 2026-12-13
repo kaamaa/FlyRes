@@ -42,6 +42,14 @@ class Bookings
   public const ACTIVE_STATUS_DQL   = "b.status <> 'storniert' AND b.status <> 'flugzeug_geloescht' AND b.status <> 'user_geloescht'";
   public const ACTIVE_STATUS_DQL_A = "a.status <> 'storniert' AND a.status <> 'flugzeug_geloescht' AND a.status <> 'user_geloescht'";
   public const ACTIVE_STATUS_SQL   = "status <> 'storniert' AND status <> 'flugzeug_geloescht' AND status <> 'user_geloescht'";
+  // Dieselbe Liste fuer Pruefungen in PHP (muss zu ACTIVE_STATUS_* passen).
+  public const INACTIVE_STATUSES   = ['storniert', 'flugzeug_geloescht', 'user_geloescht'];
+
+  /** Ist die Buchung noch aktiv (nicht storniert, nicht historisch geloescht)? Nur aktive sind aenderbar. */
+  public static function IsBookingActive ($booking): bool
+  {
+    return $booking !== null && !in_array((string) $booking->getStatus(), self::INACTIVE_STATUSES, true);
+  }
 
   public static $em;
   private $params;
@@ -1159,8 +1167,10 @@ class Bookings
       $changedate = $booking->getChangeddate();
       if (!empty($changedate)) $changedate = date_format($changedate, 'd.m.Y H:i');
       
-      if (Bookings::IsAllowedtoChangeBooking ($em, $user, Bookings::GetBookingObject ($em, $booking->getClientid(), $booking->getId()))) $modify = TRUE;
-        else $modify = FALSE; 
+      // Aendern/Stornieren nur bei aktiven Buchungen (stornierte bleiben nur lesbar)
+      $active = Bookings::IsBookingActive($booking);
+      if ($active && Bookings::IsAllowedtoChangeBooking ($em, $user, Bookings::GetBookingObject ($em, $booking->getClientid(), $booking->getId()))) $modify = TRUE;
+        else $modify = FALSE;
       
       $formatter = new \IntlDateFormatter('de_DE', \IntlDateFormatter::LONG, \IntlDateFormatter::NONE);
       $formatter->setPattern('eeee dd.MM.yyyy HH:mm');
@@ -1190,6 +1200,8 @@ class Bookings
                             $prefix . 'EmailInfoIntern' => $emailInfoIntern,
                             $prefix . 'EmailInfoExtern' => $emailInfoExtern,
                             $prefix . 'modify' => $modify,
+                            $prefix . 'active' => $active,
+                            $prefix . 'status' => (string) $booking->getStatus(),
                             // Bearbeiten zusaetzlich datumsabhaengig (Ende max. 1 Woche her)
                             $prefix . 'editable' => $modify && Bookings::IsBookingDateEditable($booking));
     }    
