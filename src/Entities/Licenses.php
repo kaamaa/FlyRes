@@ -7,20 +7,15 @@ use Symfony\Component\Mime\Address;
 
 class Licenses
 {
-  // Sentinel fuer "unbegrenzt gueltig": in der DB steht statt NULL das Datum
-  // 01.01.0000 (damit gefiltert werden kann). Verlagert aus LicenceController,
-  // da von Web-Frontend + Mailversand geteilt genutzt.
+  // "Unbegrenzt gueltig" steht im Feld validunlimited; validuntil ist dann NULL (seit 12/2026,
+  // sql/2026-12-nulldatum-*.sql). Frueher stand dort der Platzhalter 01.01.0000/00.00.0000 –
+  // ChangeValidUntil_Null() behandelt ihn zur Sicherheit weiter als "leer".
   const VAILD_UNTIL_NULL   = '01.01.0000';
   const VAILD_UNTIL_NULL_1 = '00.00.0000';
 
   // Loeschmodell: Lizenzen geloeschter Nutzer bleiben unveraendert stehen (wiederherstellbar),
   // sollen in Listen/Kennzahlen aber nicht mehr als aktiv erscheinen. DQL mit Alias 'b'.
   const ACCOUNT_NOT_DELETED_DQL = "b.accountid NOT IN (SELECT dla.id FROM App\Entity\FresAccounts dla WHERE dla.isDeleted = true)";
-
-  public static function ChangeValidUntil_NotNull()
-  {
-    return \DateTime::createFromFormat('d.m.Y', self::VAILD_UNTIL_NULL);
-  }
 
   public static function ChangeValidUntil_Null($validuntil)
   {
@@ -55,8 +50,6 @@ class Licenses
     {
       $licence->markDeleted($byUserId);
       $licence->setStatus('geloescht');   // uebergangsweise mitpflegen
-      if ($licence->getValidunlimited() == true)
-        $licence->setValiduntil (self::ChangeValidUntil_NotNull());
       $em->persist($licence);
       $em->flush();
     }

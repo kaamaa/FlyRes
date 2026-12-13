@@ -1220,7 +1220,7 @@ class ModernPreviewController extends AbstractController
 
         // --- Speichern ---
         if ($validunlimited) {
-            $ul->setValiduntil(Licenses::ChangeValidUntil_NotNull());
+            $ul->setValiduntil(null);   // unbegrenzt: kein Datum (frueher Platzhalter 0000-01-01)
         }
         // One-to-One-Beziehungen muessen gesetzt sein (sonst kein Persist)
         $ul->setUser(Users::GetUserObject($em, $clientid, $accountid));

@@ -71,7 +71,8 @@ class FresUserlicences
      *
      *
      */
-    #[ORM\Column(name: 'validuntil', type: 'date', nullable: false)]
+    // NULL bei unbegrenzt gueltigen Lizenzen (validunlimited=1); frueher Platzhalter 0000-01-01
+    #[ORM\Column(name: 'validuntil', type: 'date', nullable: true)]
     private $validuntil;
 
     /**
