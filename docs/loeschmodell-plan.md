@@ -134,6 +134,23 @@ Regeln:
   wiederholbar**, ändert beim zweiten Lauf nichts.
 - Die Daten werden zweimal übernommen: vor dem Code-Deploy und **noch einmal danach**. So kommen auch
   Löschungen dazu, die der alte Code in der Zwischenzeit gemacht hat.
+- `fres_note.changedDate` hat `ON UPDATE CURRENT_TIMESTAMP`. Der Backfill setzt die Spalte deshalb auf
+  ihren eigenen Wert, sonst würde das Änderungsdatum der Notizen verfälscht.
+- Alles läuft in **einer Transaktion**.
+
+✅ **Umgesetzt 2026-12-13**, lokal ausgeführt:
+
+| Tabelle | übernommen |
+|---|---|
+| fres_accounts | 592 (413 mit `deleted_at` aus dem Login, 179 ohne) |
+| fres_aircraft | 8 |
+| fres_aircrafttype | 0 |
+| fres_userlicences | 1.595 |
+| fres_licencetype | 2 |
+| fres_note | 9 |
+
+Zweiter Lauf: 0 Zeilen. Buchungsstatus und `changedDate` der Notizen sind vorher/nachher identisch.
+`deleted_at` liegt zwischen 2021-05-09 und 2026-11-09.
 
 ---
 
