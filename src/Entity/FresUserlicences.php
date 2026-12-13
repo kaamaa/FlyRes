@@ -16,6 +16,8 @@ use Sensio\Bundle\FrameworkExtraBundle\Configuration\Cache;
 #[ORM\Cache(usage: 'NONSTRICT_READ_WRITE')]
 class FresUserlicences
 {
+    use SoftDeletableTrait;
+
     /**
      * @var integer
      *

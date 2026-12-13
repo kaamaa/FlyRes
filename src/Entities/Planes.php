@@ -8,7 +8,35 @@ class Planes
 {
   const const_geloescht = 'geloescht';
   const const_inactive = 'inactive';
-  
+
+  /**
+   * Aktive Buchungen des Flugzeugs, die noch nicht vorbei sind (laufende zaehlen mit).
+   * Loeschmodell: Ein Flugzeug darf nur ohne solche Buchungen geloescht werden.
+   */
+  public static function GetFutureBookingsForPlane ($em, $clientid, $id)
+  {
+    $querystring = "SELECT b FROM App\Entity\FresBooking b WHERE b.clientid = :clientID and b.aircraftid = :id "
+                 . "and b.itemstop > :now and " . Bookings::ACTIVE_STATUS_DQL . " ORDER BY b.itemstart ASC";
+    $query = $em->createQuery($querystring)->setParameters(array('clientID' => $clientid, 'id' => $id, 'now' => new \DateTime()));
+    return $query->getResult();
+  }
+
+  /**
+   * Flugzeug logisch loeschen. Buchungen bleiben unveraendert (Historie).
+   * Vorher GetFutureBookingsForPlane() pruefen – diese Funktion prueft das nicht selbst.
+   */
+  public static function DeletePlane ($em, $clientid, $id, ?int $byUserId = null)
+  {
+    $plane = $em->getRepository('App\Entity\FresAircraft')->findOneBy(array('clientid' => $clientid, 'id' => $id));
+    if ($plane)
+    {
+      $plane->markDeleted($byUserId);
+      $plane->setStatus(Planes::const_geloescht);   // uebergangsweise mitpflegen
+      $em->persist($plane);
+      $em->flush();
+    }
+  }
+
   /**
    * Spaetester buchbarer Zeitpunkt (Start) fuer ein Flugzeug mit N Tagen
    * Vorausbuchung. Regel: es zaehlen ganze Tage; der aeusserste Tag (heute + N)

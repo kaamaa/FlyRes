@@ -16,6 +16,8 @@ use Sensio\Bundle\FrameworkExtraBundle\Configuration\Cache;
 #[ORM\Entity]
 class FresNote
 {  
+    use SoftDeletableTrait;
+
     /**
      * @var string $clientid
      */

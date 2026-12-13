@@ -72,25 +72,18 @@ class Users
     return NULL;  
   }
   
-  public static function DeleteUser ($em, $clientid, $id)
+  public static function DeleteUser ($em, $clientid, $id, ?int $byUserId = null)
   {
     $user = $em->getRepository('App\Entity\FresAccounts')->findOneBy(array('clientid' => $clientid, 'id' => $id));
     if ($user)
     {
-      Bookings::DeleteAllBookingsForAUser($em, $clientid, $id);
-      // Lizenzen des Nutzers ebenfalls soft-loeschen (sonst bleiben aktive
-      // Lizenzen an einem geloeschten Account haengen -> Karteileichen).
-      Licenses::DeleteAllLicencesForAUser($em, $clientid, $id);
-      $user->setStatus('geloescht');
-      // Wenn der Nutzer gelöscht wird muss der Username zur Anmedlung für neue Nutzer wieder freigegben werden
-      // Daher wird er umbenannt in 'geloescht_' . $datum . '_' . $username;
-      $timestamp = time();
-      $datum = date("d.m.Y_H:i",$timestamp);
-      $username = $user->getUsername();
-      $username = 'geloescht_' . $datum . '_' . $username;
-      $rest = substr($username, 0, 80); // Auf maximale Feldlänge von 80 kürzen
-      $user->setUsername($rest);
-      
+      // Loeschmodell (docs/loeschmodell-plan.md): NICHTS mehr ueberschreiben.
+      // Buchungen, Lizenzen und Login bleiben unveraendert -> Nutzer ist wiederherstellbar.
+      // Der Login bleibt reserviert (Unique-Index clientid+username).
+      // Anmeldung/Sitzung sperrt der FresUserProvider ueber is_deleted.
+      $user->markDeleted($byUserId);
+      $user->setStatus('geloescht');   // uebergangsweise mitpflegen (Rueckfall auf alten Code)
+
       $em->persist($user);
       $em->flush();
 
@@ -462,8 +455,8 @@ class Users
 
   public static function isDeleted ($user)
   {
-    if (strcmp($user->getStatus(), 'geloescht') == 0) return TRUE;
-      else return FALSE;
+    // Loeschmodell: is_deleted ist die Wahrheit (nicht mehr der Status-Text)
+    return $user->isDeleted();
   }
   
   

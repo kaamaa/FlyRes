@@ -24,14 +24,15 @@ class Notes
     return $em->getRepository('App\Entity\FresNote')->findOneBy(array('clientid' => $clientid, 'id' => $id));
   }
   
-  public static function DeleteNote ($em, $clientid, $id)
+  public static function DeleteNote ($em, $clientid, $id, ?int $byUserId = null)
   {
     $querystring = "SELECT b FROM App\Entity\FresNote b WHERE b.clientid = :clientID and b.id = :id and b.status <> '" . Notes::const_geloescht . "'";
     $query = $em->createQuery($querystring)->setParameters(array('clientID' =>  $clientid, 'id' => $id));
     $note = $query->getSingleResult();
     if ($note)
     {
-      $note->setStatus(Notes::const_geloescht);
+      $note->markDeleted($byUserId);
+      $note->setStatus(Notes::const_geloescht);   // uebergangsweise mitpflegen
       $em->persist($note);
       $em->flush();
     }

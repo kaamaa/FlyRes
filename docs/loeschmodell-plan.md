@@ -169,6 +169,27 @@ Zweiter Lauf: 0 Zeilen. Buchungsstatus und `changedDate` der Notizen sind vorher
 
 Alles pro Vorgang in **einer Transaktion**.
 
+✅ **Umgesetzt 2026-12-13.** Abweichungen und Ergänzungen:
+- Felder als gemeinsames Trait `src/Entity/SoftDeletableTrait.php` (`markDeleted()`, `restoreDeleted()`).
+- Pro Vorgang wird nur noch **ein** Datensatz geändert. Damit reicht der normale `flush()`, eine
+  zusätzliche Transaktion ist nicht nötig.
+- **Lizenzen gelöschter Nutzer** bleiben aktiv stehen. Damit sie nicht in Admin-Listen und
+  Kennzahlen auftauchen, gibt es den Filter `Licenses::ACCOUNT_NOT_DELETED_DQL`. Er greift im
+  Dashboard (ablaufende Lizenzen, Kennzahl), in der Lizenzliste und in der Lizenztypen-Nutzung. Dort
+  zählen solche Lizenzen als „früher". Auf den Altdaten ändert sich nichts: 0 aktive Lizenzen bei
+  gelöschten Nutzern.
+- Einen automatischen Versand von Lizenz-Ablaufmails gibt es nicht. Lizenz-Mails gehen nur beim
+  Bearbeiten raus.
+- `Users::isDeleted()` prüft jetzt `is_deleted`. **Folge für Prod:** Der Backfill muss vor dem
+  Code-Deploy gelaufen sein.
+
+Getestet über die echten Formulare mit temporären lokalen Daten:
+- Nutzer löschen → Buchung, Lizenz und Login bleiben unverändert, `deleted_by` ist gesetzt,
+  Anmeldung gesperrt.
+- Login-Konflikt → freundlicher Hinweis.
+- Flugzeug mit offener Buchung → abgelehnt mit Liste. Nach Storno → gelöscht, Buchung unverändert.
+- Notiz löschen setzt die Felder.
+
 ---
 
 ## Phase 5 · Wiederherstellen (Benutzer)

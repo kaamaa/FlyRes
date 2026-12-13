@@ -200,6 +200,11 @@ modern_aircraft_save:
     controller: App\Controller\ModernPreviewController::aircraftSave
     methods: POST
 
+modern_aircraft_delete:
+    path: /web/flugzeug/loeschen
+    controller: App\Controller\ModernPreviewController::aircraftDelete
+    methods: POST
+
 modern_aircraft_edit:
     path: /web/flugzeug/{id}
     controller: App\Controller\ModernPreviewController::aircraftEdit

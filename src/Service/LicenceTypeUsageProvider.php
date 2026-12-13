@@ -23,9 +23,11 @@ class LicenceTypeUsageProvider
     public function usage(): array
     {
         // Meistgenutzte Typen oben (aktive Inhaber, dann Gesamtnutzung).
+        // Loeschmodell: Lizenzen geloeschter Nutzer bleiben stehen, zaehlen aber als "frueher".
+        $deletedAcc = "ul.accountid IN (SELECT da.id FROM FRes_accounts da WHERE da.is_deleted = 1)";
         $sql = "SELECT lt.id, lt.categoryname, lt.longname, lt.status,
-            (SELECT COUNT(*) FROM FRes_userLicences ul WHERE ul.licenceid = lt.id AND (ul.status IS NULL OR ul.status <> 'geloescht')) AS aktiv,
-            (SELECT COUNT(*) FROM FRes_userLicences ul WHERE ul.licenceid = lt.id AND ul.status = 'geloescht') AS geloescht,
+            (SELECT COUNT(*) FROM FRes_userLicences ul WHERE ul.licenceid = lt.id AND (ul.status IS NULL OR ul.status <> 'geloescht') AND NOT $deletedAcc) AS aktiv,
+            (SELECT COUNT(*) FROM FRes_userLicences ul WHERE ul.licenceid = lt.id AND (ul.status = 'geloescht' OR $deletedAcc)) AS geloescht,
             (SELECT COUNT(*) FROM FRes_aircraftType2Licences a WHERE a.licenceid = lt.id) AS req
             FROM FRes_licenceType lt
             ORDER BY aktiv DESC, (aktiv + geloescht) DESC, req DESC, lt.categoryname ASC, lt.longname ASC";

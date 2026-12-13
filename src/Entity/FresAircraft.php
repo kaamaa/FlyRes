@@ -15,6 +15,8 @@ use Sensio\Bundle\FrameworkExtraBundle\Configuration\Cache;
 #[ORM\Cache(usage: 'NONSTRICT_READ_WRITE')]
 class FresAircraft
 {
+    use SoftDeletableTrait;
+
     /**
      * @var string $clientid
      */

@@ -13,6 +13,10 @@ class Licenses
   const VAILD_UNTIL_NULL   = '01.01.0000';
   const VAILD_UNTIL_NULL_1 = '00.00.0000';
 
+  // Loeschmodell: Lizenzen geloeschter Nutzer bleiben unveraendert stehen (wiederherstellbar),
+  // sollen in Listen/Kennzahlen aber nicht mehr als aktiv erscheinen. DQL mit Alias 'b'.
+  const ACCOUNT_NOT_DELETED_DQL = "b.accountid NOT IN (SELECT dla.id FROM App\Entity\FresAccounts dla WHERE dla.isDeleted = true)";
+
   public static function ChangeValidUntil_NotNull()
   {
     return \DateTime::createFromFormat('d.m.Y', self::VAILD_UNTIL_NULL);
@@ -44,12 +48,13 @@ class Licenses
     return $licence;
   }  
   
-  public static function DeleteLicence ($em, $clientid, $id)
+  public static function DeleteLicence ($em, $clientid, $id, ?int $byUserId = null)
   {
     $licence = $em->getRepository('App\Entity\FresUserlicences')->findOneBy(array('clientid' => $clientid, 'id' => $id));
     if ($licence)
     {
-      $licence->setStatus('geloescht');
+      $licence->markDeleted($byUserId);
+      $licence->setStatus('geloescht');   // uebergangsweise mitpflegen
       if ($licence->getValidunlimited() == true)
         $licence->setValiduntil (self::ChangeValidUntil_NotNull());
       $em->persist($licence);
@@ -57,19 +62,6 @@ class Licenses
     }
   }
 
-  // Alle Lizenzen eines Nutzers soft-loeschen (Status 'geloescht'). Wird beim
-  // Loeschen des Piloten aufgerufen, damit keine aktiven Lizenzen an einem
-  // geloeschten Account haengen bleiben. Bulk-UPDATE analog
-  // Bookings::DeleteAllBookingsForAUser – bereits geloeschte bleiben unberuehrt.
-  public static function DeleteAllLicencesForAUser ($em, $clientid, $accountid)
-  {
-    $querystring = "UPDATE App\Entity\FresUserlicences a SET a.status = 'geloescht' "
-                 . "WHERE a.clientid = :clientID and a.accountid = :accountID "
-                 . "and (a.status <> 'geloescht' or a.status IS NULL)";
-    $query = $em->createQuery($querystring)->setParameters(array('clientID' => $clientid, 'accountID' => $accountid));
-    $query->execute();
-  }
-  
   public static function PPL_Required_but_CR_Invalid ($em, $accountID, $aircraftTypeid, $reservationdate)
   {
     // Zunächst überprüfen, ob für das Flugzeug ein Class Rating SEP oder TMG benötigt
@@ -180,7 +172,7 @@ class Licenses
     return NULL;
   } 
   
-  public static function DeleteAircraftType ($em, $clientid, $id)
+  public static function DeleteAircraftType ($em, $clientid, $id, ?int $byUserId = null)
   {
     $aircrafttype = $em->getRepository('App\Entity\FresAircrafttype')->findOneBy(array('clientid' => $clientid, 'id' => $id));
     if ($aircrafttype)
@@ -188,7 +180,8 @@ class Licenses
       // Soft-Delete (rueckgaengig machbar): Status setzen statt physisch loeschen.
       // Die Lizenz-Zuordnungen (FresAircrafttype2licences) bleiben bewusst erhalten,
       // damit ein Wiederherstellen den Typ samt seinen Anforderungen zurueckbringt.
-      $aircrafttype->setStatus('geloescht');
+      $aircrafttype->markDeleted($byUserId);
+      $aircrafttype->setStatus('geloescht');   // uebergangsweise mitpflegen
       $em->persist($aircrafttype);
       $em->flush();
     }

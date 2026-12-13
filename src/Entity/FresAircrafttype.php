@@ -18,6 +18,8 @@ use App\Entity\FresAircrafttype2licences;
 #[ORM\Cache(usage: 'NONSTRICT_READ_WRITE')]
 class FresAircrafttype
 {
+    use SoftDeletableTrait;
+
     /**
      * @var integer
      *

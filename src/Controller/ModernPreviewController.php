@@ -228,6 +228,7 @@ class ModernPreviewController extends AbstractController
             $adminRows = $em->createQuery(
                 "SELECT b FROM App\Entity\FresUserlicences b WHERE b.clientid = :cid "
                 . "AND (b.status <> 'geloescht' OR b.status IS NULL) "
+                . "AND " . Licenses::ACCOUNT_NOT_DELETED_DQL . " "
                 . "AND (b.validunlimited = 0 OR b.validunlimited IS NULL) AND b.validuntil < :amber "
                 . "ORDER BY b.validuntil ASC"
             )->setParameter('cid', $clientid)->setParameter('amber', $amber)->setMaxResults(8)->getResult();
@@ -262,7 +263,7 @@ class ModernPreviewController extends AbstractController
                 'bookWeek'    => $countBookings($ws, $we),
                 'users'       => $scalar("SELECT COUNT(b.id) FROM App\Entity\FresAccounts b WHERE b.clientid = :cid AND (b.status <> 'geloescht' OR b.status IS NULL)", ['cid' => $clientid]),
                 'aircraft'    => $scalar("SELECT COUNT(b.id) FROM App\Entity\FresAircraft b WHERE b.clientid = :cid AND b.status <> 'geloescht' AND b.status <> 'inactive'", ['cid' => $clientid]),
-                'expiredLic'  => $scalar("SELECT COUNT(b.id) FROM App\Entity\FresUserlicences b WHERE b.clientid = :cid AND (b.status <> 'geloescht' OR b.status IS NULL) AND (b.validunlimited = 0 OR b.validunlimited IS NULL) AND b.validuntil < :today", ['cid' => $clientid, 'today' => $today]),
+                'expiredLic'  => $scalar("SELECT COUNT(b.id) FROM App\Entity\FresUserlicences b WHERE b.clientid = :cid AND (b.status <> 'geloescht' OR b.status IS NULL) AND " . Licenses::ACCOUNT_NOT_DELETED_DQL . " AND (b.validunlimited = 0 OR b.validunlimited IS NULL) AND b.validuntil < :today", ['cid' => $clientid, 'today' => $today]),
                 'locked'      => $scalar("SELECT COUNT(b.id) FROM App\Entity\FresAccounts b WHERE b.clientid = :cid AND b.islocked = 1 AND (b.status <> 'geloescht' OR b.status IS NULL)", ['cid' => $clientid]),
             ];
 
@@ -917,7 +918,8 @@ class ModernPreviewController extends AbstractController
         elseif ($scope === 'meine') { $filterUid = $myId; }
 
         $dql = "SELECT b FROM App\Entity\FresUserlicences b WHERE b.clientid = :cid "
-             . "AND (b.status <> 'geloescht' OR b.status IS NULL)";
+             . "AND (b.status <> 'geloescht' OR b.status IS NULL)"
+             . " AND " . Licenses::ACCOUNT_NOT_DELETED_DQL;
         if ($filterUid !== null) {
             $dql .= ' AND b.accountid = :uid';
         }
@@ -1265,7 +1267,7 @@ class ModernPreviewController extends AbstractController
             // Mailversand fehlgeschlagen – Lizenz wird trotzdem geloescht.
         }
 
-        Licenses::DeleteLicence($em, $clientid, $id);
+        Licenses::DeleteLicence($em, $clientid, $id, (int) $loggedin_user->getId());
         $audit->log('licence.delete', ['licenceId' => $id, 'accountId' => $accountid]);
 
         return $this->redirectToRoute('modern_licences', $accountid !== $myId ? ['scope' => 'alle'] : []);
@@ -1411,7 +1413,7 @@ class ModernPreviewController extends AbstractController
         $this->denyAccessUnlessGranted('ROLE_SYSTEM_ADMIN');
         $id = (int) $request->request->get('id', 0);
         if ($id) {
-            Licensetype::SetLicensetypeToInactive($em, $id);
+            Licensetype::SetLicensetypeToInactive($em, $id, (int) $loggedin_user->getId());
             $audit->log('licencetype.delete', ['licenceTypeId' => $id]);
         }
 
@@ -1693,7 +1695,7 @@ class ModernPreviewController extends AbstractController
             throw $this->createAccessDeniedException();
         }
 
-        Notes::DeleteNote($em, $clientid, $id);
+        Notes::DeleteNote($em, $clientid, $id, (int) $loggedin_user->getId());
 
         return $this->redirectToRoute('modern_notes');
     }
@@ -1847,6 +1849,45 @@ class ModernPreviewController extends AbstractController
         return $this->redirectToRoute('modern_aircraft');
     }
 
+    /** Flugzeug (soft) loeschen – nur ohne zukuenftige aktive Buchungen (Loeschmodell). */
+    public function aircraftDelete(Request $request, EntityManagerInterface $em, UserInterface $loggedin_user, \App\Service\AuditLogger $audit): Response
+    {
+        $this->denyAccessUnlessGranted('ROLE_SYSTEM_ADMIN');
+        $clientid = $loggedin_user->getClientid();
+
+        $id = (int) $request->request->get('id', 0);
+        $p  = $id ? Planes::GetPlaneObject($em, $clientid, $id, true) : null;
+        if (!$p) {
+            throw $this->createNotFoundException('Flugzeug nicht gefunden.');
+        }
+
+        $future = Planes::GetFutureBookingsForPlane($em, $clientid, $id);
+        if ($future) {
+            $errors = [sprintf('%s hat noch %d offene Buchung(en). Bitte buche oder storniere sie zuerst – danach kannst du das Flugzeug löschen. Wenn es nur vorübergehend nicht fliegt, setze es stattdessen auf inaktiv.',
+                               (string) $p->getKennung(), count($future))];
+            foreach (array_slice($future, 0, 10) as $b) {
+                $errors[] = sprintf('%s – %s', $b->getItemstart()->format('d.m.Y H:i'), Users::GetUserName($em, $clientid, $b->getCreatedbyuserid()));
+            }
+            if (count($future) > 10) {
+                $errors[] = sprintf('… und %d weitere.', count($future) - 10);
+            }
+            $values = [
+                'id'           => $p->getId(),
+                'kennung'      => (string) $p->getKennung(),
+                'name'         => (string) $p->getAircraft(),
+                'aircrafttype' => (int) $p->getAircrafttype(),
+                'advance'      => $p->getAdvancebooking(),
+                'active'       => ((string) $p->getStatus() !== Planes::const_inactive),
+            ];
+            return $this->renderAircraftForm($em, $loggedin_user, $values, $errors);
+        }
+
+        Planes::DeletePlane($em, $clientid, $id, (int) $loggedin_user->getId());
+        $audit->log('aircraft.delete', ['aircraftId' => $id, 'kennung' => (string) $p->getKennung()]);
+
+        return $this->redirectToRoute('modern_aircraft');
+    }
+
     private function renderAircraftForm(EntityManagerInterface $em, UserInterface $loggedin_user, array $values, array $errors): Response
     {
         $response = $this->render('modern/aircraft_form.html.twig', [
@@ -1939,7 +1980,7 @@ class ModernPreviewController extends AbstractController
 
         $id = (int) $request->request->get('id', 0);
         if ($id && $this->findAircraftType($em, $clientid, $id)) {
-            Licenses::DeleteAircraftType($em, $clientid, $id);
+            Licenses::DeleteAircraftType($em, $clientid, $id, (int) $loggedin_user->getId());
         }
 
         return $this->redirectToRoute('modern_aircraft', ['tab' => 'typen']);
@@ -2129,8 +2170,12 @@ class ModernPreviewController extends AbstractController
         if ($firstname === '') { $errors[] = 'Bitte einen Vornamen eingeben.'; }
         if ($lastname === '')  { $errors[] = 'Bitte einen Nachnamen eingeben.'; }
         if ($username === '')   { $errors[] = 'Bitte einen Nutzernamen eingeben.'; }
-        if ($id === 0 && $username !== '' && Users::GetUserObjectByName($em, $username, $clientid) !== null) {
-            $errors[] = 'Diesen Nutzernamen gibt es bereits.';
+        if ($id === 0 && $username !== '' && ($existing = Users::GetUserObjectByName($em, $username, $clientid)) !== null) {
+            // Loeschmodell: Login geloeschter Konten bleibt reserviert (wiederherstellbar)
+            $errors[] = Users::isDeleted($existing)
+                ? sprintf('Dieser Nutzername gehört zu einem gelöschten Konto (%s). Du kannst das Konto wiederherstellen oder einen anderen Namen wählen.',
+                          trim($existing->getFirstname() . ' ' . $existing->getLastname()))
+                : 'Diesen Nutzernamen gibt es bereits.';
         }
         if ($email === '' || !Users::IsMailListValid($email)) {
             $errors[] = 'Die Mailadresse ist nicht gültig.';
@@ -2221,7 +2266,7 @@ class ModernPreviewController extends AbstractController
         return $this->redirectToRoute('modern_users');
     }
 
-    /** Nutzer loeschen (Soft-Delete inkl. Buchungen – wie Users::DeleteUser). */
+    /** Nutzer loeschen (Soft-Delete, Buchungen/Lizenzen/Login bleiben – siehe Users::DeleteUser). */
     public function userDelete(Request $request, EntityManagerInterface $em, UserInterface $loggedin_user, \App\Service\AuditLogger $audit): Response
     {
         $this->denyAccessUnlessGranted('ROLE_SYSTEM_ADMIN');
@@ -2230,8 +2275,8 @@ class ModernPreviewController extends AbstractController
         $id = (int) $request->request->get('id', 0);
         if ($id && $id !== (int) $loggedin_user->getId()) {   // sich selbst nicht loeschen
             $u = Users::GetUserObject($em, $clientid, $id);
-            if ($u && (string) $u->getStatus() !== 'geloescht') {
-                Users::DeleteUser($em, $clientid, $id);
+            if ($u && !Users::isDeleted($u)) {
+                Users::DeleteUser($em, $clientid, $id, (int) $loggedin_user->getId());
                 $audit->log('user.delete', [
                     'targetUserId' => $id,
                     'targetName'   => trim($u->getFirstname() . ' ' . $u->getLastname()),

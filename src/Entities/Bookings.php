@@ -1132,16 +1132,6 @@ class Bookings
     }
   }
   
-  public static function DeleteAllBookingsForAUser ($em, $clientid, $userID)
-  {
-    //$querystring = "DELETE App\Entity\FresBooking a WHERE a.clientid = :clientID and a.createdbyuserid = :userID";
-    //$query = $em->createQuery($querystring)->setParameters(array('clientID' => $clientid, 'userID' => $userID));
-    //$query->execute();
-    $querystring = "UPDATE App\Entity\FresBooking a SET a.status = 'user_geloescht' WHERE a.clientid = :clientID and a.createdbyuserid = :userID";
-    $query = $em->createQuery($querystring)->setParameters(array('clientID' => $clientid, 'userID' => $userID));
-    $query->execute();
-  }
-  
   public static function GetBookingContent ($booking, $em, $user, $prefix = '')
   {
     setlocale(LC_TIME, 'de_DE.UTF-8', 'de_DE@euro', 'de_DE', 'de', 'ge');
