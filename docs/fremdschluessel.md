@@ -78,3 +78,13 @@ Den Upload deshalb trotzdem zügig nach Schritt 2 machen.
   Buchungen ist unverändert.
 - Upload (4 Dateien, inklusive Lizenz-Kopfzeile `04ffd66`) und `var/cache/prod` durch Martin. Das neue
   CSS ist live.
+
+## Nachtrag: Doctrine-Doppelbeschreibung bereinigt (2026-12-13, `6192311`)
+
+- `FRes_aircraftType2Licences` und `FRes_user2Functions` sind nur noch als Verknüpfung am Flugzeugtyp
+  bzw. am Konto gemappt. Die eigenen Entities sind entfernt. Damit läuft
+  `doctrine:schema:update --dump-sql` wieder.
+- **Nur zum Ansehen verwenden.** Es zeigt 92 historische Abweichungen, darunter fälschlich als OneToOne
+  gemappte Beziehungen, für die es UNIQUE-Indizes vorschlagen würde (siehe Warnung in `CLAUDE.md`).
+  Mögliche spätere Aufräumrunde: OneToOne → ManyToOne korrigieren und Indizes im Mapping deklarieren.
+- ✅ Am 2026-12-13 auf Produktion hochgeladen (reiner Code, keine DB-Änderung).
