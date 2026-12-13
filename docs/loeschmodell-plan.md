@@ -337,3 +337,15 @@ Spalten bleiben einfach stehen.
 - Upload (4 Dateien) und `var/cache/prod` durch Martin. Die zweite Übernahme hat 0 Zeilen geändert.
 - **Später:** Doctrine beschreibt `FRes_aircraftType2Licences` doppelt, als Entity und als JoinTable.
   Die App stört das nicht, aber `doctrine:schema:update` bricht daran ab. Das gab es schon vorher.
+
+## Nachtrag: Nulldaten bereinigt (A2, 2026-12-13)
+
+- Unbegrenzt gültige Lizenzen haben jetzt `validuntil = NULL` statt des Platzhalters
+  `0000-01-01`/`0000-00-00`. Die Vorgabewerte `0000-00-00` bei Buchungen und Pinnwand sind entfernt.
+  Commit `5b80a76`, SQL `sql/2026-12-nulldatum-*.sql`.
+- ✅ **Auf Produktion umgestellt am 2026-12-13:**
+  - Backup 18:22: `flyres-prod-vor-nulldatum-2026-12-13_18-22.sql`.
+  - 547 Lizenzen umgestellt, die zweite Übernahme hat 0 Zeilen geändert. Die `changedDate`-Prüfsumme
+    der Buchungen ist unverändert.
+  - Code-Upload inklusive `src/Kernel.php` (Zeitzone Europe/Berlin fest im Kernel).
+- Ab jetzt brauchen SQL-Skripte den `sql_mode`-Umweg (`NO_ZERO_DATE`) nicht mehr.
