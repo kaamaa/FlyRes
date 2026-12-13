@@ -1317,12 +1317,12 @@ class Bookings
       $icsSummary = trim(((string) ($data['primary_flugzeug'] ?? '')) . ' · ' . ((string) ($data['primary_flightpurpose'] ?? '')), " ·");
       $icsLoc  = (string) ($data['primary_airfield'] ?? '');
       $descParts = array();
-      if (trim((string) ($data['primary_ReservedForUser'] ?? '')) !== '')   { $descParts[] = 'Pilot: ' . $data['primary_ReservedForUser']; }
+      if (trim((string) ($data['primary_ReservedForUser'] ?? '')) !== '')   { $descParts[] = 'Reserviert für: ' . $data['primary_ReservedForUser']; }
       if (trim((string) ($data['primary_flightinstructor'] ?? '')) !== '')   { $descParts[] = 'Fluglehrer: ' . $data['primary_flightinstructor']; }
       if (trim((string) ($data['primary_description'] ?? '')) !== '')        { $descParts[] = (string) $data['primary_description']; }
       $icsDesc = implode("\n", $descParts);
       $icsOrganizer = (string) ($parameter['mail_from'] ?? 'info@flugschule-worms.de');
-      // Benannte Teilnehmer: Pilot (Ersteller) + Fluglehrer (falls gebucht).
+      // Benannte Teilnehmer: Inhaber ("Reserviert fuer") + Fluglehrer (falls gebucht).
       // Organizer bleibt die Schule (= Absender), damit Kalender-Updates ueberall greifen.
       $icsPilotMail = trim((string) ($newbooking ? $mailNewOwner : $mailOldOwner));
       $icsFiMail    = trim((string) ($newbooking ? $mailNewFI : $mailOldFI));

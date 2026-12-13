@@ -67,7 +67,7 @@ function reset() { f.value = { view: 'all', aircraft: 0, fi: 0, pilot: 0 } }
 
       <div class="acc">
         <div class="acc-row" @click="toggle('pilot')">
-          <span class="acc-k">Pilot</span>
+          <span class="acc-k">Reserviert für</span>
           <span class="acc-v">{{ f.pilot ? nameOf(md.pilots, f.pilot) : 'Alle' }} ▾</span>
         </div>
         <div v-show="open === 'pilot'" class="flist">

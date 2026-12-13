@@ -57,7 +57,7 @@ async function del() {
           <div class="drow" v-else-if="d.instructor"><span class="k">Fluglehrer</span><span class="v">{{ d.instructor }}</span></div>
           <div class="drow"><span class="k">Flugplatz</span><span class="v">{{ d.airfield }}</span></div>
           <div class="drow"><span class="k">Ende</span><span class="v">{{ d.end }}</span></div>
-          <div class="drow"><span class="k">Pilot</span><span class="v">{{ d.reservedFor }}</span></div>
+          <div class="drow"><span class="k">Reserviert für</span><span class="v">{{ d.reservedFor }}</span></div>
           <div class="drow" v-if="d.phone && d.phone.mobile"><span class="k">Telefon</span><span class="v">{{ d.phone.mobile }}</span></div>
         </div>
         <div v-if="d.fiOpen" class="fiopen-cta">

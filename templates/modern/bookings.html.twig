@@ -19,7 +19,7 @@
       <input type="hidden" name="umfang" value="{{ umfang }}">
       <div class="fr-searchwrap" style="flex:0 1 280px;">
         <input type="search" name="q" value="{{ q }}" class="fr-search"
-               placeholder="🔍 Suchen (Pilot, Flugzeug, Beschreibung, Fluglehrer …)">
+               placeholder="🔍 Suchen (Reserviert für, Flugzeug, Beschreibung, Fluglehrer …)">
       </div>
       <label class="fr-fl">Zeitraum
         <select name="zeitraum" onchange="this.form.submit()" {{ umfang == 'historie' ? 'disabled' : '' }}>
