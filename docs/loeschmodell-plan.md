@@ -319,3 +319,21 @@ Spalten bleiben einfach stehen.
 - DSGVO-Anonymisierung gelöschter Konten – eigene Entscheidung.
 - Fremdschlüssel einführen.
 - ~~`fres_fi_availability`~~ – am 2026-12-13 nachgezogen (Aufräumen B2, `sql/2026-12-aufraeumen-*.sql`).
+
+---
+
+## Nachtrag: Aufräumen B2–B5 (2026-12-13)
+
+- **B2:** Die Schulungszeiten der Fluglehrer (`fres_fi_availability`) laufen auf dem Löschmodell.
+- **B3:** Gelöschte Lizenztypen sind in Formularen ausgeblendet.
+- **B4:** Alle Tabellen nutzen `utf8mb4_unicode_ci`.
+- **B5:** Tote Dateien sind entfernt.
+- Commits `9d911ac` und `3de1694`, SQL `sql/2026-12-aufraeumen-*.sql`.
+
+✅ **Auf Produktion umgestellt am 2026-12-13:**
+- Backup 18:12: `flyres-prod-vor-aufraeumen-2026-12-13_18-12.sql`, per Restore-Test geprüft.
+- 321 Schulungszeiten übernommen, 0 Konflikte. Rollen (948) und Flugzeugtyp-Anforderungen (61) sind
+  unverändert.
+- Upload (4 Dateien) und `var/cache/prod` durch Martin. Die zweite Übernahme hat 0 Zeilen geändert.
+- **Später:** Doctrine beschreibt `FRes_aircraftType2Licences` doppelt, als Entity und als JoinTable.
+  Die App stört das nicht, aber `doctrine:schema:update` bricht daran ab. Das gab es schon vorher.
