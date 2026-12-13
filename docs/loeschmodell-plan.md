@@ -289,8 +289,9 @@ Reihenfolge ist entscheidend: **Datenbank vor Code**, weil Doctrine die neuen Sp
 
 1. **Backup** der Produktionsdatenbank (wie heute: SQL-Backup ziehen) und **Restore lokal testen**.
 2. Generalprobe: Frisches Prod-Backup lokal einspielen und die Schritte 3–7 komplett durchspielen.
-3. `sql/2026-12-loeschmodell-2-pruefung.sql` auf Prod → Zahlen notieren.
-4. `sql/2026-12-loeschmodell-1-schema.sql` auf Prod (additiv, alter Code läuft weiter).
+3. `sql/2026-12-loeschmodell-1-schema.sql` auf Prod (additiv, alter Code läuft weiter).
+4. `sql/2026-12-loeschmodell-2-pruefung.sql` auf Prod → Zahlen notieren. Das Skript braucht die neuen
+   Spalten und läuft deshalb erst **nach** Schritt 3 (in der Generalprobe am 2026-12-13 bemerkt).
 5. `sql/2026-12-loeschmodell-3-backfill.sql` auf Prod.
 6. Code-Deploy → `var/cache/prod` leeren → **OPcache-Reset (PHP-FPM-Neustart)**.
 7. Backfill **erneut** ausführen (fängt Löschungen zwischen 5 und 6 ab) → Prüf-Skript, Zahlen
