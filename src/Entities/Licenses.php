@@ -32,7 +32,7 @@ class Licenses
 
   public static function GetUserLicenceObject ($em, $clientid, $id)
   {
-    $querystring = "SELECT b FROM App\Entity\FresUserlicences b WHERE b.clientid = :clientID and b.id = :Id and b.status <> 'geloescht'";
+    $querystring = "SELECT b FROM App\Entity\FresUserlicences b WHERE b.clientid = :clientID and b.id = :Id and " . SoftDelete::notDeleted('b');
     $query = $em->createQuery($querystring)->setParameters(array('clientID' =>  $clientid, 'Id' => $id));
     try 
     {
@@ -216,7 +216,7 @@ class Licenses
   
   public static function IsUserLicenceValidForReservationDate ($em, $accountID, $licenceID, $reservationdate)
   {
-    $querystring = "SELECT b FROM App\Entity\FresUserlicences b WHERE b.accountid = :accountID and b.licenceid = :licenceid and (b.validuntil >= :reservationdate or b.validunlimited <> 0) and (b.status <> 'geloescht' or b.status IS NULL)";
+    $querystring = "SELECT b FROM App\Entity\FresUserlicences b WHERE b.accountid = :accountID and b.licenceid = :licenceid and (b.validuntil >= :reservationdate or b.validunlimited <> 0) and " . SoftDelete::notDeleted('b');
     $query = $em->createQuery($querystring)->setParameters(array('accountID' => $accountID, 'licenceid' => $licenceID, 'reservationdate' => $reservationdate));
     $query->setCacheable(true);
     $licences = $query->getResult();
@@ -227,7 +227,7 @@ class Licenses
   public static function LicenceTypeExistsForUser ($em, $id, $accountID, $licenceID)
   {
     if ($id == NULL) $id = -1; //Bei neu angelegten Lizenzen vorbelegen
-    $querystring = "SELECT b FROM App\Entity\FresUserlicences b WHERE b.accountid = :accountID and b.licenceid = :licenceid and b.id <> :id and (b.status <> 'geloescht' or b.status IS NULL)";
+    $querystring = "SELECT b FROM App\Entity\FresUserlicences b WHERE b.accountid = :accountID and b.licenceid = :licenceid and b.id <> :id and " . SoftDelete::notDeleted('b');
     $query = $em->createQuery($querystring)->setParameters(array('id' => $id, 'accountID' => $accountID, 'licenceid' => $licenceID));
     $licences = $query->getResult();
     if($licences) return TRUE;

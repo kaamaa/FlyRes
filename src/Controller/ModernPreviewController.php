@@ -15,6 +15,7 @@ use App\Entities\Notes;
 use App\Entities\Clients;
 use App\Entities\Planes;
 use App\Entities\Users;
+use App\Entities\SoftDelete;
 use App\TimeFunctions;
 use App\Entity\FresAccounts;
 use App\Entity\FresAircraft;
@@ -168,7 +169,7 @@ class ModernPreviewController extends AbstractController
         $warn = null;
         $licRows = $em->createQuery(
             "SELECT b FROM App\Entity\FresUserlicences b WHERE b.clientid = :cid AND b.accountid = :uid "
-            . "AND (b.status <> 'geloescht' OR b.status IS NULL) ORDER BY b.validuntil ASC"
+            . "AND " . SoftDelete::notDeleted('b') . " ORDER BY b.validuntil ASC"
         )->setParameter('cid', $clientid)->setParameter('uid', $myId)->getResult();
         foreach ($licRows as $l) {
             $unlimited = (bool) $l->getValidunlimited();
@@ -227,7 +228,7 @@ class ModernPreviewController extends AbstractController
         if ($isAdmin) {
             $adminRows = $em->createQuery(
                 "SELECT b FROM App\Entity\FresUserlicences b WHERE b.clientid = :cid "
-                . "AND (b.status <> 'geloescht' OR b.status IS NULL) "
+                . "AND " . SoftDelete::notDeleted('b') . " "
                 . "AND " . Licenses::ACCOUNT_NOT_DELETED_DQL . " "
                 . "AND (b.validunlimited = 0 OR b.validunlimited IS NULL) AND b.validuntil < :amber "
                 . "ORDER BY b.validuntil ASC"
@@ -261,10 +262,10 @@ class ModernPreviewController extends AbstractController
             $stats = [
                 'bookToday'   => $countBookings($today, $te),
                 'bookWeek'    => $countBookings($ws, $we),
-                'users'       => $scalar("SELECT COUNT(b.id) FROM App\Entity\FresAccounts b WHERE b.clientid = :cid AND (b.status <> 'geloescht' OR b.status IS NULL)", ['cid' => $clientid]),
-                'aircraft'    => $scalar("SELECT COUNT(b.id) FROM App\Entity\FresAircraft b WHERE b.clientid = :cid AND b.status <> 'geloescht' AND b.status <> 'inactive'", ['cid' => $clientid]),
-                'expiredLic'  => $scalar("SELECT COUNT(b.id) FROM App\Entity\FresUserlicences b WHERE b.clientid = :cid AND (b.status <> 'geloescht' OR b.status IS NULL) AND " . Licenses::ACCOUNT_NOT_DELETED_DQL . " AND (b.validunlimited = 0 OR b.validunlimited IS NULL) AND b.validuntil < :today", ['cid' => $clientid, 'today' => $today]),
-                'locked'      => $scalar("SELECT COUNT(b.id) FROM App\Entity\FresAccounts b WHERE b.clientid = :cid AND b.islocked = 1 AND (b.status <> 'geloescht' OR b.status IS NULL)", ['cid' => $clientid]),
+                'users'       => $scalar("SELECT COUNT(b.id) FROM App\Entity\FresAccounts b WHERE b.clientid = :cid AND " . SoftDelete::notDeleted('b'), ['cid' => $clientid]),
+                'aircraft'    => $scalar("SELECT COUNT(b.id) FROM App\Entity\FresAircraft b WHERE b.clientid = :cid AND " . SoftDelete::notDeleted('b') . " AND b.status <> 'inactive'", ['cid' => $clientid]),
+                'expiredLic'  => $scalar("SELECT COUNT(b.id) FROM App\Entity\FresUserlicences b WHERE b.clientid = :cid AND " . SoftDelete::notDeleted('b') . " AND " . Licenses::ACCOUNT_NOT_DELETED_DQL . " AND (b.validunlimited = 0 OR b.validunlimited IS NULL) AND b.validuntil < :today", ['cid' => $clientid, 'today' => $today]),
+                'locked'      => $scalar("SELECT COUNT(b.id) FROM App\Entity\FresAccounts b WHERE b.clientid = :cid AND b.islocked = 1 AND " . SoftDelete::notDeleted('b'), ['cid' => $clientid]),
             ];
 
             // --- Flugstunden / Schulungsanteil / Trends / Top-Listen ---
@@ -381,7 +382,7 @@ class ModernPreviewController extends AbstractController
 
             // Lizenz-Gültigkeit: Anteil Mitglieder (mit Lizenz) ohne abgelaufene Lizenz
             $licJoin = "FROM FRes_userLicences l JOIN FRes_accounts a ON a.id=l.accountid "
-                     . "WHERE l.clientid=:cid AND (l.status<>'geloescht' OR l.status IS NULL) AND (a.status<>'geloescht' OR a.status IS NULL)";
+                     . "WHERE l.clientid=:cid AND " . SoftDelete::notDeletedSql('l') . " AND " . SoftDelete::notDeletedSql('a');
             $mLic = (int) $scalarSql("SELECT COUNT(DISTINCT l.accountid) $licJoin", []);
             $mExp = (int) $scalarSql(
                 "SELECT COUNT(DISTINCT l.accountid) $licJoin AND (l.validunlimited=0 OR l.validunlimited IS NULL) AND l.validuntil < :today",
@@ -918,7 +919,7 @@ class ModernPreviewController extends AbstractController
         elseif ($scope === 'meine') { $filterUid = $myId; }
 
         $dql = "SELECT b FROM App\Entity\FresUserlicences b WHERE b.clientid = :cid "
-             . "AND (b.status <> 'geloescht' OR b.status IS NULL)"
+             . "AND " . SoftDelete::notDeleted('b')
              . " AND " . Licenses::ACCOUNT_NOT_DELETED_DQL;
         if ($filterUid !== null) {
             $dql .= ' AND b.accountid = :uid';
@@ -1319,7 +1320,7 @@ class ModernPreviewController extends AbstractController
     {
         $this->denyAccessUnlessGranted('ROLE_SYSTEM_ADMIN');
         $rows = $em->createQuery(
-            "SELECT b FROM App\Entity\FresLicencetype b WHERE (b.status <> 'geloescht' OR b.status IS NULL) "
+            "SELECT b FROM App\Entity\FresLicencetype b WHERE " . SoftDelete::notDeleted('b') . " "
             . "ORDER BY b.categoryid ASC, b.longname ASC"
         )->getResult();
         $items = array_map(fn ($t) => [
@@ -1591,7 +1592,7 @@ class ModernPreviewController extends AbstractController
         $this->denyAccessUnlessGranted('ROLE_PILOT');
 
         $note = Notes::GetNoteObject($em, $loggedin_user->getClientid(), $id);
-        if (!$note || $note->getStatus() === Notes::const_geloescht) {
+        if (!$note || $note->isDeleted()) {
             throw $this->createNotFoundException('Pinnwandeintrag nicht gefunden.');
         }
         if (!$this->isGranted('ROLE_SYSTEM_ADMIN') && (int) $note->getCreatedbyuserid() !== (int) $loggedin_user->getId()) {
@@ -1626,7 +1627,7 @@ class ModernPreviewController extends AbstractController
 
         if ($id !== 0) {
             $note = Notes::GetNoteObject($em, $clientid, $id);
-            if (!$note || $note->getStatus() === Notes::const_geloescht) {
+            if (!$note || $note->isDeleted()) {
                 throw $this->createNotFoundException('Pinnwandeintrag nicht gefunden.');
             }
             if (!$isSysAdmin && (int) $note->getCreatedbyuserid() !== $myId) {
@@ -1688,7 +1689,7 @@ class ModernPreviewController extends AbstractController
 
         $id   = (int) $request->request->get('id', 0);
         $note = $id ? Notes::GetNoteObject($em, $clientid, $id) : null;
-        if (!$note || $note->getStatus() === Notes::const_geloescht) {
+        if (!$note || $note->isDeleted()) {
             throw $this->createNotFoundException('Pinnwandeintrag nicht gefunden.');
         }
         if (!$this->isGranted('ROLE_SYSTEM_ADMIN') && (int) $note->getCreatedbyuserid() !== (int) $loggedin_user->getId()) {
@@ -1733,7 +1734,7 @@ class ModernPreviewController extends AbstractController
         $typeMap = array_flip(Planes::GetAllAircraftTypes($em, $clientid));
 
         $planes = [];
-        $pq = $em->createQuery("SELECT b FROM App\Entity\FresAircraft b WHERE b.clientid = :cid AND b.status <> 'geloescht' ORDER BY b.aircraft ASC")
+        $pq = $em->createQuery("SELECT b FROM App\Entity\FresAircraft b WHERE b.clientid = :cid AND " . SoftDelete::notDeleted('b') . " ORDER BY b.aircraft ASC")
                  ->setParameter('cid', $clientid)->getResult();
         foreach ($pq as $p) {
             $planes[] = [
@@ -1747,7 +1748,7 @@ class ModernPreviewController extends AbstractController
         }
 
         $types = [];
-        $tq = $em->createQuery("SELECT b FROM App\Entity\FresAircrafttype b WHERE b.clientid = :cid AND b.status <> 'geloescht' ORDER BY b.longname ASC")
+        $tq = $em->createQuery("SELECT b FROM App\Entity\FresAircrafttype b WHERE b.clientid = :cid AND " . SoftDelete::notDeleted('b') . " ORDER BY b.longname ASC")
                  ->setParameter('cid', $clientid)->getResult();
         foreach ($tq as $t) {
             $lics = [];
@@ -2009,7 +2010,7 @@ class ModernPreviewController extends AbstractController
     private function findAircraftType(EntityManagerInterface $em, $clientid, int $id): ?FresAircrafttype
     {
         $t = $em->getRepository('App\Entity\FresAircrafttype')->findOneBy(['clientid' => $clientid, 'id' => $id]);
-        if (!$t || (string) $t->getStatus() === Planes::const_geloescht) {
+        if (!$t || $t->isDeleted()) {
             return null;
         }
 
@@ -2033,7 +2034,7 @@ class ModernPreviewController extends AbstractController
 
         $users = $em->createQuery(
             "SELECT a FROM App\Entity\FresAccounts a WHERE a.clientid = :cid "
-            . "AND a.status <> 'geloescht' ORDER BY a.lastname ASC, a.firstname ASC"
+            . "AND " . SoftDelete::notDeleted('a') . " ORDER BY a.lastname ASC, a.firstname ASC"
         )->setParameter('cid', $clientid)->getResult();
 
         // DSGVO: Zugriff auf die vollstaendige Mitglieder-Mailliste protokollieren.
@@ -2226,7 +2227,7 @@ class ModernPreviewController extends AbstractController
 
         if ($id !== 0) {
             $u = Users::GetUserObject($em, $clientid, $id);
-            if (!$u || (string) $u->getStatus() === 'geloescht') {
+            if (!$u || Users::isDeleted($u)) {
                 throw $this->createNotFoundException('Nutzer nicht gefunden.');
             }
         } else {
@@ -2434,7 +2435,7 @@ class ModernPreviewController extends AbstractController
         foreach ($em->getRepository(FresClient::class)->findBy([], ['name' => 'ASC']) as $c) {
             $bookings = (int) $em->createQuery(
                 "SELECT COUNT(b.id) FROM App\Entity\FresBooking b WHERE b.clientid = :cid "
-                . "AND b.status <> 'storniert' AND b.status <> 'flugzeug_geloescht' AND b.status <> 'user_geloescht'"
+                . "AND " . Bookings::ACTIVE_STATUS_DQL
             )->setParameter('cid', $c->getId())->getSingleScalarResult();
 
             $items[] = [

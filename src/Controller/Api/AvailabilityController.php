@@ -165,7 +165,7 @@ class AvailabilityController extends ApiController
         $parallel = Users::AllowDoubleBookingsforFlightinstructor($em, $fiId);
         $bks = $em->createQuery(
             "SELECT b FROM App\Entity\FresBooking b WHERE b.clientid = :c AND b.flightinstructor = :fi "
-            . "AND b.status NOT IN ('storniert','flugzeug_geloescht','user_geloescht') "
+            . "AND " . Bookings::ACTIVE_STATUS_DQL . " "
             . "AND b.itemstart < :to AND b.itemstop > :from"
         )->setParameters([
             'c' => $clientid, 'fi' => $fiId,

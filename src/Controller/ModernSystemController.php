@@ -9,6 +9,7 @@ use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\HttpFoundation\ResponseHeaderBag;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 use Symfony\Component\HttpKernel\Kernel;
+use Symfony\Component\Security\Core\User\UserInterface;
 
 /**
  * System-Diagnose fuer System-Administratoren (nur ROLE_SYSTEM_ADMIN).
@@ -176,31 +177,13 @@ class ModernSystemController extends AbstractController
     }
 
     /**
-     * Karteileichen-Bereinigung: Lizenzen, deren Pilot bereits geloescht ist
-     * (Account status='geloescht'), ebenfalls soft-loeschen (status='geloescht').
-     * Nur Global-Admin (mandantenuebergreifend). POST -> CsrfOriginSubscriber.
-     * Nur ein Soft-Delete – es wird nichts physisch entfernt.
-     */
-    public function licencesCleanup(Request $request, EntityManagerInterface $em): Response
-    {
-        $this->denyAccessUnlessGranted('ROLE_GLOBAL_ADMIN');
-
-        $dryRun = $request->request->get('mode') !== 'run';
-        $r = $this->licCleanup($em, $dryRun);
-        $r['dryRun'] = $dryRun;
-        $this->addFlash('liccleanup', $r);
-
-        return $this->redirectToRoute('modern_system');
-    }
-
-    /**
      * Lizenztypen loeschen (Soft-Delete) im 3-Schritte-Ablauf. Nimmt die per
      * Listbox gewaehlten IDs entgegen. mode='dry' -> Vorschau (Schritt 2, es
      * wird nichts geaendert); mode='run' -> Ausfuehrung (Schritt 3): je Typ
      * die Flugzeugtyp-Anforderungen entfernen und status='geloescht' setzen,
      * atomar je Typ. Nur Global-Admin. POST -> CsrfOriginSubscriber.
      */
-    public function licenceTypeDelete(Request $request, EntityManagerInterface $em): Response
+    public function licenceTypeDelete(Request $request, EntityManagerInterface $em, UserInterface $loggedin_user): Response
     {
         $this->denyAccessUnlessGranted('ROLE_GLOBAL_ADMIN');
 
@@ -219,7 +202,7 @@ class ModernSystemController extends AbstractController
         // Detail je gewaehltem Typ (fuer Vorschau UND Ausfuehrung identisch).
         $items = [];
         foreach ($ids as $id) {
-            $t = $conn->fetchAssociative('SELECT id, categoryname, longname, status FROM FRes_licenceType WHERE id = ?', [$id]);
+            $t = $conn->fetchAssociative('SELECT id, categoryname, longname, is_deleted FROM FRes_licenceType WHERE id = ?', [$id]);
             if (!$t) {
                 continue;
             }
@@ -240,9 +223,10 @@ class ModernSystemController extends AbstractController
                 'name'      => trim(($t['categoryname'] ? $t['categoryname'] . ': ' : '') . $t['longname']),
                 'reqCount'  => count($reqNames),
                 'reqNames'  => $reqNames,
-                'aktiv'     => (int) $conn->fetchOne("SELECT COUNT(*) FROM FRes_userLicences WHERE licenceid = ? AND (status IS NULL OR status <> 'geloescht')", [$id]),
-                'geloescht' => (int) $conn->fetchOne("SELECT COUNT(*) FROM FRes_userLicences WHERE licenceid = ? AND status = 'geloescht'", [$id]),
-                'already'   => ($t['status'] === 'geloescht'),
+                // Loeschmodell: Lizenzen geloeschter Nutzer zaehlen als "frueher" (wie LicenceTypeUsageProvider)
+                'aktiv'     => (int) $conn->fetchOne("SELECT COUNT(*) FROM FRes_userLicences WHERE licenceid = ? AND is_deleted = 0 AND accountid NOT IN (SELECT id FROM FRes_accounts WHERE is_deleted = 1)", [$id]),
+                'geloescht' => (int) $conn->fetchOne("SELECT COUNT(*) FROM FRes_userLicences WHERE licenceid = ? AND (is_deleted = 1 OR accountid IN (SELECT id FROM FRes_accounts WHERE is_deleted = 1))", [$id]),
+                'already'   => ((int) $t['is_deleted'] === 1),
                 'reqRemoved'=> 0,
                 'done'      => false,
                 'error'     => null,
@@ -264,7 +248,11 @@ class ModernSystemController extends AbstractController
             $conn->beginTransaction();
             try {
                 $it['reqRemoved'] = (int) $conn->executeStatement('DELETE FROM FRes_aircraftType2Licences WHERE licenceid = ?', [$it['id']]);
-                $conn->executeStatement("UPDATE FRes_licenceType SET status = 'geloescht' WHERE id = ?", [$it['id']]);
+                // status uebergangsweise mitpflegen (Rueckfall auf alten Code)
+                $conn->executeStatement(
+                    "UPDATE FRes_licenceType SET is_deleted = 1, deleted_at = ?, deleted_by = ?, status = 'geloescht' WHERE id = ?",
+                    [(new \DateTime())->format('Y-m-d H:i:s'), (int) $loggedin_user->getId(), $it['id']]
+                );
                 $conn->commit();
                 $it['done'] = true;
             } catch (\Throwable $e) {
@@ -671,66 +659,6 @@ class ModernSystemController extends AbstractController
         }
 
         return ['dryRun' => false, 'migrated' => $migrated, 'pending' => $pending - $migrated];
-    }
-
-    /** SQL fuer offene Karteileichen: aktive Lizenzen an geloeschten Piloten. */
-    private const LIC_ORPHAN_WHERE =
-        "FRes_userLicences l JOIN FRes_accounts a ON a.id = l.accountid "
-        . "WHERE a.status = 'geloescht' AND (l.status IS NULL OR l.status = '0')";
-
-    /**
-     * @return array{pending:int, list:array<int,array{id:int,label:string}>}
-     * Anzahl UND konkrete Liste der aktiven Lizenzen an geloeschten Piloten
-     * (Pilot + Lizenztyp), damit vor der Bereinigung sichtbar ist, was betroffen ist.
-     */
-    private function licStatus(EntityManagerInterface $em): array
-    {
-        $conn = $em->getConnection();
-        $pending = (int) $conn->executeQuery('SELECT COUNT(*) FROM ' . self::LIC_ORPHAN_WHERE)->fetchOne();
-
-        // Identische Bedingung wie LIC_ORPHAN_WHERE, zusaetzlich der Lizenztyp-Name.
-        $rows = $conn->executeQuery(
-            "SELECT l.id, a.lastname, a.firstname, lt.categoryname, lt.longname "
-            . "FROM FRes_userLicences l "
-            . "JOIN FRes_accounts a ON a.id = l.accountid "
-            . "LEFT JOIN FRes_licenceType lt ON lt.id = l.licenceid "
-            . "WHERE a.status = 'geloescht' AND (l.status IS NULL OR l.status = '0') "
-            . "ORDER BY a.lastname, a.firstname, lt.longname"
-        )->fetchAllAssociative();
-
-        $list = [];
-        foreach ($rows as $r) {
-            $name = trim(trim((string) $r['lastname']) . ', ' . trim((string) $r['firstname']), ', ');
-            $typ  = trim(($r['categoryname'] ? '[' . $r['categoryname'] . '] ' : '') . ($r['longname'] ?? '(unbekannter Lizenztyp)'));
-            $list[] = ['id' => (int) $r['id'], 'label' => ($name !== '' ? $name : '(ohne Namen)') . ' — ' . $typ];
-        }
-
-        return ['pending' => $pending, 'list' => $list];
-    }
-
-    /**
-     * Soft-Delete der Karteileichen (status='geloescht'). Ein einzelnes UPDATE
-     * (schnell, kein Zeitbudget noetig). Idempotent: bereits geloeschte bleiben
-     * unberuehrt.
-     *
-     * @return array{deleted:int, pending:int}
-     */
-    private function licCleanup(EntityManagerInterface $em, bool $dryRun): array
-    {
-        $conn = $em->getConnection();
-        $pending = (int) $conn->executeQuery('SELECT COUNT(*) FROM ' . self::LIC_ORPHAN_WHERE)->fetchOne();
-
-        if ($dryRun || $pending === 0) {
-            return ['deleted' => 0, 'pending' => $pending];
-        }
-
-        $deleted = (int) $conn->executeStatement(
-            "UPDATE FRes_userLicences l JOIN FRes_accounts a ON a.id = l.accountid "
-            . "SET l.status = 'geloescht' "
-            . "WHERE a.status = 'geloescht' AND (l.status IS NULL OR l.status = '0')"
-        );
-
-        return ['deleted' => $deleted, 'pending' => $pending - $deleted];
     }
 
     // -------------------------------------------------------------- Utils ----

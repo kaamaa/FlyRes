@@ -247,6 +247,26 @@ bleiben aktiv. `FleetController` und `AvailabilityController` nutzen dann die ze
 
 Vor dem Umstellen prüfen: Gehen Buchungs- oder Lizenzmails noch an gelöschte Benutzer?
 
+✅ **Umgesetzt 2026-12-13.**
+- **Zentrale Filter** in `src/Entities/SoftDelete.php`: `notDeleted('b')` erzeugt `b.isDeleted = false`
+  (DQL), `notDeletedSql('a')` erzeugt `a.is_deleted = 0` (SQL). Alle Lösch-Filter der sechs Tabellen
+  laufen darüber, in `Users`, `Planes`, `Notes`, `Licenses`, `ModernPreviewController`,
+  `ModernSystemController` und `LicenceTypeUsageProvider`. Prüfungen auf Objektebene nutzen
+  `->isDeleted()`.
+- Die **Buchungsfilter** in `FleetController`, `AvailabilityController` und der Mandantenübersicht
+  nutzen jetzt `Bookings::ACTIVE_STATUS_DQL`.
+- Die **Lizenztyp-Löschung** in der System-Diagnose setzt `is_deleted`, `deleted_at` und `deleted_by`.
+- Die **Karteileichen-Bereinigung** ist ausgebaut, auf Wunsch von Martin. Sie hätte die bewusst
+  stehen gelassenen Lizenzen gelöschter Nutzer überschrieben. Eine Oberfläche dafür gab es bereits
+  nicht mehr.
+- **Mails:** Verteilerlisten filtern gelöschte Nutzer. Wird eine noch bestehende Buchung eines
+  gelöschten Nutzers geändert, geht die Buchungsmail weiterhin an ihn, wie an jeden Buchungsinhaber.
+- **Vergleich vorher/nachher:** 20 zentrale Seiten und APIs liefern identischen Inhalt. Dazu gehören
+  Dashboard, Nutzer, Lizenzen, Flugzeuge, System, Reservieren, Verfügbarkeit und Flotte. Die Tests
+  der Phasen 1, 4 und 5 laufen grün.
+- **Bewusst unverändert:** `fres_fi_availability` (eigener Status) und die Lizenztyp-Auswahl in den
+  Formularen, die schon vorher ungefiltert war.
+
 ---
 
 ## Tests (lokal, vor Prod)

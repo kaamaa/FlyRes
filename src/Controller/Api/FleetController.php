@@ -91,9 +91,7 @@ class FleetController extends ApiController
         $dql = "SELECT b FROM App\Entity\FresBooking b
                 WHERE b.clientid = :cid
                   AND b.itemstart < :end AND b.itemstop > :start
-                  AND b.status <> 'storniert'
-                  AND b.status <> 'flugzeug_geloescht'
-                  AND b.status <> 'user_geloescht'";
+                  AND " . Bookings::ACTIVE_STATUS_DQL;
         $bookings = $em->createQuery($dql)
             ->setParameters(['cid' => $clientid, 'start' => $monthStart, 'end' => $monthEnd])
             ->getResult();

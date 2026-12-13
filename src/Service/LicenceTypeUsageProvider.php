@@ -25,9 +25,9 @@ class LicenceTypeUsageProvider
         // Meistgenutzte Typen oben (aktive Inhaber, dann Gesamtnutzung).
         // Loeschmodell: Lizenzen geloeschter Nutzer bleiben stehen, zaehlen aber als "frueher".
         $deletedAcc = "ul.accountid IN (SELECT da.id FROM FRes_accounts da WHERE da.is_deleted = 1)";
-        $sql = "SELECT lt.id, lt.categoryname, lt.longname, lt.status,
-            (SELECT COUNT(*) FROM FRes_userLicences ul WHERE ul.licenceid = lt.id AND (ul.status IS NULL OR ul.status <> 'geloescht') AND NOT $deletedAcc) AS aktiv,
-            (SELECT COUNT(*) FROM FRes_userLicences ul WHERE ul.licenceid = lt.id AND (ul.status = 'geloescht' OR $deletedAcc)) AS geloescht,
+        $sql = "SELECT lt.id, lt.categoryname, lt.longname, lt.is_deleted,
+            (SELECT COUNT(*) FROM FRes_userLicences ul WHERE ul.licenceid = lt.id AND ul.is_deleted = 0 AND NOT $deletedAcc) AS aktiv,
+            (SELECT COUNT(*) FROM FRes_userLicences ul WHERE ul.licenceid = lt.id AND (ul.is_deleted = 1 OR $deletedAcc)) AS geloescht,
             (SELECT COUNT(*) FROM FRes_aircraftType2Licences a WHERE a.licenceid = lt.id) AS req
             FROM FRes_licenceType lt
             ORDER BY aktiv DESC, (aktiv + geloescht) DESC, req DESC, lt.categoryname ASC, lt.longname ASC";
@@ -51,7 +51,7 @@ class LicenceTypeUsageProvider
                 'geloescht'   => $gel,
                 'req'         => $req,
                 'status'      => $neverUsed ? 'nie genutzt' : ($aktiv === 0 ? 'keine aktiven Inhaber' : 'in Nutzung'),
-                'deaktiviert' => $row['status'] === 'geloescht',
+                'deaktiviert' => (int) $row['is_deleted'] === 1,
                 'neverUsed'   => $neverUsed,
             ];
         }

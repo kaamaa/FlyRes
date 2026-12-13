@@ -347,11 +347,6 @@ modern_system_pwmigrate:
     controller: App\Controller\ModernSystemController::passwordMigrate
     methods: POST
 
-modern_system_liccleanup:
-    path: /web/system/lizenzen-bereinigen
-    controller: App\Controller\ModernSystemController::licencesCleanup
-    methods: POST
-
 modern_system_lictype_delete:
     path: /web/system/lizenztypen-loeschen
     controller: App\Controller\ModernSystemController::licenceTypeDelete

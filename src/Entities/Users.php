@@ -202,7 +202,7 @@ class Users
       WHERE 
        (f.id = 3 OR f.id = 6 OR f.id = 7) AND
        a.clientid = :clientID AND 
-       a.status <> 'geloescht'";    
+       " . SoftDelete::notDeleted('a');    
      
     $query = $em->createQuery($querystring)->setParameters(array('clientID' =>  $clientid));
     $query->setCacheable(true);
@@ -222,7 +222,7 @@ class Users
   public static function GetAllUsersForMailListbox ($em, $clientid, $mailtype)
   {
     $userlist = array();
-    $querystring = "SELECT b FROM App\Entity\FresAccounts b WHERE b.clientid = :clientID and b.status <> 'geloescht' ORDER BY b.lastname ASC";
+    $querystring = "SELECT b FROM App\Entity\FresAccounts b WHERE b.clientid = :clientID and " . SoftDelete::notDeleted('b') . " ORDER BY b.lastname ASC";
     $query = $em->createQuery($querystring)->setParameters(array('clientID' =>  $clientid));
     $query->setCacheable(true);
     $users = $query->getResult();
@@ -275,7 +275,7 @@ class Users
     $mailadresses = '';
     if ($userlist)
     {
-      $querystring = "SELECT b FROM App\Entity\FresAccounts b WHERE b.clientid = :clientID and b.status <> 'geloescht'";
+      $querystring = "SELECT b FROM App\Entity\FresAccounts b WHERE b.clientid = :clientID and " . SoftDelete::notDeleted('b');
       $query = $em->createQuery($querystring)->setParameters(array('clientID' =>  $clientid));
       $query->setCacheable(true);
       $users = $query->getResult();
@@ -305,7 +305,7 @@ class Users
     {
       $addrLower = array_map('strtolower', $addr);
       $users = $em->createQuery(
-        "SELECT b FROM App\Entity\FresAccounts b WHERE b.clientid = :cid AND b.status <> 'geloescht'"
+        "SELECT b FROM App\Entity\FresAccounts b WHERE b.clientid = :cid AND " . SoftDelete::notDeleted('b')
       )->setParameter('cid', $clientid)->getResult();
       foreach ($users as $user)
       {
@@ -319,7 +319,7 @@ class Users
   public static function GetAllUsersForListbox ($em, $clientid)
   {
     $userlist = array();
-    $querystring = "SELECT b FROM App\Entity\FresAccounts b WHERE b.clientid = :clientID and b.status <> 'geloescht' ORDER BY b.lastname ASC";
+    $querystring = "SELECT b FROM App\Entity\FresAccounts b WHERE b.clientid = :clientID and " . SoftDelete::notDeleted('b') . " ORDER BY b.lastname ASC";
     $query = $em->createQuery($querystring)->setParameters(array('clientID' =>  $clientid));
     $query->setCacheable(true);
     $users = $query->getResult();
@@ -334,7 +334,7 @@ class Users
   {
     
     $userlist = array();
-    $querystring = "SELECT b FROM App\Entity\FresAccounts b WHERE b.clientid = :clientID and b.status <> 'geloescht' ORDER BY b.lastname ASC";
+    $querystring = "SELECT b FROM App\Entity\FresAccounts b WHERE b.clientid = :clientID and " . SoftDelete::notDeleted('b') . " ORDER BY b.lastname ASC";
     $query = $em->createQuery($querystring)->setParameters(array('clientID' =>  $clientid));
     $query->setCacheable(true);
     $users = $query->getResult();
@@ -368,7 +368,7 @@ class Users
       INNER JOIN a.function f
       WHERE f.id = 1 AND
        a.clientid = :clientID AND 
-       a.status <> 'geloescht'
+       " . SoftDelete::notDeleted('a') . "
        ORDER BY a.lastname ASC";    
      
     $query = $em->createQuery($querystring)->setParameters(array('clientID' =>  $clientid));
@@ -400,7 +400,7 @@ class Users
   {
     $r = $em->createQuery(
       "SELECT a.id FROM App\Entity\FresAccounts a INNER JOIN a.function f "
-      . "WHERE f.id = 1 AND a.clientid = :cid AND a.status <> 'geloescht' "
+      . "WHERE f.id = 1 AND a.clientid = :cid AND " . SoftDelete::notDeleted('a') . " "
       . "AND a.fiallwaysavailable = 1 AND a.lastname LIKE 'Fluglehrer%'"
     )->setParameter('cid', $clientid)->getResult();
     return $r ? (int) $r[0]['id'] : 0;

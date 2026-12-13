@@ -12,7 +12,7 @@ class Notes
   {
     $notes = array ();
     $today = date('Y-m-d H:i:s');
-    $querystring = "SELECT b FROM App\Entity\FresNote b WHERE b.validuntil >= :valid_until and b.status <> '" . Notes::const_geloescht  . "'";
+    $querystring = "SELECT b FROM App\Entity\FresNote b WHERE b.validuntil >= :valid_until and " . SoftDelete::notDeleted('b');
     $query = $em->createQuery($querystring)->setParameters(array('valid_until' => $today));
     $query->setCacheable(true);
     $notes = $query->getResult();
@@ -26,7 +26,7 @@ class Notes
   
   public static function DeleteNote ($em, $clientid, $id, ?int $byUserId = null)
   {
-    $querystring = "SELECT b FROM App\Entity\FresNote b WHERE b.clientid = :clientID and b.id = :id and b.status <> '" . Notes::const_geloescht . "'";
+    $querystring = "SELECT b FROM App\Entity\FresNote b WHERE b.clientid = :clientID and b.id = :id and " . SoftDelete::notDeleted('b');
     $query = $em->createQuery($querystring)->setParameters(array('clientID' =>  $clientid, 'id' => $id));
     $note = $query->getSingleResult();
     if ($note)

@@ -60,7 +60,7 @@ class Planes
 
   public static function CheckIfBookingIsInAdvanceRange ($em, $clientid, $id, $bookingdate)
   {
-    $querystring = "SELECT b FROM App\Entity\FresAircraft b WHERE b.clientid = :clientID and b.id = :id and b.status <> '" . Planes::const_geloescht . "'and b.status <> '" . Planes::const_inactive . "'";
+    $querystring = "SELECT b FROM App\Entity\FresAircraft b WHERE b.clientid = :clientID and b.id = :id and " . SoftDelete::notDeleted('b') . " and b.status <> '" . Planes::const_inactive . "'";
     $query = $em->createQuery($querystring)->setParameters(array('clientID' =>  $clientid, 'id' => $id));
     $plane = $query->getSingleResult();
     if ($plane)
@@ -86,11 +86,11 @@ class Planes
   {
     if ($inactive) // Es werden auch Flugzeuge zurückgegeben, die auf inaktiv gesetzt sind
     {
-      $querystring = "SELECT b FROM App\Entity\FresAircraft b WHERE b.clientid = :clientID and b.id = :id and b.status <> '" . Planes::const_geloescht . "'";
+      $querystring = "SELECT b FROM App\Entity\FresAircraft b WHERE b.clientid = :clientID and b.id = :id and " . SoftDelete::notDeleted('b');
     }
     else
     {  
-      $querystring = "SELECT b FROM App\Entity\FresAircraft b WHERE b.clientid = :clientID and b.id = :id and b.status <> '" . Planes::const_geloescht . "'and b.status <> '" . Planes::const_inactive . "'";
+      $querystring = "SELECT b FROM App\Entity\FresAircraft b WHERE b.clientid = :clientID and b.id = :id and " . SoftDelete::notDeleted('b') . " and b.status <> '" . Planes::const_inactive . "'";
     }  
     $query = $em->createQuery($querystring)->setParameters(array('clientID' =>  $clientid, 'id' => $id));
     $plane = $query->getSingleResult();
@@ -100,7 +100,7 @@ class Planes
   public static function GetAllPlanesAsObject ($em, $clientid)
   {
     $planes = array ();
-    $querystring = "SELECT b FROM App\Entity\FresAircraft b WHERE b.clientid = :clientID and b.status <> '" . Planes::const_geloescht . "'and b.status <> '" . Planes::const_inactive . "'";
+    $querystring = "SELECT b FROM App\Entity\FresAircraft b WHERE b.clientid = :clientID and " . SoftDelete::notDeleted('b') . " and b.status <> '" . Planes::const_inactive . "'";
     $query = $em->createQuery($querystring)->setParameters(array('clientID' =>  $clientid));
     $query->setCacheable(true);
     $planes = $query->getResult();
@@ -111,7 +111,7 @@ class Planes
   {
     $planelist = array ();
     //$planes = $em->getRepository('App\Entity\FresAircraft')->findBy(array('clientid' => $clientid));
-    $querystring = "SELECT b FROM App\Entity\FresAircraft b WHERE b.clientid = :clientID and b.status <> '" . Planes::const_geloescht . "'and b.status <> '" . Planes::const_inactive . "'";
+    $querystring = "SELECT b FROM App\Entity\FresAircraft b WHERE b.clientid = :clientID and " . SoftDelete::notDeleted('b') . " and b.status <> '" . Planes::const_inactive . "'";
     $query = $em->createQuery($querystring)->setParameters(array('clientID' =>  $clientid));
     $query->setCacheable(true);
     $planes = $query->getResult();
@@ -125,8 +125,8 @@ class Planes
   
   public static function GetPlaneNameAndKennung ($em, $clientid, $id)
   {
-    //$querystring = "SELECT b FROM App\Entity\FresAircraft b WHERE b.clientid = :clientID and b.id = :id and b.status <> '" . Planes::const_geloescht . "'and b.status <> '" . Planes::const_inactive . "'";
-    $querystring = "SELECT b FROM App\Entity\FresAircraft b WHERE b.clientid = :clientID and b.id = :id and b.status <> '" . Planes::const_geloescht . "'";
+    //$querystring = "SELECT b FROM App\Entity\FresAircraft b WHERE b.clientid = :clientID and b.id = :id and " . SoftDelete::notDeleted('b') . " and b.status <> '" . Planes::const_inactive . "'";
+    $querystring = "SELECT b FROM App\Entity\FresAircraft b WHERE b.clientid = :clientID and b.id = :id and " . SoftDelete::notDeleted('b');
     $query = $em->createQuery($querystring)->setParameters(array('clientID' =>  $clientid, 'id' => $id));
     try {
       $plane = $query->getSingleResult();
@@ -140,7 +140,7 @@ class Planes
   
   public static function GetAllPlanesForListbox ($em, $clientid)
   {
-    $querystring = "SELECT b FROM App\Entity\FresAircraft b WHERE b.clientid = :clientID and b.status <> '" . Planes::const_geloescht . "'" . "and b.status <> '" . Planes::const_inactive . "' ORDER BY b.aircraft ASC";
+    $querystring = "SELECT b FROM App\Entity\FresAircraft b WHERE b.clientid = :clientID and " . SoftDelete::notDeleted('b') . " and b.status <> '" . Planes::const_inactive . "' ORDER BY b.aircraft ASC";
     $query = $em->createQuery($querystring)->setParameters(array('clientID' =>  $clientid));
     $query->setCacheable(true);
     $planes = $query->getResult();
@@ -156,7 +156,7 @@ class Planes
   public static function GetAllAircraftTypes ($em, $clientid)
   {
     $aircraftTypeList = array ();
-    $querystring = "SELECT b FROM App\Entity\FresAircrafttype b WHERE b.clientid = :ClientId and b.status <> 'geloescht'";
+    $querystring = "SELECT b FROM App\Entity\FresAircrafttype b WHERE b.clientid = :ClientId and " . SoftDelete::notDeleted('b');
     $query = $em->createQuery($querystring)->setParameters(array('ClientId' => $clientid));
 
     //$query = $em->createQuery($querystring);
@@ -172,7 +172,7 @@ class Planes
   
   public static function GetAircraftTypeForAircraft ($em, $id, $clientid)
   {
-    $querystring = "SELECT b FROM App\Entity\FresAircraft b WHERE b.clientid = :clientID and b.id = :id and b.status <> '" . Planes::const_geloescht . "'and b.status <> '" . Planes::const_inactive . "'";
+    $querystring = "SELECT b FROM App\Entity\FresAircraft b WHERE b.clientid = :clientID and b.id = :id and " . SoftDelete::notDeleted('b') . " and b.status <> '" . Planes::const_inactive . "'";
     $query = $em->createQuery($querystring)->setParameters(array('clientID' =>  $clientid, 'id' => $id));
     try {
        // default action is always to return a Document
