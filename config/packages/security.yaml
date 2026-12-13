@@ -2,12 +2,10 @@ security:
       
     providers:
       app_user_provider:
-          entity:
-              class: App\Entity\FresAccounts
-              # KEIN 'property' -> der Provider nutzt UserRepository::loadUserByIdentifier
-              # (mandantenfaehig, "clientid:username"). Mit 'property: username' wuerde
-              # er per findOneBy(username) laden und bei gleichem Namen den falschen
-              # Mandanten treffen (Remember-Me-"Sprung").
+          # Eigener Provider statt 'entity': laedt mandantenfaehig ueber
+          # UserRepository::loadUserByIdentifier ("clientid:username") UND prueft beim
+          # Sitzungs-Refresh jedes Requests, ob der Nutzer geloescht/gesperrt ist.
+          id: App\Security\FresUserProvider
        
     password_hashers:
         Symfony\Component\Security\Core\User\PasswordAuthenticatedUserInterface: 
