@@ -298,6 +298,15 @@ Reihenfolge ist entscheidend: **Datenbank vor Code**, weil Doctrine die neuen Sp
    abgleichen.
 8. Smoke-Test (`golive-tester`-Agent).
 
+✅ **Auf Produktion umgestellt am 2026-12-13** (vorher lief `78b39d6`):
+- Backup um 15:17: `flyres-prod-vor-loeschmodell-2026-12-13_15-17.sql`, lokal per Restore-Test geprüft.
+- Schema, Prüfung und Übernahme: 592 Konten (413 mit Datum), 1.595 Lizenzen, 8 Flugzeuge, 9 Notizen,
+  2 Lizenztypen, 0 Konflikte. Die Zahlen sind identisch mit der Generalprobe.
+- Code-Upload, `var/cache/prod` geleert und PHP-FPM neu gestartet hat Martin übernommen. Die neuen
+  Routen sind live, die entfernte Karteileichen-Route liefert 404.
+- Die zweite Übernahme hat 0 Zeilen geändert, zwischendurch gab es also keine Löschungen. Der
+  Buchungsstatus ist unverändert.
+
 **Rückfall:** Schema ist additiv, `status`-Werte bleiben erhalten und werden übergangsweise weiter
 gepflegt. Alter Code kann daher ohne DB-Rückbau zurückgespielt werden.
 Spalten bleiben einfach stehen.
