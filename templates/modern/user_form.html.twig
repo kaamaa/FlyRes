@@ -23,6 +23,9 @@
   {% if errors %}
     <div class="fr-msg err">{% for e in errors %}<div>{{ e }}</div>{% endfor %}</div>
   {% endif %}
+  {% if notice is defined and notice %}
+    <div class="fr-msg ok">{% for n in notice %}<div>{{ n }}</div>{% endfor %}</div>
+  {% endif %}
 
   {% if not isNew %}
     <a class="fr-btn ghost" href="{{ path('modern_licences', {user: v.id}) }}" style="margin-bottom:14px;">🎓 Lizenzen dieses Nutzers</a>

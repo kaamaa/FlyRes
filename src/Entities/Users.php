@@ -14,7 +14,50 @@ class Users
   const const_NoMailCheck = "0";
   const const_Buchungsmail = "1";
   const const_Lizenzmail = "2";
-  
+
+  // Altes Loeschmodell (bis 12/2026) benannte den Login beim Loeschen um:
+  // geloescht_TT.MM.JJJJ_HH:MM_<Originallogin>. Gruppe 1 = Originallogin.
+  const OLD_DELETED_LOGIN_REGEX = '/^geloescht_\d{2}\.\d{2}\.\d{4}_\d{2}:\d{2}_(.+)$/';
+
+  /** Wurde der Login nach altem Modell umbenannt? (Lizenzen/Buchungen wurden damals mit ueberschrieben) */
+  public static function HasOldDeletedLogin ($user): bool
+  {
+    return preg_match(self::OLD_DELETED_LOGIN_REGEX, (string) $user->getUsername()) === 1;
+  }
+
+  /** Urspruenglicher Login – bei alten Loeschungen aus dem Muster zurueckgeholt. */
+  public static function GetOriginalUsername ($user): string
+  {
+    $username = (string) $user->getUsername();
+    return preg_match(self::OLD_DELETED_LOGIN_REGEX, $username, $m) === 1 ? $m[1] : $username;
+  }
+
+  /** Geloeschte Nutzer eines Mandanten, zuletzt geloeschte zuerst (unbekanntes Datum am Ende). */
+  public static function GetAllDeletedUsers ($em, $clientid)
+  {
+    $querystring = "SELECT b FROM App\Entity\FresAccounts b WHERE b.clientid = :clientID and b.isDeleted = true "
+                 . "ORDER BY b.deletedAt DESC, b.lastname ASC";
+    return $em->createQuery($querystring)->setParameters(array('clientID' => $clientid))->getResult();
+  }
+
+  /**
+   * Geloeschten Nutzer wiederherstellen. $username = gewuenschter Login (vorher auf Konflikte pruefen).
+   * Buchungen und Lizenzen werden nicht angefasst (alte Loeschungen: dort bleibt die Historie).
+   */
+  public static function RestoreUser ($em, $clientid, $id, string $username)
+  {
+    $user = $em->getRepository('App\Entity\FresAccounts')->findOneBy(array('clientid' => $clientid, 'id' => $id));
+    if ($user && $user->isDeleted())
+    {
+      $user->restoreDeleted();
+      $user->setStatus('0');
+      $user->setUsername($username);
+      $em->persist($user);
+      $em->flush();
+    }
+    return $user;
+  }
+
   protected static function RecieveBookingMails($user)
   {
     // Wenn der Nutzer angegebene hat, dass er 

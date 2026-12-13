@@ -203,6 +203,21 @@ Getestet über die echten Formulare mit temporären lokalen Daten:
 - Passwort bleibt; Sperre (`islocked`) bleibt unverändert.
 - Design gemäß `docs/modern-design.md`.
 
+✅ **Umgesetzt 2026-12-13.**
+- **Ansicht „Gelöschte":** Option im Filter der Benutzerliste, als Server-Ansicht
+  `/web/nutzer?anzeige=geloescht`. Zuletzt gelöschte stehen oben, Konten mit unbekanntem Datum am Ende.
+- **Aktion:** `modern_user_restore` (`POST /web/nutzer/wiederherstellen`). Bei einem Login-Konflikt
+  erscheint `user_restore.html.twig` mit einem Feld für einen neuen Namen.
+- **Danach:** Weiterleitung ins Benutzer-Formular mit Hinweis. Bei alten Konten kommt der Lizenz-Hinweis
+  dazu, bei gesperrten Konten der Hinweis „weiterhin gesperrt".
+- **Helfer** in `Users`: `GetOriginalUsername()`, `HasOldDeletedLogin()`, `GetAllDeletedUsers()`,
+  `RestoreUser()`. Das Audit-Log schreibt `user.restore`.
+- **Getestet** mit temporären lokalen Konten:
+  - neu gelöscht → wiederhergestellt, Anmeldung möglich
+  - alt umbenannt → Original-Login zurück, Lizenz-Hinweis
+  - Konflikt → Rückfrage, dann mit neuem Namen
+  - aktives Konto „wiederherstellen" → 404
+
 ---
 
 ## Phase 6 · Filter zentralisieren

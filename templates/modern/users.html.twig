@@ -21,6 +21,7 @@
           <option value="fi">Fluglehrer</option>
           <option value="admin">Admins</option>
           <option value="locked">Gesperrt</option>
+          <option value="geloescht" {{ showDeleted ? 'selected' : '' }}>Gelöschte</option>
         </select>
       </label>
       <button type="button" id="u_clear" hidden
@@ -35,6 +36,27 @@
 
     <div class="fr-pbody">
       <div class="fr-cards" id="u_list">
+        {% if showDeleted %}
+        {% for u in deleted %}
+          <div class="fr-acard" data-s="{{ (u.name ~ ' ' ~ u.username ~ ' ' ~ u.email)|lower }}">
+            <div class="fr-acard-main">
+              <span class="fr-uava">{{ u.name|split(' ')|map(p => p|first)|join|slice(0, 2)|upper }}</span>
+              <div class="fr-acard-info">
+                <div class="fr-acard-t">{{ u.name }} <span class="fr-ltag red">gelöscht</span></div>
+                <div class="fr-acard-meta">{{ u.username }}{% if u.email %} · {{ u.email }}{% endif %}</div>
+                <div class="fr-acard-meta">{{ u.deletedAt ? 'Gelöscht am ' ~ u.deletedAt|date('d.m.Y H:i') : 'Löschdatum unbekannt' }}</div>
+              </div>
+            </div>
+            <form method="post" action="{{ path('modern_user_restore') }}" style="align-self:center;"
+                  onsubmit="return confirm('{{ u.name|e('js') }} wiederherstellen?');">
+              <input type="hidden" name="id" value="{{ u.id }}">
+              <button type="submit" class="fr-btn">{{ icon.ic('repeat') }} Wiederherstellen</button>
+            </form>
+          </div>
+        {% else %}
+          <div class="fr-empty">Keine gelöschten Nutzer.</div>
+        {% endfor %}
+        {% else %}
         {% for u in items %}
           <div class="fr-acard"
                data-s="{{ (u.name ~ ' ' ~ u.username ~ ' ' ~ u.email ~ ' ' ~ u.phone)|lower }}"
@@ -53,6 +75,7 @@
         {% else %}
           <div class="fr-empty">Keine Nutzer.</div>
         {% endfor %}
+        {% endif %}
       </div>
       <div class="fr-empty" id="u_none" hidden>Keine Treffer.</div>
 
@@ -63,16 +86,20 @@
             countEl = document.getElementById('u_count'), noneEl = document.getElementById('u_none'),
             clearBtn = document.getElementById('u_clear');
         var KEY = 'fr_users_filter';
+        // "Gelöschte" ist eine eigene Server-Ansicht (?anzeige=geloescht), kein Client-Filter
+        var SHOW_DELETED = {{ showDeleted ? 'true' : 'false' }};
+        var URL_ACTIVE = {{ path('modern_users')|json_encode|raw }},
+            URL_DELETED = {{ path('modern_users', {anzeige: 'geloescht'})|json_encode|raw }};
         function apply() {
           var term = (q.value || '').trim().toLowerCase(), filter = filterSel.value, n = 0;
           cards.forEach(function (c) {
             var okText = !term || c.getAttribute('data-s').indexOf(term) >= 0;
-            var okF = filter === 'alle' || c.getAttribute('data-' + filter) === '1';
+            var okF = filter === 'alle' || filter === 'geloescht' || c.getAttribute('data-' + filter) === '1';
             var show = okText && okF;
             c.style.display = show ? '' : 'none';
             if (show) n++;
           });
-          countEl.textContent = n + ' Nutzer';
+          countEl.textContent = n + (SHOW_DELETED ? ' gelöschte Nutzer' : ' Nutzer');
           noneEl.hidden = (n > 0 || cards.length === 0);
           if (clearBtn) clearBtn.hidden = !(term || filter !== 'alle');   // nur zeigen, wenn Filter aktiv
         }
@@ -85,12 +112,18 @@
           try {
             var s = JSON.parse(sessionStorage.getItem(KEY) || '{}');
             if (typeof s.q === 'string') q.value = s.q;
-            if (typeof s.f === 'string') filterSel.value = s.f;
+            // Ansicht bestimmt der Server; gemerkter Rollenfilter nur in der normalen Liste
+            if (!SHOW_DELETED && typeof s.f === 'string' && s.f !== 'geloescht') filterSel.value = s.f;
           } catch (e) {}
         }
         q.addEventListener('input', function () { save(); apply(); });
-        filterSel.addEventListener('change', function () { save(); apply(); });
+        filterSel.addEventListener('change', function () {
+          if (filterSel.value === 'geloescht' && !SHOW_DELETED) { location.href = URL_DELETED; return; }
+          if (filterSel.value !== 'geloescht' && SHOW_DELETED) { save(); location.href = URL_ACTIVE; return; }
+          save(); apply();
+        });
         if (clearBtn) clearBtn.addEventListener('click', function () {
+          if (SHOW_DELETED) { q.value = ''; filterSel.value = 'alle'; save(); location.href = URL_ACTIVE; return; }
           q.value = ''; filterSel.value = 'alle'; save(); apply(); q.focus();
         });
         restore();

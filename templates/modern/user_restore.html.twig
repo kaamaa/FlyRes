@@ -1,0 +1,36 @@
+{% extends 'modern/layout.html.twig' %}
+{% import 'modern/_pagehead.html.twig' as ph %}
+{% import 'modern/_icons.html.twig' as icon %}
+
+{% block pagehead %}{% endblock %}
+
+{% block content %}
+  {{ ph.tabs([{label: 'Nutzer wiederherstellen', icon: 'users'}]) }}
+  <div class="fr-panel">
+    <div class="fr-pactions">
+      <button type="submit" form="ur_form" class="fr-btn">{{ icon.ic('repeat') }} Wiederherstellen</button>
+      <a class="fr-btn" href="{{ path('modern_users', {anzeige: 'geloescht'}) }}">Abbrechen</a>
+    </div>
+    <div class="fr-pbody">
+<form id="ur_form" class="fr-form" action="{{ path('modern_user_restore') }}" method="post" autocomplete="off">
+  <input type="hidden" name="id" value="{{ u.id }}">
+
+  {% if errors %}
+    <div class="fr-msg err">{% for e in errors %}<div>{{ e }}</div>{% endfor %}</div>
+  {% endif %}
+
+  <div class="fr-formsec">{{ u.name }}{% if u.email %} · {{ u.email }}{% endif %}</div>
+  <div class="fr-card">
+    <div class="fr-frow">
+      <label>Neuer Nutzername</label>
+      <div class="fr-ctrl">
+        <span class="ic">{{ icon.ic('user') }}</span>
+        <input type="text" name="username" value="{{ username }}" maxlength="80" autofocus>
+      </div>
+      <small class="fr-hint">Ursprünglicher Nutzername: {{ u.original }}. Mit dem neuen Namen meldet sich der Nutzer künftig an.</small>
+    </div>
+  </div>
+</form>
+    </div>{# fr-pbody #}
+  </div>{# fr-panel #}
+{% endblock %}

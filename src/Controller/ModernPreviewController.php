@@ -2059,10 +2059,29 @@ class ModernPreviewController extends AbstractController
     }
 
     /** Nutzerliste (Karten). */
-    public function users(EntityManagerInterface $em, UserInterface $loggedin_user): Response
+    public function users(Request $request, EntityManagerInterface $em, UserInterface $loggedin_user): Response
     {
         $this->denyAccessUnlessGranted('ROLE_SYSTEM_ADMIN');
         $clientid = $loggedin_user->getClientid();
+
+        // Geloeschte Nutzer (Loeschmodell, wiederherstellbar) – eigene Ansicht, da sonst nicht geladen
+        if ($request->query->get('anzeige') === 'geloescht') {
+            $deleted = [];
+            foreach (Users::GetAllDeletedUsers($em, $clientid) as $u) {
+                $name = trim($u->getFirstname() . ' ' . $u->getLastname());
+                $deleted[] = [
+                    'id'        => $u->getId(),
+                    'name'      => $name !== '' ? $name : Users::GetOriginalUsername($u),
+                    'username'  => Users::GetOriginalUsername($u),
+                    'email'     => (string) $u->getEmail(),
+                    'deletedAt' => $u->getDeletedAt(),
+                ];
+            }
+            $response = $this->render('modern/users.html.twig', ['items' => [], 'deleted' => $deleted, 'showDeleted' => true]);
+            $response->setExpires(new \DateTime());
+
+            return $response;
+        }
 
         $items = [];
         foreach (Users::GetAllUsers($em, $clientid) as $u) {
@@ -2084,7 +2103,7 @@ class ModernPreviewController extends AbstractController
             ];
         }
 
-        $response = $this->render('modern/users.html.twig', ['items' => $items]);
+        $response = $this->render('modern/users.html.twig', ['items' => $items, 'showDeleted' => false]);
         $response->setExpires(new \DateTime());
 
         return $response;
@@ -2107,18 +2126,79 @@ class ModernPreviewController extends AbstractController
     }
 
     /** Nutzer-Formular (Bearbeiten). */
-    public function userEdit(int $id, EntityManagerInterface $em, UserInterface $loggedin_user): Response
+    public function userEdit(int $id, Request $request, EntityManagerInterface $em, UserInterface $loggedin_user): Response
     {
         $this->denyAccessUnlessGranted('ROLE_SYSTEM_ADMIN');
 
         $u = Users::GetUserObject($em, $loggedin_user->getClientid(), $id);
-        if (!$u || (string) $u->getStatus() === 'geloescht') {
+        if (!$u || Users::isDeleted($u)) {
             throw $this->createNotFoundException('Nutzer nicht gefunden.');
         }
 
         $values = $this->userToValues($em, $u);
 
-        return $this->renderUserForm($em, $loggedin_user, $values, []);
+        // Hinweis nach dem Wiederherstellen (userRestore leitet hierher um)
+        $notice = [];
+        $restored = (string) $request->query->get('wiederhergestellt', '');
+        if ($restored !== '') {
+            $notice[] = Users::isLocked($u)
+                ? 'Das Konto ist wiederhergestellt, aber weiterhin gesperrt. Entferne die Sperre unten, wenn sich der Nutzer wieder anmelden soll.'
+                : 'Das Konto ist wiederhergestellt – die Anmeldung ist wieder möglich.';
+            if ($restored === 'alt') {
+                $notice[] = 'Achtung: Dieses Konto wurde noch nach dem alten Verfahren gelöscht. Seine Lizenzen wurden damals mitgelöscht – bitte prüfe sie und lege sie bei Bedarf neu an. Frühere Buchungen bleiben als historisch gelöscht stehen.';
+            }
+        }
+
+        return $this->renderUserForm($em, $loggedin_user, $values, [], $notice);
+    }
+
+    /** Geloeschten Nutzer wiederherstellen (Loeschmodell). Bei Login-Konflikt Rueckfrage nach neuem Namen. */
+    public function userRestore(Request $request, EntityManagerInterface $em, UserInterface $loggedin_user, \App\Service\AuditLogger $audit): Response
+    {
+        $this->denyAccessUnlessGranted('ROLE_SYSTEM_ADMIN');
+        $clientid = $loggedin_user->getClientid();
+
+        $id = (int) $request->request->get('id', 0);
+        $u  = $id ? Users::GetUserObject($em, $clientid, $id) : null;
+        if (!$u || !Users::isDeleted($u)) {
+            throw $this->createNotFoundException('Gelöschter Nutzer nicht gefunden.');
+        }
+
+        $original = Users::GetOriginalUsername($u);
+        $wasOld   = Users::HasOldDeletedLogin($u);
+        $username = trim((string) $request->request->get('username', $original));
+
+        $errors = [];
+        if ($username === '') {
+            $errors[] = 'Bitte einen Nutzernamen eingeben.';
+        } elseif (strlen($username) > 80) {
+            $errors[] = 'Der Nutzername darf höchstens 80 Zeichen lang sein.';
+        } elseif (($other = Users::GetUserObjectByName($em, $username, $clientid)) !== null && (int) $other->getId() !== $id) {
+            $errors[] = Users::isDeleted($other)
+                ? sprintf('Der Nutzername „%s“ gehört zu einem anderen gelöschten Konto (%s). Bitte wähle einen anderen Namen.', $username, trim($other->getFirstname() . ' ' . $other->getLastname()))
+                : sprintf('Der Nutzername „%s“ ist inzwischen an %s vergeben. Bitte wähle einen anderen Namen.', $username, trim($other->getFirstname() . ' ' . $other->getLastname()));
+        }
+
+        if ($errors) {
+            $response = $this->render('modern/user_restore.html.twig', [
+                'u'        => ['id' => $id, 'name' => trim($u->getFirstname() . ' ' . $u->getLastname()), 'email' => (string) $u->getEmail(), 'original' => $original],
+                'username' => $username,
+                'errors'   => $errors,
+            ]);
+            $response->setExpires(new \DateTime());
+
+            return $response;
+        }
+
+        Users::RestoreUser($em, $clientid, $id, $username);
+        $audit->log('user.restore', [
+            'targetUserId' => $id,
+            'targetName'   => trim($u->getFirstname() . ' ' . $u->getLastname()),
+            'targetLogin'  => $username,
+            'oldModel'     => $wasOld,
+        ]);
+
+        return $this->redirectToRoute('modern_user_edit', ['id' => $id, 'wiederhergestellt' => $wasOld ? 'alt' : '1']);
     }
 
     /** Nutzer speichern (Neu/Bearbeiten) – bildet EditUserController::SaveAction nach. */
@@ -2316,7 +2396,7 @@ class ModernPreviewController extends AbstractController
         ];
     }
 
-    private function renderUserForm(EntityManagerInterface $em, UserInterface $loggedin_user, array $values, array $errors): Response
+    private function renderUserForm(EntityManagerInterface $em, UserInterface $loggedin_user, array $values, array $errors, array $notice = []): Response
     {
         // Nur Rollen unterhalb der eigenen Berechtigungsgrenze sind vergebbar.
         $limit = $this->isGranted('ROLE_GLOBAL_ADMIN') ? 7 : 6;
@@ -2333,6 +2413,7 @@ class ModernPreviewController extends AbstractController
             'fiAvail'   => Users::GetFlightinstructorAvailabilities($em, 0),
             'v'         => $values,
             'errors'    => $errors,
+            'notice'    => $notice,
         ]);
         $response->setExpires(new \DateTime());
 

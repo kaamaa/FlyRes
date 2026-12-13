@@ -260,6 +260,11 @@ modern_user_delete:
     controller: App\Controller\ModernPreviewController::userDelete
     methods: POST
 
+modern_user_restore:
+    path: /web/nutzer/wiederherstellen
+    controller: App\Controller\ModernPreviewController::userRestore
+    methods: POST
+
 modern_user_edit:
     path: /web/nutzer/{id}
     controller: App\Controller\ModernPreviewController::userEdit
