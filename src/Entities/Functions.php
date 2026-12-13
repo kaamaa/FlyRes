@@ -8,15 +8,40 @@ class Functions
   /**
    * Funktions-IDs (Rollen) eines Nutzers, aufsteigend sortiert – ueber die Verknuepfung am Konto
    * (FresAccounts::function). Die Tabelle FRes_user2Functions ist nur noch dort beschrieben.
+   * Konto und Verknuepfung kommen aus Identity Map / Second-Level-Cache (vorher eine DQL-Abfrage
+   * je Aufruf, z. B. je Fluglehrer im Vergleich).
    */
   private static function GetFunctionIdsForUser ($em, $userid): array
   {
-    return array_map('intval', array_column($em->createQuery(
-      "SELECT f.id FROM App\Entity\FresAccounts a JOIN a.function f WHERE a.id = :id ORDER BY f.id ASC"
-    )->setParameter('id', (int) $userid)->getScalarResult(), 'id'));
+    $account = $userid ? $em->find('App\Entity\FresAccounts', (int) $userid) : null;
+    if ($account === null) {
+      return array();
+    }
+    $ids = array();
+    foreach ($account->getFunction() as $f) {
+      $ids[] = (int) $f->getId();
+    }
+    sort($ids);
+    return $ids;
   }
 
-  
+  /** @var array<int, array<int, \App\Entity\FresFunction>> Funktionen je EntityManager (6 Zeilen, einmal pro Request) */
+  private static array $functionsByEm = array();
+
+  /** Alle Funktionen, Schluessel = ID. */
+  private static function AllFunctions ($em): array
+  {
+    $key = spl_object_id($em);
+    if (!isset(self::$functionsByEm[$key])) {
+      $map = array();
+      foreach ($em->createQuery("SELECT f FROM App\Entity\FresFunction f ORDER BY f.id ASC")->setCacheable(true)->getResult() as $f) {
+        $map[(int) $f->getId()] = $f;
+      }
+      self::$functionsByEm[$key] = $map;
+    }
+    return self::$functionsByEm[$key];
+  }
+
   public static function GetMaxRoleForUserId ($em, $user)
   {
     // höchste Berechtigung für den übergeben User ermitteln
@@ -71,20 +96,16 @@ class Functions
 
   public static function GetFunctionName ($em, $id)
   {
-    $function = $em->getRepository('App\Entity\FresFunction')->findOneByid($id);
-    if ($function) 
-    {
-      return $function->getFunction();
-    }
-    return '';
+    $function = self::AllFunctions($em)[(int) $id] ?? null;
+    return $function ? $function->getFunction() : '';
   }
   
   public static function GetRoleForPriority ($em, $priority)
   {
-    $function = $em->getRepository('App\Entity\FresFunction')->findOneBypriority($priority);
-    if ($function) 
-    {
-      return $function->getRole();
+    foreach (self::AllFunctions($em) as $function) {
+      if ((string) $function->getPriority() === (string) $priority) {
+        return $function->getRole();
+      }
     }
     return '';
   }
@@ -92,12 +113,8 @@ class Functions
   public static function GetPriority ($em, $id)
   {
     // Die Function ermittelt die Priorität (Zahlenwert) einer Function basierend auf der Funktionsnummer
-    $function = $em->getRepository('App\Entity\FresFunction')->findOneByid($id);
-    if ($function) 
-    {
-      return $function->getPriority();
-    }
-    return '';
+    $function = self::AllFunctions($em)[(int) $id] ?? null;
+    return $function ? $function->getPriority() : '';
   }
   
 }

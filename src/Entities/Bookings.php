@@ -687,9 +687,17 @@ class Bookings
 
     $query->setCacheable(true);
     $bookings = $query->getResult();
-    
-    if ($bookings) 
+
+    if ($bookings)
     {
+      // Nutzer und Flugzeuge der Liste gesammelt laden statt einzeln je Buchung
+      $userIds = array();
+      foreach ($bookings as $b) {
+        array_push($userIds, $b->getOwnerUserId(), $b->getFlightinstructor(), $b->getCreatedByUserId(), $b->getUpdatedByUserId());
+      }
+      Lookup::Preload($em, 'App\Entity\FresAccounts', $userIds);
+      Lookup::Preload($em, 'App\Entity\FresAircraft', array_map(fn ($b) => $b->getAircraftid(), $bookings));
+
       // Mehrtägige Objekte in mehrer eintägige Buchungen aufsplitten
       foreach ($bookings as $booking)
       {
@@ -844,14 +852,15 @@ class Bookings
     $querystring = "SELECT b FROM App\Entity\FresBooking b WHERE "
       // Buchung ueberschneidet den Zeitraum [rangeStart, rangeEnd]
       . "b.itemstop >= :range_start and b.itemstart <= :range_end and "
-      . "b.clientid = :clientID and b.aircraftid = :planeID and "
+      . "b.clientid = :clientID and "
+      . ($planeId !== null ? "b.aircraftid = :planeID and " : "")   // null = alle Flugzeuge
       . "" . self::ACTIVE_STATUS_DQL . " "
       . "ORDER BY b.itemstart";
-    $query = $em->createQuery($querystring)->setParameters(array('range_start' => $rangeStartStr,
-                                                                 'range_end'   => $rangeEndStr,
-                                                                 'planeID'     => $planeId,
-                                                                 'clientID'    => $clientid));
-    return $query->getResult();
+    $params = array('range_start' => $rangeStartStr, 'range_end' => $rangeEndStr, 'clientID' => $clientid);
+    if ($planeId !== null) {
+      $params['planeID'] = $planeId;
+    }
+    return $em->createQuery($querystring)->setParameters($params)->getResult();
   }
 
   // Filtert aus einer vorab geladenen Buchungsliste die Buchungen heraus, die den
@@ -930,10 +939,16 @@ class Bookings
       // Wochentags-Kurzform fuer die Spanne mehrtaegiger Buchungen (Mo..So)
       $wdShort = TimeFunctions::WEEKDAYS_SHORT;   // 1-indexiert (1=Mo)
 
+      // Buchungen ALLER Flugzeuge fuer den Zeitraum in EINER Abfrage holen und nach Flugzeug
+      // aufteilen (vorher eine Abfrage je Flugzeug; Reihenfolge je Flugzeug bleibt itemstart).
+      $bookingsByPlane = [];
+      foreach (self::GetBookingsForPlaneInRangeAsObjects ($em, $rangeStartStr, $rangeEndStr, $clientid, null) as $bk) {
+        $bookingsByPlane[(int) $bk->getAircraftid()][] = $bk;
+      }
+
       foreach ($planes as $plane)
       {
-        // Alle Buchungen dieses Flugzeugs fuer den gesamten Zeitraum in EINER Abfrage holen
-        $planeBookings = self::GetBookingsForPlaneInRangeAsObjects ($em, $rangeStartStr, $rangeEndStr, $clientid, $plane->getId());
+        $planeBookings = $bookingsByPlane[(int) $plane->getId()] ?? [];
 
         $current_date = clone $startdate;
         for ($i = 1; $i <= $int_duration; $i++)

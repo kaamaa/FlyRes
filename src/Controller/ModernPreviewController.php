@@ -2048,7 +2048,8 @@ class ModernPreviewController extends AbstractController
         $clientid = $loggedin_user->getClientid();
 
         $users = $em->createQuery(
-            "SELECT a FROM App\Entity\FresAccounts a WHERE a.clientid = :cid "
+            // Funktionen per Fetch-Join mitladen (sonst eine Abfrage je Mitglied fuer getRoles())
+            "SELECT a, f FROM App\Entity\FresAccounts a LEFT JOIN a.function f WHERE a.clientid = :cid "
             . "AND " . SoftDelete::notDeleted('a') . " ORDER BY a.lastname ASC, a.firstname ASC"
         )->setParameter('cid', $clientid)->getResult();
 
@@ -2102,7 +2103,7 @@ class ModernPreviewController extends AbstractController
         $items = [];
         foreach (Users::GetAllUsers($em, $clientid) as $u) {
             $name = trim(($u['firstname'] ?? '') . ' ' . ($u['lastname'] ?? ''));
-            $roleStrings = Functions::GetAllRolesForUserId($em, (int) $u['id']);
+            $roleStrings = $u['roles'];
             $phone = trim(implode(' ', array_filter([
                 $u['phoneNumberHome'] ?? '', $u['phoneNumberOffice'] ?? '', $u['phoneNumberMobile'] ?? '',
             ])));

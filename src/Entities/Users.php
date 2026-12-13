@@ -142,7 +142,7 @@ class Users
   {
     if (!empty($id))
     {  
-      $user = $em->getRepository('App\Entity\FresAccounts')->findOneBy(array('clientid' => $clientid, 'id' => $id));
+      $user = Lookup::ById($em, 'App\Entity\FresAccounts', $clientid, $id);
       if ($user) return trim($user->getfirstname() . ' ' . $user->getlastname());
         else return "Nutzer nicht gefunden";
     }
@@ -334,19 +334,25 @@ class Users
   {
     
     $userlist = array();
-    $querystring = "SELECT b FROM App\Entity\FresAccounts b WHERE b.clientid = :clientID and " . SoftDelete::notDeleted('b') . " ORDER BY b.lastname ASC";
+    // Funktionen per Fetch-Join in derselben Abfrage laden (vorher je Nutzer eigene Abfragen)
+    $querystring = "SELECT b, f FROM App\Entity\FresAccounts b LEFT JOIN b.function f WHERE b.clientid = :clientID and " . SoftDelete::notDeleted('b') . " ORDER BY b.lastname ASC";
     $query = $em->createQuery($querystring)->setParameters(array('clientID' =>  $clientid));
-    $query->setCacheable(true);
     $users = $query->getResult();
-    foreach ($users as $user) 
+    foreach ($users as $user)
     {
+      $functions = array();
+      foreach ($user->getFunction() as $f) {
+        $functions[(int) $f->getId()] = $f->getFunction();
+      }
+      ksort($functions);
       $userlist[] = array(
                           'id' => $user->getId(),
                           'firstname' => $user->getFirstname(), 
                           'lastname' => $user->getLastname(),
                           'username' => $user->getUsername(),
                           'email' => $user->getEmail(),
-                          'function' => Functions::GetFunctionsForUser ($em, $user->getId()),
+                          'function' => $functions,
+                          'roles' => $user->getRoles(),
                           'islocked' => $user->getIslocked(),
                           'phoneNumberHome' => $user->getPhoneNumberHome(),
                           'phoneNumberOffice' => $user->getPhoneNumberOffice(),
@@ -409,7 +415,7 @@ class Users
   // Hier muss nochmals die Mandantenfähigkeit geklärt werden
   public static function GetUserObject ($em, $clientid, $id)
   {
-    return $em->getRepository('App\Entity\FresAccounts')->findOneBy(array('clientid' => $clientid, 'id' => $id));
+    return Lookup::ById($em, 'App\Entity\FresAccounts', $clientid, $id);
   }
   
   // Hier muss nochmals die Mandantenfähigkeit geklärt werden

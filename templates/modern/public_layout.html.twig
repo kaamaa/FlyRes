@@ -25,8 +25,8 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>FlyRes · {% block ptitle %}Flugvorbereitung{% endblock %}</title>
-  <link href="{{ asset('images/css/modern.css') }}?v={{ 'now'|date('YmdHis') }}" rel="stylesheet">
-  <script src="{{ asset('images/js/fravail.js') }}?v={{ 'now'|date('YmdHis') }}"></script>
+  <link href="{{ asset('images/css/modern.css') }}?v={{ asset_mtime('images/css/modern.css') }}" rel="stylesheet">
+  <script src="{{ asset('images/js/fravail.js') }}?v={{ asset_mtime('images/js/fravail.js') }}"></script>
   <style>
     .fr-pubapp{display:flex;min-height:100vh;align-items:stretch;}
     .fr-pubside{flex:0 0 216px;width:216px;background:#f7f9fb;border-right:1px solid var(--fr-line,#e3e8ee);padding:16px 12px;}

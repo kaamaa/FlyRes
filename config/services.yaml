@@ -50,6 +50,11 @@ services:
         arguments:
             $allowedOrigins: '%app.cors_allowed_origins%'
 
+    # Cache-Busting fuer CSS/JS ueber das Dateidatum
+    App\Twig\AssetVersionExtension:
+        arguments:
+            $projectDir: '%kernel.project_dir%'
+
     # Audit-Logger schreibt in den eigenen Monolog-Kanal "audit"
     App\Service\AuditLogger:
         arguments:
