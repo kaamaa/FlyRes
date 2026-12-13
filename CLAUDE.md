@@ -27,6 +27,8 @@ Arbeit an modernen Seiten dort nachsehen.
 - Twig-Änderungen mit `php bin/console lint:twig <datei>` prüfen; danach
   `php bin/console cache:clear --env=dev`.
 - PHP-Lint: `php -l <datei>`.
-- Deploy: Templates/CSS → `var/cache/prod` leeren. **PHP-Klassen → OPcache-Reset**
-  (PHP-FPM-Neustart). PWA → `cd frontend && npm run build`, `public/mobile/` hochladen.
+- Deploy: Dateien per Plesk/FTP hochladen, danach `var/cache/prod` leeren (gilt für Templates,
+  CSS und PHP-Klassen – ein OPcache-Reset/PHP-FPM-Neustart ist nicht nötig). Datenbank-
+  Änderungen als SQL-Skript in `sql/` **vor** dem Code-Upload. PWA → `cd frontend && npm run build`,
+  `public/mobile/` hochladen.
 - Commits enden mit `Co-Authored-By: Claude Opus 4.8 <noreply@anthropic.com>`.
