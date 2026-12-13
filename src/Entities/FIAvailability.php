@@ -20,12 +20,13 @@ class FIAvailability
     return $availability;
   }
   
-  public static function DeleteAvailability ($em, $clientid, $id)
+  public static function DeleteAvailability ($em, $clientid, $id, ?int $byUserId = null)
   {
     $availability = $em->getRepository('App\Entity\FresFIAvailability')->findOneBy(array('clientid' => $clientid, 'id' => $id));
     if ($availability)
     {
-      $availability->setStatus(FIAvailability::const_geloescht);
+      $availability->markDeleted($byUserId);
+      $availability->setStatus(FIAvailability::const_geloescht);   // uebergangsweise mitpflegen
       $em->persist($availability);
       $em->flush();
     }
@@ -53,7 +54,7 @@ class FIAvailability
     
     //Sonstige Parameter prüfen
     $querystring .= "b.clientid = :clientID and b.flightinstructor = :flightinstructor and ";
-    $querystring .= "b.status <> '" . FIAvailability::const_geloescht . "' and b.id <> :ID";
+    $querystring .= SoftDelete::notDeleted('b') . " and b.id <> :ID";
     
     $query = $em->createQuery($querystring)->setParameters(array('booking_start' => $newAvailability->getItemstart(), 
                                                                  'booking_end' => $newAvailability->getItemstop(),
@@ -76,7 +77,7 @@ class FIAvailability
     $querystring .= " b.clientid = :clientID and b.flightinstructor = :flightinstructor and ";
     // Typ = 1 bedeutet "verfügbar" und Type = 2 bedeutet "auf Anfrage"
     $querystring .= "(b.typ = 1 or b.typ = 2) and ";
-    $querystring .= "b.status <> '" . FIAvailability::const_geloescht . "'";
+    $querystring .= SoftDelete::notDeleted('b');
     $query = $em->createQuery($querystring)->setParameters(array('booking_start' => $newBooking->getItemstart(), 
                                                                'booking_end' => $newBooking->getItemstop(),
                                                                'clientID' => $newBooking->getClientid(),
@@ -97,7 +98,7 @@ class FIAvailability
     $querystring .= " b.clientid = :clientID and b.flightinstructor = :flightinstructor and ";
     // Typ = 1 bedeutet "verfügbar"
     $querystring .= "(b.typ = 1) and ";
-    $querystring .= "b.status <> '" . FIAvailability::const_geloescht . "'";
+    $querystring .= SoftDelete::notDeleted('b');
     $query = $em->createQuery($querystring)->setParameters(array('booking_start' => $newBooking->getItemstart(), 
                                                                'booking_end' => $newBooking->getItemstop(),
                                                                'clientID' => $newBooking->getClientid(),
@@ -130,7 +131,7 @@ class FIAvailability
     $querystring .= " b.clientid = :clientID and b.flightinstructor = :flightinstructor and ";
     // Typ = 1 bedeutet "verfügbar" und Type = 2 bedeutet "auf Anfrage"
     $querystring .= "(b.typ = 1 or b.typ = 2) and ";
-    $querystring .= "b.status <> '" . FIAvailability::const_geloescht . "'" . "ORDER BY b.itemstart";
+    $querystring .= SoftDelete::notDeleted('b') . " ORDER BY b.itemstart";
     $query = $em->createQuery($querystring)->setParameters(array('booking_start' => $newBooking->getItemstart(), 
                                                                'booking_end' => $newBooking->getItemstop(),
                                                                'clientID' => $newBooking->getClientid(),
@@ -243,7 +244,7 @@ class FIAvailability
     $querystring .= "b.clientid = :clientID and b.flightinstructor = :flightinstructor and ";
     // Typ = 1 bedeutet "verfügbar" und Type = 2 bedeutet "auf Anfrage"
     $querystring .= "b.status <> 'storniert' and (b.typ = 1 or b.typ = 2) and ";
-    $querystring .= "b.status <> '" . FIAvailability::const_geloescht . "' ORDER BY b.itemstart";
+    $querystring .= SoftDelete::notDeleted('b') . " ORDER BY b.itemstart";
     $query = $em->createQuery($querystring)->setParameters(array('day_start' => $day_start, 
                                                                  'day_end' => $day_end, 
                                                                  'clientID' =>  $clientid,
@@ -262,7 +263,7 @@ class FIAvailability
   {
     $q = "SELECT b FROM App\Entity\FresFIAvailability b WHERE "
        . "b.clientid = :cid and (b.typ = 1 or b.typ = 2 or b.typ = 3) and "
-       . "b.status <> 'storniert' and b.status <> '" . FIAvailability::const_geloescht . "' and "
+       . "b.status <> 'storniert' and " . SoftDelete::notDeleted('b') . " and "
        . "b.itemstart < :to and b.itemstop > :from";
     $params = array('cid' => $clientid, 'from' => $from->format('Y-m-d H:i:s'), 'to' => $to->format('Y-m-d H:i:s'));
     if ($fid) { $q .= " and b.flightinstructor = :fid"; $params['fid'] = $fid; }

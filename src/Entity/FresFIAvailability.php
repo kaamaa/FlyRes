@@ -14,6 +14,8 @@ use Sensio\Bundle\FrameworkExtraBundle\Configuration\Cache;
 #[ORM\Cache(usage: 'NONSTRICT_READ_WRITE')]
 class FresFIAvailability
 {  
+    use SoftDeletableTrait;
+
     /**
      * @var integer $id
      */

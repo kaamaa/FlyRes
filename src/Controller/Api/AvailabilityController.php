@@ -6,6 +6,7 @@ use App\Entities\Bookings;
 use App\Entities\Clients;
 use App\Entities\FlightPurposes;
 use App\Entities\Planes;
+use App\Entities\SoftDelete;
 use App\Entities\Users;
 use App\TimeFunctions;
 use Doctrine\ORM\EntityManagerInterface;
@@ -193,7 +194,7 @@ class AvailabilityController extends ApiController
         // es die frei-/Anfrage-Bereiche ueberlagert.
         $nv = $em->createQuery(
             "SELECT a FROM App\Entity\FresFIAvailability a WHERE a.clientid = :c AND a.flightinstructor = :fi "
-            . "AND a.status <> 'geloescht' AND a.itemstart < :to AND a.itemstop > :from"
+            . "AND " . SoftDelete::notDeleted('a') . " AND a.itemstart < :to AND a.itemstop > :from"
         )->setParameters([
             'c' => $clientid, 'fi' => $fiId,
             'from' => $date->format('Y-m-d 00:00:00'),

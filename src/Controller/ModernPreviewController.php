@@ -643,9 +643,8 @@ class ModernPreviewController extends AbstractController
         $rangeEnd = (clone $start)->modify('+' . ($duration - 1) . ' days')->setTime(23, 59, 59);
         $avails = $em->createQuery(
             "SELECT a FROM App\Entity\FresFIAvailability a WHERE a.clientid = :cid "
-            . "AND a.status <> :del AND a.itemstart <= :rend AND a.itemstop >= :rstart"
+            . "AND " . SoftDelete::notDeleted('a') . " AND a.itemstart <= :rend AND a.itemstop >= :rstart"
         )->setParameter('cid', $clientid)
-         ->setParameter('del', FIAvailability::const_geloescht)
          ->setParameter('rstart', $day0)->setParameter('rend', $rangeEnd)->getResult();
 
         // rot (nicht verfügbar) hat die niedrigste Prio -> wird nur angezeigt, wenn am
@@ -1286,15 +1285,18 @@ class ModernPreviewController extends AbstractController
         $clientid = $loggedin_user->getClientid();
         $isAdmin  = $this->isGranted('ROLE_ADMIN');
 
-        // Lizenztypen inkl. Beschreibung (fuer die Live-Vorschau im Formular)
+        // Lizenztypen inkl. Beschreibung (fuer die Live-Vorschau im Formular).
+        // Geloeschte Typen ausblenden – ausser dem aktuell gewaehlten (sonst aenderte das
+        // Speichern einer bestehenden Lizenz stillschweigend ihren Typ).
         $typeRows = $em->createQuery(
-            "SELECT b FROM App\Entity\FresLicencetype b ORDER BY b.categoryid ASC, b.longname DESC"
-        )->getResult();
+            "SELECT b FROM App\Entity\FresLicencetype b WHERE " . SoftDelete::notDeleted('b') . " OR b.id = :keep "
+            . "ORDER BY b.categoryid ASC, b.longname DESC"
+        )->setParameter('keep', (int) ($values['licenceid'] ?? 0))->getResult();
         $types = [];
         foreach ($typeRows as $t) {
             $types[] = [
                 'id'    => $t->getId(),
-                'label' => trim($t->getCategoryname() . ' ' . $t->getLongname()),
+                'label' => trim($t->getCategoryname() . ' ' . $t->getLongname()) . ($t->isDeleted() ? ' (gelöscht)' : ''),
                 'desc'  => trim((string) $t->getDescription()),
             ];
         }
@@ -1994,9 +1996,14 @@ class ModernPreviewController extends AbstractController
     private function renderTypeForm(EntityManagerInterface $em, UserInterface $loggedin_user, array $values, array $errors): Response
     {
         $licenceTypes = [];
-        $lq = $em->createQuery("SELECT b FROM App\Entity\FresLicencetype b ORDER BY b.categoryid ASC, b.longname ASC")->getResult();
+        // Geloeschte Lizenztypen ausblenden – ausser bereits als Anforderung gewaehlten
+        $keep = array_map('intval', (array) ($values['licences'] ?? [])) ?: [0];
+        $lq = $em->createQuery(
+            "SELECT b FROM App\Entity\FresLicencetype b WHERE " . SoftDelete::notDeleted('b') . " OR b.id IN (:keep) "
+            . "ORDER BY b.categoryid ASC, b.longname ASC"
+        )->setParameter('keep', $keep)->getResult();
         foreach ($lq as $lt) {
-            $licenceTypes[] = ['id' => (int) $lt->getId(), 'label' => trim($lt->getCategoryname() . ' ' . $lt->getLongname())];
+            $licenceTypes[] = ['id' => (int) $lt->getId(), 'label' => trim($lt->getCategoryname() . ' ' . $lt->getLongname()) . ($lt->isDeleted() ? ' (gelöscht)' : '')];
         }
 
         $response = $this->render('modern/actype_form.html.twig', [
@@ -2584,7 +2591,7 @@ class ModernPreviewController extends AbstractController
         $this->denyAccessUnlessGranted('ROLE_FI');
 
         $a = FIAvailability::GetAvailabilityObject($em, $loggedin_user->getClientid(), $id);
-        if (!$a || (string) $a->getStatus() === FIAvailability::const_geloescht) {
+        if (!$a || $a->isDeleted()) {
             throw $this->createNotFoundException('Eintrag nicht gefunden.');
         }
         $fiObj = $a->getFlightinstructor();
@@ -2625,7 +2632,7 @@ class ModernPreviewController extends AbstractController
 
         if ($id !== 0) {
             $a = FIAvailability::GetAvailabilityObject($em, $clientid, $id);
-            if (!$a || (string) $a->getStatus() === FIAvailability::const_geloescht) {
+            if (!$a || $a->isDeleted()) {
                 throw $this->createNotFoundException('Eintrag nicht gefunden.');
             }
             $cur = $a->getFlightinstructor();
@@ -2690,11 +2697,11 @@ class ModernPreviewController extends AbstractController
 
         $id = (int) $request->request->get('id', 0);
         $a  = $id ? FIAvailability::GetAvailabilityObject($em, $clientid, $id) : null;
-        if ($a && (string) $a->getStatus() !== FIAvailability::const_geloescht) {
+        if ($a && !$a->isDeleted()) {
             $fi = $a->getFlightinstructor();
             $fiId = $fi ? (int) $fi->getId() : 0;
             if ($this->isGranted('ROLE_ADMIN') || $fiId === (int) $loggedin_user->getId()) {
-                FIAvailability::DeleteAvailability($em, $clientid, $id);
+                FIAvailability::DeleteAvailability($em, $clientid, $id, (int) $loggedin_user->getId());
             }
         }
 
@@ -2882,9 +2889,8 @@ class ModernPreviewController extends AbstractController
 
         $rows = $em->createQuery(
             "SELECT a FROM App\Entity\FresFIAvailability a WHERE a.clientid = :cid AND a.flightinstructor = :fi "
-            . "AND a.status <> :del AND a.itemstart >= :from AND a.itemstart <= :to"
+            . "AND " . SoftDelete::notDeleted('a') . " AND a.itemstart >= :from AND a.itemstart <= :to"
         )->setParameter('cid', $clientid)->setParameter('fi', $fiId)
-         ->setParameter('del', FIAvailability::const_geloescht)
          ->setParameter('from', $from)->setParameter('to', $to)->getResult();
 
         $deleted = 0;
@@ -2892,7 +2898,8 @@ class ModernPreviewController extends AbstractController
             if ($weekdays && !in_array((int) $a->getItemstart()->format('N'), $weekdays, true)) {
                 continue;   // Wochentag-Filter
             }
-            $a->setStatus(FIAvailability::const_geloescht);
+            $a->markDeleted($myId);
+            $a->setStatus(FIAvailability::const_geloescht);   // uebergangsweise mitpflegen
             $deleted++;
         }
         if ($deleted) { $em->flush(); }
