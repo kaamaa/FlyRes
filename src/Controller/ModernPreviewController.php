@@ -2456,8 +2456,9 @@ class ModernPreviewController extends AbstractController
                 'id'       => $c->getId(),
                 'name'     => $c->getName(),
                 'active'   => $c->isActive(),
-                'users'    => (int) $em->getRepository('App\Entity\FresAccounts')->count(['clientid' => $c->getId()]),
-                'aircraft' => (int) $em->getRepository('App\Entity\FresAircraft')->count(['clientid' => $c->getId()]),
+                // Loeschmodell: geloeschte Nutzer/Flugzeuge nicht mitzaehlen
+                'users'    => (int) $em->getRepository('App\Entity\FresAccounts')->count(['clientid' => $c->getId(), 'isDeleted' => false]),
+                'aircraft' => (int) $em->getRepository('App\Entity\FresAircraft')->count(['clientid' => $c->getId(), 'isDeleted' => false]),
                 'bookings' => $bookings,
                 'nextslots_days' => $c->getNextslotsDays(),
             ];

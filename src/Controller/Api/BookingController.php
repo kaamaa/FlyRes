@@ -323,7 +323,8 @@ class BookingController extends ApiController
 
         $booking->setAircraftid((int) ($data['aircraftId'] ?? 0));
         if (array_key_exists('airfieldId', $data)) {
-            $booking->setAirfieldid($data['airfieldId'] !== null ? (int) $data['airfieldId'] : null);
+            // 0 = kein Flugplatz -> NULL (Fremdschluessel auf fres_airfield, docs: A3)
+            $booking->setAirfieldid(!empty($data['airfieldId']) ? (int) $data['airfieldId'] : null);
         }
         $booking->setFlightpurposeid((int) ($data['flightpurposeId'] ?? 0) ?: null);
         $fi = !empty($data['flightinstructor']) ? (int) $data['flightinstructor'] : null;
