@@ -1743,10 +1743,19 @@ class ModernPreviewController extends AbstractController
         // Typ-Label-Map (id => "Langname (Kurz)") fuer die Flugzeugliste
         $typeMap = array_flip(Planes::GetAllAircraftTypes($em, $clientid));
 
+        // Anzeige-Filter: Flugzeuge werden nicht mehr geloescht, sondern nur inaktiv gesetzt
+        // (docs/flugzeug-inaktiv-plan.md) – standardmaessig nur die aktive Flotte zeigen.
+        $show = (string) $request->query->get('anzeige', 'aktiv');
+        if (!in_array($show, ['aktiv', 'inaktiv', 'alle'], true)) { $show = 'aktiv'; }
+
         $planes = [];
         $pq = $em->createQuery("SELECT b FROM App\Entity\FresAircraft b WHERE b.clientid = :cid AND " . SoftDelete::notDeleted('b') . " ORDER BY b.aircraft ASC")
                  ->setParameter('cid', $clientid)->getResult();
         foreach ($pq as $p) {
+            $isActive = (string) $p->getStatus() !== Planes::const_inactive;
+            if (($show === 'aktiv' && !$isActive) || ($show === 'inaktiv' && $isActive)) {
+                continue;
+            }
             $planes[] = [
                 'id'      => $p->getId(),
                 'kennung' => (string) $p->getKennung(),
@@ -1776,6 +1785,7 @@ class ModernPreviewController extends AbstractController
 
         $response = $this->render('modern/aircraft.html.twig', [
             'tab'    => $tab,
+            'show'   => $show,
             'planes' => $planes,
             'types'  => $types,
         ]);
@@ -1842,6 +1852,23 @@ class ModernPreviewController extends AbstractController
         if ($name === '')    { $errors[] = 'Bitte einen Namen eingeben.'; }
         if ($type <= 0)      { $errors[] = 'Bitte einen Flugzeugtyp wählen.'; }
 
+        // Inaktiv setzen nur ohne zukuenftige Buchungen – sonst verschwaenden sie aus den
+        // Ansichten und liessen sich nicht mehr bearbeiten (docs/flugzeug-inaktiv-plan.md).
+        $wasActive = $id !== 0 && (string) $p->getStatus() !== Planes::const_inactive;
+        if ($wasActive && !$active) {
+            $future = Planes::GetFutureBookingsForPlane($em, $clientid, $id);
+            if ($future) {
+                $errors[] = sprintf('%s hat noch %d offene Buchung(en). Bitte buche oder storniere sie zuerst – danach kannst du das Flugzeug auf inaktiv setzen.',
+                                    (string) $p->getKennung(), count($future));
+                foreach (array_slice($future, 0, 10) as $b) {
+                    $errors[] = sprintf('%s – %s', $b->getItemstart()->format('d.m.Y H:i'), Users::GetUserName($em, $clientid, $b->getOwnerUserId()));
+                }
+                if (count($future) > 10) {
+                    $errors[] = sprintf('… und %d weitere.', count($future) - 10);
+                }
+            }
+        }
+
         if ($errors) {
             $values = ['id' => $id, 'kennung' => $kennung, 'name' => $name, 'aircrafttype' => $type, 'advance' => $advanceRaw, 'active' => $active];
             return $this->renderAircraftForm($em, $loggedin_user, $values, $errors);
@@ -1856,45 +1883,6 @@ class ModernPreviewController extends AbstractController
 
         $em->persist($p);
         $em->flush();
-
-        return $this->redirectToRoute('modern_aircraft');
-    }
-
-    /** Flugzeug (soft) loeschen – nur ohne zukuenftige aktive Buchungen (Loeschmodell). */
-    public function aircraftDelete(Request $request, EntityManagerInterface $em, UserInterface $loggedin_user, \App\Service\AuditLogger $audit): Response
-    {
-        $this->denyAccessUnlessGranted('ROLE_SYSTEM_ADMIN');
-        $clientid = $loggedin_user->getClientid();
-
-        $id = (int) $request->request->get('id', 0);
-        $p  = $id ? Planes::GetPlaneObject($em, $clientid, $id, true) : null;
-        if (!$p) {
-            throw $this->createNotFoundException('Flugzeug nicht gefunden.');
-        }
-
-        $future = Planes::GetFutureBookingsForPlane($em, $clientid, $id);
-        if ($future) {
-            $errors = [sprintf('%s hat noch %d offene Buchung(en). Bitte buche oder storniere sie zuerst – danach kannst du das Flugzeug löschen. Wenn es nur vorübergehend nicht fliegt, setze es stattdessen auf inaktiv.',
-                               (string) $p->getKennung(), count($future))];
-            foreach (array_slice($future, 0, 10) as $b) {
-                $errors[] = sprintf('%s – %s', $b->getItemstart()->format('d.m.Y H:i'), Users::GetUserName($em, $clientid, $b->getOwnerUserId()));
-            }
-            if (count($future) > 10) {
-                $errors[] = sprintf('… und %d weitere.', count($future) - 10);
-            }
-            $values = [
-                'id'           => $p->getId(),
-                'kennung'      => (string) $p->getKennung(),
-                'name'         => (string) $p->getAircraft(),
-                'aircrafttype' => (int) $p->getAircrafttype(),
-                'advance'      => $p->getAdvancebooking(),
-                'active'       => ((string) $p->getStatus() !== Planes::const_inactive),
-            ];
-            return $this->renderAircraftForm($em, $loggedin_user, $values, $errors);
-        }
-
-        Planes::DeletePlane($em, $clientid, $id, (int) $loggedin_user->getId());
-        $audit->log('aircraft.delete', ['aircraftId' => $id, 'kennung' => (string) $p->getKennung()]);
 
         return $this->redirectToRoute('modern_aircraft');
     }
@@ -2458,9 +2446,11 @@ class ModernPreviewController extends AbstractController
                 'id'       => $c->getId(),
                 'name'     => $c->getName(),
                 'active'   => $c->isActive(),
-                // Loeschmodell: geloeschte Nutzer/Flugzeuge nicht mitzaehlen
+                // Loeschmodell: geloeschte Nutzer nicht mitzaehlen; Flugzeuge = aktive Flotte
+                // (Flugzeuge werden nur noch inaktiv gesetzt, docs/flugzeug-inaktiv-plan.md)
                 'users'    => (int) $em->getRepository('App\Entity\FresAccounts')->count(['clientid' => $c->getId(), 'isDeleted' => false]),
-                'aircraft' => (int) $em->getRepository('App\Entity\FresAircraft')->count(['clientid' => $c->getId(), 'isDeleted' => false]),
+                'aircraft' => (int) $em->createQuery("SELECT COUNT(b.id) FROM App\Entity\FresAircraft b WHERE b.clientid = :cid AND " . SoftDelete::notDeleted('b') . " AND b.status <> :inactive")
+                                       ->setParameters(['cid' => $c->getId(), 'inactive' => Planes::const_inactive])->getSingleScalarResult(),
                 'bookings' => $bookings,
                 'nextslots_days' => $c->getNextslotsDays(),
             ];

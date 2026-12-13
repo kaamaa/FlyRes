@@ -11,6 +11,19 @@
   ]) }}
 
   <div class="fr-panel">
+    {% if tab != 'typen' %}
+    <div class="fr-phead">
+      <label class="fr-fl">Anzeigen
+        <select id="ac_filter" onchange="location.href=this.value">
+          {% for val, lbl in {aktiv: 'Aktive', inaktiv: 'Inaktive', alle: 'Alle'} %}
+            <option value="{{ path('modern_aircraft', {anzeige: val}) }}" {{ show == val ? 'selected' : '' }}>{{ lbl }}</option>
+          {% endfor %}
+        </select>
+      </label>
+      <span class="fr-phspring"></span>
+      <span class="fr-fl">{{ planes|length }} {{ planes|length == 1 ? 'Flugzeug' : 'Flugzeuge' }}</span>
+    </div>
+    {% endif %}
     <div class="fr-pactions">
       {% if tab == 'typen' %}
         <a class="fr-btn" href="{{ path('modern_actype_new') }}">{{ icon.ic('plus') }} Neuer Typ</a>
@@ -56,7 +69,7 @@
               <span class="fr-lchev">›</span>
             </a>
           {% else %}
-            <div class="fr-empty">Keine Flugzeuge.</div>
+            <div class="fr-empty">{{ show == 'inaktiv' ? 'Keine inaktiven Flugzeuge.' : 'Keine Flugzeuge.' }}</div>
           {% endfor %}
         </div>
       {% endif %}

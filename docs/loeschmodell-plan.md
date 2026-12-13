@@ -18,6 +18,7 @@ Produktion läuft auf **MySQL 8.0** → alle SQL-Skripte müssen 8.0-kompatibel 
 - **Gelöschte Benutzer sind wiederherstellbar** – auch die alten (rückwirkende Umstellung).
 - **Zukünftige Buchungen eines gelöschten Benutzers bleiben stehen**, ohne Hinweis im Kalender.
 - **Flugzeug löschen nur, wenn keine zukünftigen Buchungen bestehen.**
+  *Abgelöst am 2026-12-13: Flugzeuge werden nur noch inaktiv gesetzt, siehe `docs/flugzeug-inaktiv-plan.md`.*
   **Inaktiv (außer Betrieb)** darf Buchungen behalten – Regel gilt nur fürs Löschen.
 - **Buchungen bekommen kein Löschfeld.** Sie werden nur storniert (`status = 'storniert'`).
 - **Gelöschte/gesperrte Benutzer fliegen auch aus einer laufenden Sitzung.**

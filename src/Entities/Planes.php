@@ -11,7 +11,8 @@ class Planes
 
   /**
    * Aktive Buchungen des Flugzeugs, die noch nicht vorbei sind (laufende zaehlen mit).
-   * Loeschmodell: Ein Flugzeug darf nur ohne solche Buchungen geloescht werden.
+   * Ein Flugzeug darf nur ohne solche Buchungen inaktiv gesetzt werden (Flugzeuge werden nicht
+   * mehr geloescht, docs/flugzeug-inaktiv-plan.md).
    */
   public static function GetFutureBookingsForPlane ($em, $clientid, $id)
   {
@@ -19,22 +20,6 @@ class Planes
                  . "and b.itemstop > :now and " . Bookings::ACTIVE_STATUS_DQL . " ORDER BY b.itemstart ASC";
     $query = $em->createQuery($querystring)->setParameters(array('clientID' => $clientid, 'id' => $id, 'now' => new \DateTime()));
     return $query->getResult();
-  }
-
-  /**
-   * Flugzeug logisch loeschen. Buchungen bleiben unveraendert (Historie).
-   * Vorher GetFutureBookingsForPlane() pruefen – diese Funktion prueft das nicht selbst.
-   */
-  public static function DeletePlane ($em, $clientid, $id, ?int $byUserId = null)
-  {
-    $plane = $em->getRepository('App\Entity\FresAircraft')->findOneBy(array('clientid' => $clientid, 'id' => $id));
-    if ($plane)
-    {
-      $plane->markDeleted($byUserId);
-      $plane->setStatus(Planes::const_geloescht);   // uebergangsweise mitpflegen
-      $em->persist($plane);
-      $em->flush();
-    }
   }
 
   /**

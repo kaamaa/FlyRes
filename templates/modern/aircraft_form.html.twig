@@ -10,10 +10,6 @@
     <div class="fr-pactions">
       <button type="submit" form="ac_form" class="fr-btn">Flugzeug speichern</button>
       <a class="fr-btn" href="{{ path('modern_aircraft') }}">Abbrechen</a>
-      {% if not isNew %}
-      <span class="fr-pgap"></span>
-      <button type="submit" form="ac_delform" class="fr-btn del">{{ icon.ic('trash') }} Flugzeug löschen</button>
-      {% endif %}
     </div>
     <div class="fr-pbody">
 <form id="ac_form" class="fr-form" action="{{ path('modern_aircraft_save') }}" method="post">
@@ -65,17 +61,12 @@
     </div>
     <label class="fr-check">
       <input type="checkbox" name="active" value="1" {{ v.active ? 'checked' : '' }}>
-      <span>Aktiv (buchbar). Deaktivierte Flugzeuge erscheinen nicht mehr in der Auswahl.</span>
+      <span>Aktiv (buchbar). Inaktive Flugzeuge erscheinen nicht mehr in der Auswahl und den Übersichten – vergangene Buchungen bleiben erhalten, du kannst sie jederzeit wieder aktivieren. Inaktiv setzen geht nur ohne offene Buchungen.</span>
     </label>
   </div>
 
 </form>
 
-{% if not isNew %}
-<form id="ac_delform" method="post" action="{{ path('modern_aircraft_delete') }}" onsubmit="return confirm('Dieses Flugzeug wirklich löschen? Vergangene Buchungen bleiben erhalten.');">
-  <input type="hidden" name="id" value="{{ v.id }}">
-</form>
-{% endif %}
     </div>{# fr-pbody #}
   </div>{# fr-panel #}
 {% endblock %}
