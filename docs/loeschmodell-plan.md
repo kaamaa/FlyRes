@@ -101,6 +101,14 @@ ALTER TABLE fres_accounts
 - MySQL 8.0 kennt kein `ADD COLUMN IF NOT EXISTS` → Skript läuft **genau einmal**; vorher
   Prüf-Query im Skriptkopf (`information_schema.COLUMNS`), die zeigt, ob es schon gelaufen ist.
 - `fres_fi_availability` bleibt bei `status = 'geloescht'` (keine Stammdaten, außerhalb des Umfangs).
+- Wiederholbar über `information_schema` + `PREPARE`, **ohne** Stored Procedure. Das Skript braucht
+  dadurch kein `CREATE ROUTINE`-Recht.
+- **Altlast `0000-00-00`:** `fres_userlicences.validuntil` hat diesen Default. Der strikte Modus von
+  MySQL 8 lehnt sonst jedes `ALTER` ab. Das Skript schaltet deshalb `NO_ZERO_DATE` und
+  `NO_ZERO_IN_DATE` **nur für die eigene Verbindung** ab.
+
+✅ **Umgesetzt 2026-12-13**, lokal zweimal ausgeführt (zweiter Lauf: alles übersprungen). Alter Code
+läuft unverändert (Login, Sitzung, Benutzer anlegen getestet).
 
 ---
 
