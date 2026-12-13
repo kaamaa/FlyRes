@@ -28,6 +28,10 @@ Arbeit an modernen Seiten dort nachsehen.
   `php bin/console cache:clear --env=dev`.
 - PHP-Lint: `php -l <datei>`.
 - Unit-Tests: `php bin/phpunit` (bzw. `composer test`) – schnell, ohne Datenbank.
+- **Niemals `doctrine:schema:update --force`** (auch nicht lokal auf Prod-Kopien). Das Doctrine-Mapping
+  weicht bewusst von der DB ab (Indizes/Fremdschlüssel nur in der DB; einige Beziehungen faelschlich
+  als OneToOne gemappt → das Tool wuerde u. a. UNIQUE-Indizes anlegen, dann haette jeder Pilot nur
+  noch eine Lizenz). `--dump-sql` nur zum Ansehen. Schemaänderungen immer als SQL-Skript in `sql/`.
 - Vor jeder Produktiv-Umstellung: Vergleich alt/neu mit `tools/vergleich/vergleich.sh`
   (Prod-Stand gegen Arbeitsstand auf einer Backup-Kopie, inkl. Mail-Empfänger) – siehe
   `tools/vergleich/README.md`.

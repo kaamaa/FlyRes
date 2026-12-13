@@ -171,7 +171,7 @@ class Licenses
     if ($aircrafttype)
     {
       // Soft-Delete (rueckgaengig machbar): Status setzen statt physisch loeschen.
-      // Die Lizenz-Zuordnungen (FresAircrafttype2licences) bleiben bewusst erhalten,
+      // Die Lizenz-Zuordnungen (Tabelle FRes_aircraftType2Licences) bleiben bewusst erhalten,
       // damit ein Wiederherstellen den Typ samt seinen Anforderungen zurueckbringt.
       $aircrafttype->markDeleted($byUserId);
       $aircrafttype->setStatus('geloescht');   // uebergangsweise mitpflegen
@@ -182,20 +182,13 @@ class Licenses
   
   public static function GetAllLicenceTypeObjectForAPlane ($em, $aircraftTypeid)
   {
-    $qb = $em->createQueryBuilder();
-    $qb->select('b')
-       ->from('App\Entity\FresAircrafttype2licences', 'a')
-       ->innerJoin('App\Entity\FresLicencetype', 'b', 'WITH', 'a.licenceid = b.id')
-       ->where("a.aircrafttypeid = :aircrafttypeid")
-       ->orderBy('b.categoryid', 'ASC');     
-
-    // ORM 3: QueryBuilder::setParameters() verlangt eine ArrayCollection; fuer einen
-    // einzelnen Parameter ist setParameter(name, value) einfacher (und ORM-2/3-kompatibel).
-    $qb->setParameter('aircrafttypeid', $aircraftTypeid);
-    $query = $qb->getQuery();
-    $query->setCacheable(true);
-    $licencestypes = $query->getResult();
-    return $licencestypes;
+    // Ueber die Verknuepfung am Flugzeugtyp (FresAircrafttype::licencetypes) – die Tabelle
+    // FRes_aircraftType2Licences ist nur noch dort beschrieben. Bewusst ohne Second-Level-Cache:
+    // Aenderungen der Anforderungen im Formular invalidieren diesen Query-Cache nicht.
+    $querystring = "SELECT b FROM App\Entity\FresLicencetype b WHERE b.id IN "
+                 . "(SELECT lt.id FROM App\Entity\FresAircrafttype t JOIN t.licencetypes lt WHERE t.id = :aircrafttypeid) "
+                 . "ORDER BY b.categoryid ASC";
+    return $em->createQuery($querystring)->setParameter('aircrafttypeid', $aircraftTypeid)->getResult();
   }    
   
   public static function GetLicenceTypeObject ($em, $id)
@@ -229,13 +222,9 @@ class Licenses
   
   public static function AircraftTypeRequestLicences ($em, $aircrafttype)
   {
-    $licencesTypes = NULL;
-    $querystring = "SELECT b FROM App\Entity\FresAircrafttype2licences b where b.aircrafttypeid = :aircrafttype";
-    $query = $em->createQuery($querystring)->setParameters(array('aircrafttype' => $aircrafttype));
-    $query->setCacheable(true);
-    $licencesTypes = $query->getResult();
-    if ($licencesTypes != NULL) return true;
-      else return false;
+    // Verlangt der Flugzeugtyp ueberhaupt Lizenzen? (ohne Cache, siehe GetAllLicenceTypeObjectForAPlane)
+    $querystring = "SELECT COUNT(lt.id) FROM App\Entity\FresAircrafttype t JOIN t.licencetypes lt WHERE t.id = :aircrafttype";
+    return (int) $em->createQuery($querystring)->setParameter('aircrafttype', $aircrafttype)->getSingleScalarResult() > 0;
   } 
   
    

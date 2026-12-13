@@ -230,6 +230,10 @@ schreib(){ # seite port
   local id3; id3="$(php -r '$j=json_decode(file_get_contents($argv[1]),true); echo $j["id"] ?? "";' "$O/s7.body")"
   echo "s7_token_bucht HTTP=$(head -1 "$O/s7.hdr" | awk '{print $2}')" >> "$O/_log"
   echo "s8_token_storniert HTTP=$(curl -s -o /dev/null -w '%{http_code}' -X DELETE -H "Authorization: Bearer $tok" "$B/api/bookings/$id3")" >> "$O/_log"
+  # Lizenzpruefung muss ablehnen: Fluglehrer-Testkonto hat keine Lizenzen
+  login $2 zz_vgl_fi "$O/c_f"
+  step s9_ohne_lizenz_abgelehnt c_f POST /api/bookings "{\"aircraftId\":$AIRCRAFT,\"start\":\"$D2 19:00\",\"end\":\"$D2 19:30\",\"flightpurposeId\":1,\"airfieldId\":104,\"description\":\"Vergleich S9\",\"createdForUserId\":991,\"emailInternUserIds\":[],\"emailInfoExtern\":\"\"}"
+  head -c 300 "$O/s9_ohne_lizenz_abgelehnt.body" >> "$O/_log"; echo >> "$O/_log"
   echo "$id1 $id2 $id3" > "$O/ids"
 }
 schreib alt $PORT_ALT; schreib neu $PORT_NEU

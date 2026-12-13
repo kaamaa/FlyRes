@@ -8,7 +8,6 @@ use Sensio\Bundle\FrameworkExtraBundle\Configuration\Cache;
 use App\Entity\FresAircrafttype;
 use App\Entity\FresLicencetype;
 
-use App\Entity\FresAircrafttype2licences;
 
 /**
  * FresAircrafttype

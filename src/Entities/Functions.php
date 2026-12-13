@@ -5,20 +5,31 @@ namespace App\Entities;
 
 class Functions
 {
+  /**
+   * Funktions-IDs (Rollen) eines Nutzers, aufsteigend sortiert – ueber die Verknuepfung am Konto
+   * (FresAccounts::function). Die Tabelle FRes_user2Functions ist nur noch dort beschrieben.
+   */
+  private static function GetFunctionIdsForUser ($em, $userid): array
+  {
+    return array_map('intval', array_column($em->createQuery(
+      "SELECT f.id FROM App\Entity\FresAccounts a JOIN a.function f WHERE a.id = :id ORDER BY f.id ASC"
+    )->setParameter('id', (int) $userid)->getScalarResult(), 'id'));
+  }
+
   
   public static function GetMaxRoleForUserId ($em, $user)
   {
     // höchste Berechtigung für den übergeben User ermitteln
     // Zunächst alle Elemente ermitteln die zu dem Nutzer gehören
     if(!$user) return '';
-    $functions = $em->getRepository('App\Entity\FresUser2Functions')->findByuserid($user->getId());
+    $functions = self::GetFunctionIdsForUser($em, $user->getId());
     $priority = 0;
     if ($functions) 
     {
       // Jetzt die höchste Priorität aus den Elementen ermitteln
-      foreach ($functions as $function) 
+      foreach ($functions as $functionId) 
       {
-        $int = Functions::GetPriority($em, $function->getFunctionid());
+        $int = Functions::GetPriority($em, $functionId);
         if ($int > $priority) $priority = $int;
       }
     }
@@ -32,12 +43,12 @@ class Functions
     // alle Berechtigungen für den übergeben User ermitteln
     // Zunächst alle Elemente ermitteln die zu dem Nutzer gehören
     $roles = array();
-    $functions = $em->getRepository('App\Entity\FresUser2Functions')->findByuserid($userid);
+    $functions = self::GetFunctionIdsForUser($em, $userid);
     if ($functions) 
     {
-      foreach ($functions as $function) 
+      foreach ($functions as $functionId) 
       {
-        $priority = Functions::GetPriority($em, $function->getFunctionid());
+        $priority = Functions::GetPriority($em, $functionId);
         $roles[] = Functions::GetRoleforPriority ($em, $priority);
       }
     }
@@ -47,14 +58,12 @@ class Functions
   public static function GetFunctionsForUser ($em, $id)
   {
     $functionlist = array();
-    $functions = $em->getRepository('App\Entity\FresUser2Functions')->findByuserid($id);
+    $functions = self::GetFunctionIdsForUser($em, $id);
     if ($functions) 
     {
-      foreach ($functions as $function) 
+      foreach ($functions as $functionId) 
       {
-        //$functionlist[$function->getFunctionid()] = Functions::GetFunctionName ($em, $function->getFunctionid());
-        //$functionlist[Functions::GetFunctionName ($em, $function->getFunctionid())] = $function->getFunctionid();
-        $functionlist[$function->getFunctionid()] = Functions::GetFunctionName ($em, $function->getFunctionid());
+        $functionlist[$functionId] = Functions::GetFunctionName ($em, $functionId);
       }
     }
     return $functionlist;
