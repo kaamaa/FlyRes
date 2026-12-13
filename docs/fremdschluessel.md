@@ -71,3 +71,10 @@ Die Datenbank-Schritte sind abwärtskompatibel: Der alte Code funktioniert mit d
 Einzige Ausnahme ist eine Buchung mit Flugplatz `0` über die PWA, solange der neue
 `BookingController` noch nicht hochgeladen ist. Das ist unwahrscheinlich, weil die PWA 104 vorbelegt.
 Den Upload deshalb trotzdem zügig nach Schritt 2 machen.
+
+✅ **Auf Produktion umgestellt am 2026-12-13:**
+- Backup 18:49: `flyres-prod-vor-fremdschluessel-2026-12-13_18-49.sql`, per Restore-Test geprüft.
+- Waisen vorher 82 + 4, nachher 0. 26 Fremdschlüssel angelegt. Die `changedDate`-Prüfsumme der
+  Buchungen ist unverändert.
+- Upload (4 Dateien, inklusive Lizenz-Kopfzeile `04ffd66`) und `var/cache/prod` durch Martin. Das neue
+  CSS ist live.
