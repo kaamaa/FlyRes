@@ -2,7 +2,7 @@
 
 **Stand:** 2026-12-13 · Vorbereitung für das Abrechnungssystem (`FlyRes_Implementierungsplan_2026-12-08.pdf`,
 Abschnitte 04/05: Codebefunde und Storno-Metadaten)
-**Status:** Phasen 1–5 **lokal umgesetzt und getestet (2026-12-13)**, noch nicht auf Prod. Phase 6 folgt später.
+**Status:** Phasen 1–5 umgesetzt und **am 2026-12-13 auf Produktion umgestellt**. Phase 6 folgt später.
 **Vorbild:** Vorgehen wie beim Löschmodell (`docs/loeschmodell-plan.md`): SQL-Skripte, DB vor Code,
 Übernahme vor und nach dem Deploy, Vergleich alt/neu.
 
@@ -220,6 +220,17 @@ Vergleich alt/neu mit derselben Backup-Kopie, wie am 2026-12-13, mit **Mailversa
 4. Übernahme.
 5. Code-Upload (Martin), `var/cache/prod` leeren, PHP-FPM neu starten.
 6. Übernahme noch einmal ausführen, dann Prüf-Skript. Danach eine Testbuchung mit echtem Login.
+
+✅ **Auf Produktion umgestellt am 2026-12-13** (vorher lief `4a5fecb`):
+- Backup um 17:48: `flyres-prod-vor-buchung-inhaber-2026-12-13_17-48.sql`, per Restore-Test geprüft.
+- Schema und Übernahme: 42.746 Inhaber, 12.796 „geändert von", 0 Konflikte. Die
+  `changedDate`-Prüfsumme über alle Buchungen ist vorher und nachher identisch.
+- Code-Upload (6 Dateien) und `var/cache/prod` durch Martin. Die zweite Übernahme hat 0 Zeilen
+  geändert.
+- Danach kam die Vereinheitlichung „Reserviert für" (`fc4eef9`) mit Web, ICS und PWA. Der PWA-Build ist
+  live und byte-identisch mit dem lokalen Build.
+- **OPcache-Reset ist auf Prod nicht nötig.** Martin macht ihn nie, und Änderungen greifen trotzdem.
+  Nötig ist nur das Leeren von `var/cache/prod`.
 
 **Rückfall:** Das Schema ist additiv, und die alten Felder werden weiter gepflegt. Die Dateien des
 Vorgängerstands hochladen und den Cache leeren reicht.
