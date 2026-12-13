@@ -318,4 +318,4 @@ Spalten bleiben einfach stehen.
 - Neues numerisches Statusmodell für Buchungen (Enum, `HISTORICAL_UNKNOWN` …) – eigener Schritt.
 - DSGVO-Anonymisierung gelöschter Konten – eigene Entscheidung.
 - Fremdschlüssel einführen.
-- `fres_fi_availability`.
+- ~~`fres_fi_availability`~~ – am 2026-12-13 nachgezogen (Aufräumen B2, `sql/2026-12-aufraeumen-*.sql`).
