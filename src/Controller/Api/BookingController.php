@@ -134,6 +134,7 @@ class BookingController extends ApiController
                 'startTime'        => $entity->getItemstart()->format('H:i'),
                 'endTime'          => $entity->getItemstop()->format('H:i'),
                 'description'      => $entity->getDescription(),
+                'version'          => Bookings::EditVersion($entity),
             ];
         }
 
@@ -227,6 +228,12 @@ class BookingController extends ApiController
         $data = json_decode($request->getContent(), true);
         if (!is_array($data)) {
             return $this->json(['error' => 'invalid_json'], 400);
+        }
+        // Optimistisches Sperren: Wer einen Stand mitschickt, darf nur speichern, wenn die Buchung
+        // seit dem Oeffnen unveraendert ist (sonst wuerde er die Aenderung eines anderen ueberschreiben).
+        // Ohne "version" (aeltere Clients) wird wie bisher gespeichert.
+        if (!empty($data['version']) && !hash_equals(Bookings::EditVersion($booking), (string) $data['version'])) {
+            return $this->json(['error' => 'conflict', 'errors' => ['Diese Reservierung wurde inzwischen geändert (in einem anderen Tab oder von jemand anderem). Bitte lade sie neu und prüfe deine Änderungen.']], 409);
         }
 
         // booking_old fuer den Mailvergleich (Aenderungs-Mail)

@@ -51,6 +51,25 @@ class Bookings
     return $booking !== null && !in_array((string) $booking->getStatus(), self::INACTIVE_STATUSES, true);
   }
 
+  /**
+   * Stand-Kennung fuer das Bearbeiten (optimistisches Sperren): Das Formular bekommt sie beim
+   * Oeffnen und schickt sie beim Speichern zurueck. Weicht sie ab, hat inzwischen jemand
+   * anderes (oder ein anderer Tab) die Buchung geaendert -> 409 statt still zu ueberschreiben.
+   * Inhaltsbasiert, damit auch zwei Aenderungen in derselben Sekunde erkannt werden; Zeiten
+   * nur sekundengenau (Second-Level-Cache kann Mikrosekunden halten, die DB nicht).
+   */
+  public static function EditVersion (\App\Entity\FresBooking $b): string
+  {
+    $dt = fn ($d) => $d instanceof \DateTimeInterface ? $d->format('Y-m-d H:i:s') : '';
+    return substr(sha1(json_encode([
+      $dt($b->getChangeddate()), (int) $b->getAircraftid(), (int) $b->getAirfieldid(),
+      (int) $b->getFlightpurposeid(), (int) $b->getFlightinstructor(),
+      $dt($b->getItemstart()), $dt($b->getItemstop()), (string) $b->getDescription(),
+      (int) $b->getOwnerUserId(), (string) $b->getEmailinfoi(), (string) $b->getEmailinfoe(),
+      (string) $b->getStatus(),
+    ])), 0, 16);
+  }
+
   public static $em;
   private $params;
   

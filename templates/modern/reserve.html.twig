@@ -21,7 +21,7 @@
   .fr-fiwarn .fw-chk input{width:18px;height:18px;margin-top:1px;accent-color:#c9781a;flex:none;}
   .fr-fiwarn.bad{border-color:#e0894a;box-shadow:0 0 0 3px rgba(224,137,74,.18);}
 </style>
-<form id="reserve_form" class="fr-form" action="#" method="post" data-edit="{{ editId ?: '' }}">
+<form id="reserve_form" class="fr-form" action="#" method="post" data-edit="{{ editId ?: '' }}" data-version="{{ edit ? edit.version : '' }}">
 
   <div class="fr-formsec">Flugzeug &amp; Fluglehrer</div>
   <div class="fr-card">
@@ -388,6 +388,8 @@
     body.createdForUserId=parseInt(val('select[name="owner_user_id"]')||'0',10);
     body.emailInternUserIds=emails;
     body.emailInfoExtern=val('input[name="emailinfoe"]');
+    // Stand beim Öffnen – der Server lehnt ab, wenn die Buchung inzwischen geändert wurde
+    if(EDIT_ID) body.version=form.getAttribute('data-version')||'';
     return body;
   }
   form.addEventListener('submit',function(e){

@@ -341,6 +341,8 @@ async function save() {
     end: `${endDate.value} ${endTime.value}`,
     description: description.value,
   }
+  // Stand beim Öffnen – der Server lehnt ab, wenn die Buchung inzwischen geändert wurde
+  if (isEdit.value && props.initial?.version) body.version = props.initial.version
   try {
     if (isEdit.value) await api.update(props.bookingId, body)
     else { await api.create(body); description.value = ''; startTime.value = ''; endTime.value = '' }

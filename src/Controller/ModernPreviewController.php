@@ -1051,6 +1051,7 @@ class ModernPreviewController extends AbstractController
                 'createdForUserId' => (int) $b->getOwnerUserId(),
                 'emailInfoExtern'  => (string) $b->getEmailinfoe(),
                 'emailInternIds'   => Users::GetUserlistByMailadresses($em, (string) $b->getEmailinfoi(), $clientid),
+                'version'          => Bookings::EditVersion($b),
             ];
         }
 
