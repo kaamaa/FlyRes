@@ -963,7 +963,7 @@ class ModernPreviewController extends AbstractController
 
             $uid = (int) $l->getAccountid();
             if (!isset($byUser[$uid])) {
-                $byUser[$uid] = ['user' => Users::GetUserName($em, $clientid, $uid), 'items' => [], 'amber' => 0, 'red' => 0, 'minkey' => PHP_INT_MAX];
+                $byUser[$uid] = ['user' => Users::GetUserName($em, $clientid, $uid), 'items' => [], 'amber' => 0, 'red' => 0, 'expired' => 0, 'soon' => 0, 'minkey' => PHP_INT_MAX];
             }
             $byUser[$uid]['items'][] = [
                 'id'       => $l->getId(),
@@ -978,6 +978,9 @@ class ModernPreviewController extends AbstractController
             $byUser[$uid]['minkey'] = min($byUser[$uid]['minkey'], $sortKey);
             if ($state === 'amber') { ++$byUser[$uid]['amber']; }
             if ($state === 'red')   { ++$byUser[$uid]['red']; }
+            // Rot getrennt zaehlen: bereits abgelaufen vs. laeuft in < 3 Monaten ab (Kopfzeile je Nutzer)
+            if ($state === 'red' && $expired)  { ++$byUser[$uid]['expired']; }
+            if ($state === 'red' && !$expired) { ++$byUser[$uid]['soon']; }
         }
 
         // Nach Ablaufdatum sortieren: je Nutzer kuerzeste zuerst, Gruppen nach dringendster Lizenz

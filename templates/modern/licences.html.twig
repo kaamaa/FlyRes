@@ -47,8 +47,9 @@
         <div class="fr-ugrp">
           <div class="fr-uhd">
             <span class="av">{{ g.user|split(' ')|map(p => p|first)|join|slice(0, 2)|upper }}</span>{{ g.user }}
-            {% if g.red %}<span class="mini red">● {{ g.red }} unter 3 Monate / abgelaufen</span>
-            {% elseif g.amber %}<span class="mini amber">● {{ g.amber }} unter 12 Monate</span>{% endif %}
+            {% if g.expired %}<span class="mini red">● {{ g.expired }} abgelaufen</span>{% endif %}
+            {% if g.soon %}<span class="mini red">● {{ g.soon }} läuft in weniger als 3 Monaten ab</span>{% endif %}
+            {% if not g.red and g.amber %}<span class="mini amber">● {{ g.amber }} läuft in weniger als 12 Monaten ab</span>{% endif %}
           </div>
           {% for l in g.items %}
             <a class="fr-lcard" href="{{ path('modern_licence_edit', {id: l.id}) }}">

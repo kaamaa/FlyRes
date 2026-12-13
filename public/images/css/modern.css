@@ -320,6 +320,7 @@ body.fr-modern{margin:0;background:var(--fr-bg);
 .fr-uhd{display:flex;align-items:center;gap:9px;font-weight:700;font-size:13px;color:var(--fr-blue-d);background:var(--fr-blue-l);padding:8px 12px;border-radius:8px;}
 .fr-uhd .av{width:24px;height:24px;border-radius:50%;background:var(--fr-blue);color:#fff;display:flex;align-items:center;justify-content:center;font-size:10px;font-weight:700;flex:0 0 auto;}
 .fr-uhd .mini{margin-left:auto;font-size:11px;font-weight:600;}
+.fr-uhd .mini + .mini{margin-left:12px;}   /* mehrere Hinweise (abgelaufen / laeuft bald ab) nebeneinander */
 .fr-uhd .mini.warn{color:var(--fr-amber);}.fr-uhd .mini.bad{color:var(--fr-red);}
 .fr-lcard{display:flex;align-items:center;gap:12px;padding:10px 12px;border:1px solid var(--fr-line);border-radius:10px;margin:6px 0;background:#fff;}
 .fr-lcard:hover{border-color:#cdd9e6;background:#fafcff;}
