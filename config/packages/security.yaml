@@ -78,6 +78,8 @@ security:
         # Oeffentliche Flugvorbereitungs-Werkzeuge (ohne Login, z.B. Einbindung auf
         # der Homepage). Rechnung/Aufloesung laeuft server-seitig -> keine Rohdaten
         # werden ausgeliefert. CSRF-Origin-Schutz (CsrfOriginSubscriber) greift weiter.
+        # "Passwort vergessen" – ohne Anmeldung erreichbar (Pruefung im PasswordResetController)
+        - { path: ^/web/passwort-(vergessen|neu)(/|$), roles: PUBLIC_ACCESS }
         - { path: ^/web/weight-balance, roles: PUBLIC_ACCESS }
         - { path: ^/web/flight-planning, roles: PUBLIC_ACCESS }
         - { path: ^/web/sunrise-sunset, roles: PUBLIC_ACCESS }

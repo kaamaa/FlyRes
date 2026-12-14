@@ -53,6 +53,9 @@ abstract class DatabaseTestCase extends WebTestCase
         $this->em->getCache()?->evictEntityRegions();
         $this->em->getCache()?->evictCollectionRegions();
         $this->em->getCache()?->evictQueryRegions();
+        // Ebenso die Zaehler der Login-/Reset-Bremse (RateLimiter): Die Test-DB wird bei jedem Lauf neu
+        // gebaut, Vereine bekommen also wieder dieselben IDs und damit dieselben Bremsen-Schluessel.
+        static::getContainer()->get('cache.rate_limiter')->clear();
 
         $this->seedFlightPurposes();
     }

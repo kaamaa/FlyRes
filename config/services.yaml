@@ -14,6 +14,11 @@ parameters:
     app_version: '8.1'
     program_version: 'FlyRes %app_version%'
     mail_from: '%env(MAIL_FROM)%'
+    # Oeffentliche Adresse fuer Links in Mails (z. B. "Passwort vergessen"). Bewusst fest und nicht
+    # aus der Anfrage, sonst koennte ein gefaelschter Host-Header Links auf fremde Seiten erzeugen.
+    # Lokal bei Bedarf per APP_PUBLIC_URL in .env.local ueberschreiben.
+    app.public_url_default: 'https://flyres.flugschule-worms.de'
+    app.public_url: '%env(default:app.public_url_default:APP_PUBLIC_URL)%'
     # Vertrauenswuerdige Fremd-Origins fuer CORS (Joomla-Einbettung der FlyRes-Subdomain).
     # Kommagetrennt erweiterbar. Genutzt vom CorsSubscriber + ApiController::denyCrossOrigin
     # + CsrfOriginSubscriber. www + non-www, damit die oeffentlichen Werkzeuge auf der
@@ -49,6 +54,10 @@ services:
     App\EventSubscriber\CsrfOriginSubscriber:
         arguments:
             $allowedOrigins: '%app.cors_allowed_origins%'
+
+    App\Controller\PasswordResetController:
+        arguments:
+            $publicUrl: '%app.public_url%'
 
     # Sicherheits-Header (frame-ancestors gegen Clickjacking, nosniff, Referrer-Policy)
     App\EventSubscriber\SecurityHeadersSubscriber:

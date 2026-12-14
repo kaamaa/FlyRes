@@ -32,6 +32,8 @@ echo "FlyRes Nach-Deploy-Check: $B"
 echo "== Erreichbarkeit"
 check "Login-Seite"                GET  /login        200 "FlyRes"
 check "Unbekannte Seite"           GET  /web/gibtsnicht 404
+check "Passwort vergessen"         GET  /web/passwort-vergessen 200 "Link anfordern"
+check "Reset ohne Link"            GET  /web/passwort-neu 410
 
 echo "== Schutz ohne Anmeldung"
 check "Web leitet zum Login"       GET  /web          302
@@ -41,6 +43,7 @@ check "Buchen ohne Anmeldung"      POST /api/bookings 401
 
 echo "== CSRF (Formular ohne Herkunft)"
 check "Flugzeug speichern"         POST /web/flugzeug/speichern 403
+check "Passwort-Link anfordern"   POST /web/passwort-vergessen 403
 
 echo "== Entfernte Funktionen (Loeschen -> inaktiv)"
 check "Flugzeug loeschen"          POST /web/flugzeug/loeschen    404

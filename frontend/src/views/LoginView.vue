@@ -69,5 +69,8 @@ async function submit() {
 
     <div v-if="err" class="errbox">{{ err }}</div>
     <button class="bigbtn" style="margin-left:0;width:100%;" :disabled="busy" @click="submit">Anmelden</button>
+    <!-- "Passwort vergessen" laeuft ueber die Webseite (Mail-Link oeffnet ohnehin den Browser) -->
+    <a :href="'/web/passwort-vergessen' + (client ? '?client=' + encodeURIComponent(client) : '')"
+       style="display:block;text-align:center;margin-top:14px;font-size:14px;font-weight:600;color:var(--blue, #1f6fb2);text-decoration:none;">Passwort vergessen?</a>
   </div>
 </template>

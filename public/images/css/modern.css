@@ -682,3 +682,12 @@ a.fr-btn.sec{color:var(--fr-ink);} a.fr-btn.danger{color:var(--fr-red);}
 .fr-pwmeter[data-level="0"] .fr-pwtxt{color:var(--fr-red);}
 .fr-pwmeter[data-level="1"] .fr-pwtxt{color:var(--fr-amber);}
 .fr-pwmeter[data-level="2"] .fr-pwtxt{color:var(--fr-green);}
+
+/* Seiten rund um die Anmeldung ("Passwort vergessen") */
+.fr-login-text{font-size:14px;line-height:1.5;color:var(--fr-ink);margin:0 0 12px;}
+.fr-login-hint{font-size:12px;color:var(--fr-mut);margin:12px 0 0;text-align:center;}
+.fr-login-link{display:block;text-align:center;margin-top:14px;font-size:13px;font-weight:600;color:var(--fr-blue);text-decoration:none;}
+.fr-login-link:hover{text-decoration:underline;}
+.fr-login-btn{display:flex;width:100%;justify-content:center;padding:11px;font-size:15px;margin-top:6px;box-sizing:border-box;text-decoration:none;}
+.fr-login .fr-msg + .fr-login-text{margin-top:12px;}
+.fr-login-form input + .fr-btn{margin-top:16px;}

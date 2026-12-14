@@ -26,6 +26,21 @@ api_verify_v2:
     controller: App\Controller\LoginController::apiVerify
     methods: POST
 
+# "Passwort vergessen" (ohne Anmeldung; unter /web, damit der CSRF-Origin-Schutz greift)
+password_forgot:
+    path:   /web/passwort-vergessen
+    controller: App\Controller\PasswordResetController::request
+    methods: [GET, POST]
+password_reset_link:
+    path:   /web/passwort-neu/{token}
+    controller: App\Controller\PasswordResetController::link
+    methods: GET
+    requirements: { token: '[A-Za-z0-9_-]{20,100}' }
+password_reset:
+    path:   /web/passwort-neu
+    controller: App\Controller\PasswordResetController::reset
+    methods: [GET, POST]
+
 app_logout:
     path:   /logout
     methods: GET

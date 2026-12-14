@@ -113,8 +113,8 @@
     meter.className = 'fr-pwmeter';
     meter.setAttribute('aria-live', 'polite');
     meter.innerHTML = '<div class="fr-pwbar"><span></span><span></span><span></span></div><div class="fr-pwtxt"></div>';
-    var row = input.closest('.fr-frow') || input.parentNode;
-    row.appendChild(meter);
+    var row = input.closest('.fr-frow');
+    if (row) { row.appendChild(meter); } else { input.insertAdjacentElement('afterend', meter); }
 
     function update() {
       var pw = input.value.trim();   // der Server speichert getrimmt

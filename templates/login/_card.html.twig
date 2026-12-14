@@ -1,0 +1,23 @@
+{# Gemeinsamer Rahmen fuer die Seiten rund um die Anmeldung (Login-Karte, ohne Anmeldung erreichbar). #}
+<!doctype html>
+<html lang="de">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex">
+  <title>FlyRes – {% block title %}{% endblock %}</title>
+  <link href="{{ asset('images/css/modern.css') }}?v={{ asset_mtime('images/css/modern.css') }}" rel="stylesheet">
+  {% block head %}{% endblock %}
+</head>
+<body class="fr-modern fr-login">
+  <div class="fr-login-wrap">
+    <div class="fr-login-card">
+      <div class="fr-login-brand"><span>✈</span> FlyRes</div>
+      <div class="fr-login-sub">{{ block('title') }}</div>
+      {% block card %}{% endblock %}
+    </div>
+    <div class="fr-login-foot">FlyRes v{{ app_version }} · Flugschul-Reservierung</div>
+  </div>
+  {{ include('modern/_iframeheight.html.twig') }}
+</body>
+</html>
