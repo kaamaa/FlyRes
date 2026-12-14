@@ -25,6 +25,7 @@ class ModernSystemController extends AbstractController
     /** Diagnose-Uebersicht. */
     public function system(Request $request, EntityManagerInterface $em, \App\Service\LicenceTypeUsageProvider $lictypeUsage): Response
     {
+        $controllerStart = microtime(true);   // fuer die Zeitmessung: Zeit bis hierher = Grundlast
         // Die komplette Diagnose ist ausschliesslich fuer Global-System-Admins.
         $this->denyAccessUnlessGranted('ROLE_GLOBAL_ADMIN');
 
@@ -41,6 +42,7 @@ class ModernSystemController extends AbstractController
             'apcu'         => $this->collectApcu(),
             'doctrine'     => $this->collectDoctrineCache($em),
             'deprecations' => $tab === 'system'  ? $this->readDeprecations()    : null,
+            'timing'       => $tab === 'system'  ? $this->collectTiming($request, $em, $controllerStart) : null,
             'db'           => $tab === 'db'       ? $this->collectDatabase($em)  : null,
             'lictype'      => $tab === 'lictype'  ? $lictypeUsage->usage()       : null,
             'audit'        => $tab === 'audit'    ? $this->readAuditLog()        : null,
@@ -398,6 +400,65 @@ class ModernSystemController extends AbstractController
             'ext_missing'    => array_values(array_filter($wanted, static fn ($e) => !extension_loaded($e))),
             'ext_all'        => $ext,
         ];
+    }
+
+    // ------------------------------------------------------- Zeitmessung ----
+
+    /**
+     * Zerlegt die Grundlast eines Requests: Zeit bis zum Controller (PHP-Start, Symfony-Kernel,
+     * Routing, Sitzung, Anmeldung), Verbindungsaufbau zur Datenbank, Laufzeit einer Abfrage und
+     * Dateizugriffe. Klaert, ob sich z. B. eine dauerhafte DB-Verbindung lohnen wuerde.
+     */
+    private function collectTiming(Request $request, EntityManagerInterface $em, float $controllerStart): array
+    {
+        $ms = static fn (float $sec): float => round($sec * 1000, 1);
+        $out = [];
+
+        $requestStart = (float) $request->server->get('REQUEST_TIME_FLOAT', $controllerStart);
+        $out['boot'] = $ms($controllerStart - $requestStart);
+
+        // Datenbank: Verbindung schliessen, dann Aufbau + erste Abfrage messen, danach reine Abfragen
+        try {
+            $conn = $em->getConnection();
+            $conn->close();
+            $t = microtime(true);
+            $conn->executeQuery('SELECT 1')->fetchOne();
+            $first = microtime(true) - $t;
+            $runs = [];
+            for ($i = 0; $i < 10; $i++) {
+                $t = microtime(true);
+                $conn->executeQuery('SELECT 1')->fetchOne();
+                $runs[] = microtime(true) - $t;
+            }
+            sort($runs);
+            $median = $runs[intdiv(count($runs), 2)];
+            $out['db_first']   = $ms($first);
+            $out['db_query']   = $ms($median);
+            $out['db_query_min'] = $ms($runs[0]);
+            $out['db_connect'] = $ms(max(0.0, $first - $median));
+            $out['db_host']    = (string) ($conn->getParams()['host'] ?? '');
+        } catch (\Throwable $e) {
+            $out['db_error'] = $e->getMessage();
+        }
+
+        // Dateizugriffe: 200 x stat auf Dateien im vendor-Verzeichnis (ohne PHP-Stat-Cache)
+        $files = [];
+        $it = new \RecursiveIteratorIterator(new \RecursiveDirectoryIterator($this->getParameter('kernel.project_dir') . '/vendor/symfony/http-kernel', \FilesystemIterator::SKIP_DOTS));
+        foreach ($it as $f) {
+            if ($f->isFile()) { $files[] = $f->getPathname(); }
+            if (count($files) >= 200) { break; }
+        }
+        clearstatcache();
+        $t = microtime(true);
+        foreach ($files as $f) { @filemtime($f); }
+        $out['fs_count'] = count($files);
+        $out['fs_total'] = $ms(microtime(true) - $t);
+
+        $out['realpath_used'] = $this->bytes(function_exists('realpath_cache_size') ? realpath_cache_size() : null);
+        $out['realpath_max']  = (string) ini_get('realpath_cache_size');
+        $out['open_basedir']  = (string) ini_get('open_basedir');
+
+        return $out;
     }
 
     // ------------------------------------------------------------ OPcache ----

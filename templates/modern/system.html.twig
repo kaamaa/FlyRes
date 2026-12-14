@@ -146,6 +146,40 @@
     {% endif %}
   </div>
 </div>
+
+{# ---------- Zeitmessung: woraus besteht die Grundlast? ---------- #}
+{% if timing %}
+<div class="sys-sec">Zeitmessung (dieser Aufruf)</div>
+<div class="sys-grid">
+  <div class="sys-card">
+    <h3>Grundlast je Seite</h3>
+    <table class="sys-kv">
+      <tr><td>Bis zum Controller</td><td>{{ timing.boot }} ms</td></tr>
+      {% if timing.db_error is defined %}
+        <tr><td>Datenbank</td><td>Fehler: {{ timing.db_error }}</td></tr>
+      {% else %}
+        <tr><td>DB-Verbindungsaufbau</td><td>{{ timing.db_connect }} ms</td></tr>
+        <tr><td>DB-Abfrage (SELECT 1, Median)</td><td>{{ timing.db_query }} ms <span class="sys-mono">(min {{ timing.db_query_min }})</span></td></tr>
+        <tr><td>DB-Server</td><td class="sys-mono">{{ timing.db_host }}</td></tr>
+      {% endif %}
+    </table>
+    <div class="sys-hint">„Bis zum Controller“ umfasst PHP-Start, Symfony, Routing, Sitzung und Anmeldung
+      (inkl. Nutzer-Abfrage). Jede Datenbank-Abfrage kostet mindestens die Abfragezeit; der
+      Verbindungsaufbau fällt einmal pro Seitenaufruf an.</div>
+  </div>
+  <div class="sys-card">
+    <h3>Dateisystem</h3>
+    <table class="sys-kv">
+      <tr><td>{{ timing.fs_count }} × Datei-Status</td><td>{{ timing.fs_total }} ms</td></tr>
+      <tr><td>Realpath-Cache belegt</td><td>{{ timing.realpath_used ?? '–' }} / {{ timing.realpath_max }}</td></tr>
+      <tr><td>open_basedir</td><td class="sys-mono">{{ timing.open_basedir ?: '– (nicht gesetzt)' }}</td></tr>
+    </table>
+    <div class="sys-hint">Auf einer lokalen SSD dauert das nur wenige Millisekunden. Deutlich mehr deutet auf
+      ein langsames Dateisystem bzw. Prüfungen durch open_basedir hin – das trifft jede Seite, weil PHP
+      bei jedem Aufruf viele Dateien prüft.</div>
+  </div>
+</div>
+{% endif %}
 {% endif %}{# Ende System-Tab: Caching #}
 
 {# ---------- Lizenztypen-Übersicht ---------- #}

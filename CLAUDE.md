@@ -35,6 +35,8 @@ Arbeit an modernen Seiten dort nachsehen.
 - Vor jeder Produktiv-Umstellung: Vergleich alt/neu mit `tools/vergleich/vergleich.sh`
   (Prod-Stand gegen Arbeitsstand auf einer Backup-Kopie, inkl. Mail-Empfänger) – siehe
   `tools/vergleich/README.md`.
+- Nach einem Upload: `tools/smoke/smoke.sh` (bzw. Agent `golive-tester`) – lesender Check ohne Anmeldung
+  gegen Produktion (Erreichbarkeit, Schutz, CSRF, entfernte Routen, CSS/PWA-Assets).
 - Deploy: Dateien per Plesk/FTP hochladen, danach `var/cache/prod` leeren (gilt für Templates,
   CSS und PHP-Klassen – ein OPcache-Reset/PHP-FPM-Neustart ist nicht nötig). Datenbank-
   Änderungen als SQL-Skript in `sql/` **vor** dem Code-Upload. PWA → `cd frontend && npm run build`,

@@ -232,6 +232,10 @@ Vergleich alt/neu mit derselben Backup-Kopie, wie am 2026-12-13, mit **Mailversa
 - **OPcache-Reset ist auf Prod nicht nötig.** Martin macht ihn nie, und Änderungen greifen trotzdem.
   Nötig ist nur das Leeren von `var/cache/prod`.
 
+**Nachkontrolle 2026-12-14** (lesend auf Produktion): 6 neue Buchungen seit der Umstellung, alle mit
+„angelegt von". 4 davon hat ein Admin für andere angelegt. Die 4 Änderungen haben „geändert von",
+die 1 Stornierung hat „storniert von/am", und die alten Felder sind synchron.
+
 **Rückfall:** Das Schema ist additiv, und die alten Felder werden weiter gepflegt. Die Dateien des
 Vorgängerstands hochladen und den Cache leeren reicht.
 
