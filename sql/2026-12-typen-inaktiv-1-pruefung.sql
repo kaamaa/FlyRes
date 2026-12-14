@@ -7,9 +7,15 @@ UNION ALL
 SELECT 'Lizenztypen', SUM(is_deleted = 1), SUM(is_deleted = 0) FROM fres_licencetype;
 
 -- D-EASX: vorher Typ 9 (Platzhalter "Unbekannt"), nachher Typ 12 wie D-ESGP
-SELECT a.id, a.kennung, a.aircrafttype, t.shortname
+-- D-ESGP: vorher Nr. 30 und 31 (Duplikat ohne Buchung), nachher nur Nr. 30
+SELECT a.id, a.kennung, a.aircrafttype, t.shortname, a.status,
+       (SELECT COUNT(*) FROM fres_booking b WHERE b.aircraftID = a.id) AS buchungen
 FROM fres_aircraft a LEFT JOIN fres_aircrafttype t ON t.id = a.aircrafttype
 WHERE a.kennung IN ('D-EASX', 'D-ESGP');
+
+-- Pruefsumme aller Buchungen (vorher/nachher gleich)
+SELECT COUNT(*) AS buchungen, SUM(CRC32(CONCAT_WS('|', id, aircraftID, status, changedDate))) AS pruefsumme
+FROM fres_booking;
 
 -- Muss leer sein: aktive Flugzeuge mit inaktivem Typ
 SELECT a.id, a.kennung, a.aircrafttype

@@ -43,7 +43,8 @@ Bei Verstoß erscheint eine Fehlermeldung mit der Liste der betroffenen Flugzeug
 1. `sql/2026-12-typen-inaktiv-1-pruefung.sql`: nur lesend. Zählt aktive und inaktive Typen und zeigt
    D-EASX/D-ESGP. Zwei Abfragen müssen leer sein: aktive Flugzeuge mit inaktivem Typ und aktive Typen
    mit inaktiver Lizenz-Anforderung.
-2. `sql/2026-12-typen-inaktiv-2-daten.sql`: D-EASX → Typ 12. Wiederholbar.
+2. `sql/2026-12-typen-inaktiv-2-daten.sql`: D-EASX → Typ 12 und Duplikat D-ESGP Nr. 31 entfernen
+   (keine Buchung, abgestimmt mit Martin). Wiederholbar.
 
 ## Geprüft (lokal)
 
@@ -60,8 +61,17 @@ Bei Verstoß erscheint eine Fehlermeldung mit der Liste der betroffenen Flugzeug
   beabsichtigten Stellen (Filter, Status-Feld, Karten ohne Löschen-Knopf). Schreibabläufe und
   Mail-Empfänger sind identisch.
 
-## Offen
+## Produktion
 
-- **D-ESGP** gibt es zweimal: Nr. 30 aktiv, Nr. 31 inaktiv ohne Buchungen. Das ist ein Duplikat wie
-  vorher bei D-EBZU, Nr. 31 könnte entfernt werden.
+✅ **Am 2026-12-14 umgestellt:**
+- Code-Upload durch Martin (Flugzeuge inaktiv und Typen inaktiv). Die alten Lösch-Routen antworten
+  auf Produktion mit 404.
+- Backup 20:03: `flyres-prod-vor-typen-inaktiv-2026-12-14_20-03.sql`, per Restore-Test geprüft
+  (19 Tabellen, 42.752 Buchungen, 26 Fremdschlüssel).
+- D-EASX hat jetzt Typ 12. Das Duplikat D-ESGP Nr. 31 (0 Buchungen) ist entfernt. Anzahl und
+  Prüfsumme der Buchungen sind unverändert.
+- Danach muss `var/cache/prod` geleert werden, weil der Second-Level-Cache die Flugzeuge noch im
+  alten Zustand hält.
+
+## Offen
 - Typ 12 heißt „B23 912 iS". Martin kann ihn bei Bedarf in „Bristell B23" umbenennen.

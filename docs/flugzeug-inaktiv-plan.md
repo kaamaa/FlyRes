@@ -57,7 +57,7 @@ als inaktiv an. Danach erfolgt der Code-Upload.
   (19 Tabellen, 42.748 Buchungen, 26 Fremdschlüssel).
 - Vorher 9 gelöscht und 6 inaktiv, nachher 0 gelöscht und 14 inaktiv, das Duplikat ist entfernt.
   Die Prüfsumme der Buchungen ist unverändert.
-- Code-Upload: steht noch aus.
+- Code-Upload durch Martin, live seit 2026-12-14 (die Lösch-Route antwortet mit 404).
 
 ## Hinweis
 
