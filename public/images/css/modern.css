@@ -669,3 +669,16 @@ a.fr-btn.sec{color:var(--fr-ink);} a.fr-btn.danger{color:var(--fr-red);}
 /* Seiten mit eigener Karte (Uebersichten) sitzen im Panel -> Doppelrahmen weg */
 .fr-pbody > .fr-daypanel{box-shadow:none;border-radius:0;padding:0;max-width:none;background:transparent;}
 .fr-pbody .fr-ovcard{box-shadow:none;border-radius:0;background:transparent;padding:0;}
+
+/* Passwort-Staerke (Rot/Gelb/Gruen) – public/images/js/password-strength.js */
+.fr-pwmeter{margin-top:6px;}
+.fr-pwmeter:not([data-level]){display:none;}
+.fr-pwbar{display:flex;gap:4px;}
+.fr-pwbar span{flex:1;height:5px;border-radius:3px;background:var(--fr-line);transition:background .15s;}
+.fr-pwmeter[data-level="0"] .fr-pwbar span:nth-child(1){background:var(--fr-red);}
+.fr-pwmeter[data-level="1"] .fr-pwbar span:nth-child(-n+2){background:var(--fr-amber);}
+.fr-pwmeter[data-level="2"] .fr-pwbar span{background:var(--fr-green);}
+.fr-pwtxt{font-size:12px;margin-top:4px;color:var(--fr-mut);}
+.fr-pwmeter[data-level="0"] .fr-pwtxt{color:var(--fr-red);}
+.fr-pwmeter[data-level="1"] .fr-pwtxt{color:var(--fr-amber);}
+.fr-pwmeter[data-level="2"] .fr-pwtxt{color:var(--fr-green);}

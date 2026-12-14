@@ -61,7 +61,8 @@
       </div>
     </div>
     <div class="fr-f2">
-      <div class="fr-frow"><label>Passwort</label><div class="fr-ctrl"><input type="password" name="password" value="" autocomplete="new-password" placeholder="{{ isNew ? 'mind. 5 Zeichen' : 'leer = unverändert' }}"></div></div>
+      <div class="fr-frow"><label>Passwort</label><div class="fr-ctrl"><input type="password" name="password" value="" autocomplete="new-password" placeholder="{{ isNew ? 'mind. 8 Zeichen' : 'leer = unverändert' }}"
+        data-pw-strength data-pw-config="{{ password_policy_config()|json_encode }}" data-pw-fields="firstname,lastname,username,email"></div></div>
       <div class="fr-frow"><label>Passwort wiederholen</label><div class="fr-ctrl"><input type="password" name="password_check" value="" autocomplete="new-password"></div></div>
     </div>
     <label class="fr-check">

@@ -118,8 +118,7 @@ final class SecurityTest extends DatabaseTestCase
         ]), 'Speichern mit neuem Passwort');
         self::assertSame(403, $this->post('/web/nutzer/loeschen', ['id' => $global->getId()]), 'Loeschen');
 
-        $this->em->clear();
-        $reloaded = $this->em->find(\App\Entity\FresAccounts::class, $global->getId());
+        $reloaded = $this->reloadUser($global->getId());
         self::assertFalse($reloaded->isDeleted(), 'Global-Admin nicht geloescht');
         self::assertTrue(static::getContainer()->get('security.user_password_hasher')->isPasswordValid($reloaded, self::PASSWORD),
             'Passwort unveraendert');
@@ -211,6 +210,52 @@ final class SecurityTest extends DatabaseTestCase
         $this->loginAs($global);
         self::assertSame(200, $this->get('/web/lizenztyp/neu'));
         self::assertSame(200, $this->get('/web/lizenztypen/nutzung'));
+    }
+
+    // -------------------------------------------------------------- Passwortregeln
+
+    public function testWeakPasswordIsRejectedStrongAccepted(): void
+    {
+        $t     = $this->createTenant('Fliegerclub');
+        $pilot = $this->createUser($t, 'pilot');
+        $this->loginAs($pilot);
+        $hasher = static::getContainer()->get('security.user_password_hasher');
+        $form = fn (string $pw) => [
+            'firstname' => 'Paula', 'lastname' => 'Pilotin', 'email' => 'pilot@example.com',
+            'password' => $pw, 'password_check' => $pw,
+        ];
+
+        foreach (['Sommer2026!', 'Fliegerclub-1', 'Paula12345'] as $weak) {
+            self::assertSame(200, $this->post('/web/meine-daten/speichern', $form($weak)), $weak);
+            self::assertMatchesRegularExpression('/leicht zu erraten|eigenen Daten/', html_entity_decode((string) $this->client->getResponse()->getContent()), $weak);
+            self::assertTrue($hasher->isPasswordValid($this->reloadUser($pilot->getId()), self::PASSWORD),
+                "$weak darf nicht gespeichert werden");
+        }
+
+        $this->post('/web/meine-daten/speichern', $form('Wolken über Rheinhessen'));
+        self::assertTrue($hasher->isPasswordValid($this->reloadUser($pilot->getId()), 'Wolken über Rheinhessen'));
+    }
+
+    public function testPasswordFieldCarriesStrengthMeterConfig(): void
+    {
+        $t     = $this->createTenant('Fliegerclub');
+        $pilot = $this->createUser($t, 'pilot');
+        $this->loginAs($pilot);
+        $this->client->request('GET', '/web/meine-daten');
+        $html = (string) $this->client->getResponse()->getContent();
+
+        self::assertStringContainsString('data-pw-strength', $html);
+        self::assertStringContainsString('Fliegerclub', $html, 'Vereinsname fuer die Anzeige');
+        self::assertStringContainsString('password-strength.js', $html);
+    }
+
+    /** Frisch aus der DB (am Second-Level-Cache vorbei). */
+    private function reloadUser(int $id): \App\Entity\FresAccounts
+    {
+        $this->em->clear();
+        $this->em->getCache()?->evictEntityRegions();
+
+        return $this->em->find(\App\Entity\FresAccounts::class, $id);
     }
 
     private function deactivate(FresClient $t): void

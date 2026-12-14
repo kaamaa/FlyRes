@@ -1541,7 +1541,11 @@ class ModernPreviewController extends AbstractController
         if ($email === '' || !Users::IsMailListValid($email)) { $errors[] = 'Die Mailadresse ist nicht gültig.'; }
         if ($pass !== '') {
             if ($pass !== $pass2) { $errors[] = 'Die Passwörter sind nicht identisch.'; }
-            elseif (mb_strlen($pass) < Users::PASSWORD_MIN_LENGTH) { $errors[] = 'Das Passwort muss mindestens ' . Users::PASSWORD_MIN_LENGTH . ' Zeichen lang sein.'; }
+            else {
+                array_push($errors, ...\App\Security\PasswordPolicy::validate($pass, [
+                    $u->getUsername(), $firstname, $lastname, $email, $this->clientName($em, (int) $loggedin_user->getClientid()),
+                ]));
+            }
         }
 
         $values = [
@@ -2341,7 +2345,11 @@ class ModernPreviewController extends AbstractController
         }
         if ($pass !== '') {
             if ($pass !== $pass2) { $errors[] = 'Die Passwörter sind nicht identisch.'; }
-            elseif (mb_strlen($pass) < Users::PASSWORD_MIN_LENGTH) { $errors[] = 'Das Passwort muss mindestens ' . Users::PASSWORD_MIN_LENGTH . ' Zeichen lang sein.'; }
+            else {
+                array_push($errors, ...\App\Security\PasswordPolicy::validate($pass, [
+                    $username, $firstname, $lastname, $email, $this->clientName($em, (int) $clientid),
+                ]));
+            }
         }
 
         if ($errors) {
@@ -2468,6 +2476,14 @@ class ModernPreviewController extends AbstractController
         if ($max >= $this->roleLimit()) {
             throw $this->createAccessDeniedException('Dieses Konto hat höhere Rechte als deins und kann von dir nicht geändert werden.');
         }
+    }
+
+    /** Name des Mandanten (fuer die Passwortregel: Vereinsname nicht im Passwort). */
+    private function clientName(EntityManagerInterface $em, int $clientid): string
+    {
+        $client = $em->find(\App\Entity\FresClient::class, $clientid);
+
+        return $client ? (string) $client->getName() : '';
     }
 
     /** Baut das Vorbelegungs-Array aus einem FresAccounts-Objekt. */

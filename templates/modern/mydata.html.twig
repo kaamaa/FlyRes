@@ -101,7 +101,9 @@
     <div class="fr-frow">
       <label>Neues Passwort</label>
       <div class="fr-ctrl"><span class="ic"><svg viewBox="0 0 24 24"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg></span>
-        <input type="password" name="password" autocomplete="new-password" placeholder="leer lassen = unverändert"></div>
+        <input type="password" name="password" autocomplete="new-password" placeholder="leer lassen = unverändert"
+          data-pw-strength data-pw-config="{{ password_policy_config()|json_encode }}"
+          data-pw-personal="{{ [v.username]|json_encode }}" data-pw-fields="firstname,lastname,email"></div>
     </div>
     <div class="fr-frow">
       <label>Wiederholen</label>
