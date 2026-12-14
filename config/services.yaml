@@ -50,6 +50,11 @@ services:
         arguments:
             $allowedOrigins: '%app.cors_allowed_origins%'
 
+    # Sicherheits-Header (frame-ancestors gegen Clickjacking, nosniff, Referrer-Policy)
+    App\EventSubscriber\SecurityHeadersSubscriber:
+        arguments:
+            $allowedOrigins: '%app.cors_allowed_origins%'
+
     # Cache-Busting fuer CSS/JS ueber das Dateidatum
     App\Twig\AssetVersionExtension:
         arguments:

@@ -6,3 +6,13 @@ framework:
             policy: 'token_bucket'
             limit: 5
             rate: { interval: '1 minute', amount: 5 }
+        # JSON-Logins /api/login, /api/verify, /api/tokens (src/Security/ApiLoginThrottle.php).
+        # Gezaehlt werden nur Fehlversuche.
+        api_login_user:
+            policy: 'sliding_window'
+            limit: 5
+            interval: '15 minutes'
+        api_login_ip:
+            policy: 'sliding_window'
+            limit: 100
+            interval: '15 minutes'

@@ -37,6 +37,7 @@ class TokenController extends ApiController
         private readonly UserPasswordHasherInterface $passwordHasher,
         private readonly UserCheckerInterface $userChecker,
         private readonly RateLimiterFactoryInterface $apiTokenLoginLimiter,
+        private readonly \App\Security\ApiLoginThrottle $throttle,
     ) {}
 
     public function create(Request $request): JsonResponse
@@ -59,10 +60,16 @@ class TokenController extends ApiController
         }
 
         $clientid = $clientName ? Clients::GetClientIdByName($this->em, $clientName) : 1;
+        // Zusaetzlich je Nutzer + IP (s. ApiLoginThrottle); das Limit oben zaehlt jeden Aufruf je IP.
+        if ($denied = $this->throttle->deny($request, (string) $username, $clientid)) {
+            return $this->json(['error' => 'rate_limited'], Response::HTTP_TOO_MANY_REQUESTS);
+        }
         $user = Users::GetUserObjectByName($this->em, $username, $clientid);
         if (!$user || !$this->passwordHasher->isPasswordValid($user, $password)) {
+            $this->throttle->failed($request, (string) $username, $clientid);
             return $this->json(['error' => 'invalid_credentials'], Response::HTTP_UNAUTHORIZED);
         }
+        $this->throttle->succeeded($request, (string) $username, $clientid);
         if (Users::isDeleted($user) || Users::isLocked($user)) {
             return $this->json(['error' => 'account_locked'], Response::HTTP_FORBIDDEN);
         }

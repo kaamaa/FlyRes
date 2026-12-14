@@ -15,7 +15,12 @@
   {% endif %}
   {% if is_granted('ROLE_SYSTEM_ADMIN') %}
     {% set ltabs = ltabs|merge([
-      {label:'Lizenztypen',        icon:'award', href: path('modern_licencetypes'),      active: true},
+      {label:'Lizenztypen',        icon:'award', href: path('modern_licencetypes'),      active: true}
+    ]) %}
+  {% endif %}
+  {% if is_granted('ROLE_GLOBAL_ADMIN') %}
+    {# Nutzung ueber alle Mandanten: nur Global-Admin #}
+    {% set ltabs = ltabs|merge([
       {label:'Lizenztypennutzung', icon:'chart', href: path('modern_licencetype_usage'), active: false}
     ]) %}
   {% endif %}
@@ -34,21 +39,26 @@
       <span class="fr-fl">{{ items|length }} {{ items|length == 1 ? 'Lizenztyp' : 'Lizenztypen' }}</span>
     </div>
     <div class="fr-pactions">
+      {% if is_granted('ROLE_GLOBAL_ADMIN') %}
       <a class="fr-btn" href="{{ path('modern_licencetype_new') }}">{{ icon.ic('plus') }} Neuer Lizenztyp</a>
+      {% else %}
+      <span class="fr-hint">Lizenztypen gelten für alle Flugschulen und werden zentral gepflegt.</span>
+      {% endif %}
     </div>
     <div class="fr-pbody">
 
       <div class="fr-cards">
         {% for t in items %}
-          <a class="fr-acard-main solo {{ t.active ? '' : 'inactive' }}" href="{{ path('modern_licencetype_edit', {id: t.id}) }}">
+          {% set canEdit = is_granted('ROLE_GLOBAL_ADMIN') %}
+          <{{ canEdit ? 'a' : 'div' }} class="fr-acard-main solo {{ t.active ? '' : 'inactive' }}"{% if canEdit %} href="{{ path('modern_licencetype_edit', {id: t.id}) }}"{% endif %}>
               <div class="fr-acard-ico">🎓</div>
               <div class="fr-acard-info">
                 <div class="fr-acard-t">{{ t.longname }}</div>
                 <div class="fr-acard-meta">{% if t.categoryname %}Kategorie: {{ t.categoryname }}{% if t.categoryid %} (#{{ t.categoryid }}){% endif %}{% else %}ohne Kategorie{% endif %}{% if t.description %} · {{ t.description|slice(0, 80) }}{% if t.description|length > 80 %}…{% endif %}{% endif %}</div>
               </div>
               {% if not t.active %}<span class="fr-ltag red">inaktiv</span>{% endif %}
-              <span class="fr-lchev">›</span>
-          </a>
+              {% if canEdit %}<span class="fr-lchev">›</span>{% endif %}
+          </{{ canEdit ? 'a' : 'div' }}>
         {% else %}
           <div class="fr-empty">{{ show == 'inaktiv' ? 'Keine inaktiven Lizenztypen.' : 'Keine Lizenztypen.' }}</div>
         {% endfor %}

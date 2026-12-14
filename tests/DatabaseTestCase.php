@@ -25,12 +25,18 @@ abstract class DatabaseTestCase extends WebTestCase
     protected KernelBrowser $client;
     protected EntityManagerInterface $em;
 
-    /** Rollen wie in FRes_function (Prioritaet: hoeher = mehr Rechte). */
+    /** Rollen wie in FRes_function auf Produktion (Prioritaet: hoeher = mehr Rechte). */
     private const ROLES = [
-        'ROLE_PILOT' => ['Pilot', 10],
-        'ROLE_FI'    => ['Fluglehrer', 20],
-        'ROLE_ADMIN' => ['Administrator', 30],
+        'ROLE_GUEST'        => ['Gast', 1],
+        'ROLE_PILOT'        => ['Pilot', 2],
+        'ROLE_FI'           => ['Fluglehrer', 3],
+        'ROLE_ADMIN'        => ['Administrator', 4],
+        'ROLE_SYSTEM_ADMIN' => ['System-Administrator', 5],
+        'ROLE_GLOBAL_ADMIN' => ['Global-Administrator', 6],
     ];
+
+    /** Passwort aller Test-Nutzer (echter Hash ueber den Hasher der Anwendung). */
+    protected const PASSWORD = 'Testpasswort-123';
 
     /** @var array<string, FresFunction> */
     private array $functions = [];
@@ -65,7 +71,7 @@ abstract class DatabaseTestCase extends WebTestCase
         return $c;
     }
 
-    /** @param list<'ROLE_PILOT'|'ROLE_FI'|'ROLE_ADMIN'> $roles */
+    /** @param list<string> $roles Schluessel aus self::ROLES */
     protected function createUser(FresClient $tenant, string $username, array $roles = ['ROLE_PILOT']): FresAccounts
     {
         $u = new FresAccounts();
@@ -75,7 +81,7 @@ abstract class DatabaseTestCase extends WebTestCase
         $u->setLastname('Test');
         // example.com hat DNS-Eintraege; Users::IsMailAdressValid prueft per checkdnsrr
         $u->setEmail($username . '@example.com');
-        $u->setPassword('x');
+        $u->setPassword(static::getContainer()->get('security.user_password_hasher')->hashPassword($u, self::PASSWORD));
         $u->setIslocked(false);
         $u->setStatus('0');
         $u->setGetbookingmails(1);

@@ -14,7 +14,12 @@
   {% endif %}
   {% if is_granted('ROLE_SYSTEM_ADMIN') %}
     {% set ltabs = ltabs|merge([
-      {label:'Lizenztypen',        icon:'award', href: path('modern_licencetypes'),      active: false},
+      {label:'Lizenztypen',        icon:'award', href: path('modern_licencetypes'),      active: false}
+    ]) %}
+  {% endif %}
+  {% if is_granted('ROLE_GLOBAL_ADMIN') %}
+    {# Nutzung ueber alle Mandanten: nur Global-Admin #}
+    {% set ltabs = ltabs|merge([
       {label:'Lizenztypennutzung', icon:'chart', href: path('modern_licencetype_usage'), active: true}
     ]) %}
   {% endif %}

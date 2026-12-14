@@ -11,6 +11,9 @@ use App\Entity\FresApiToken;
 
 class Users
 {
+  /** Mindestlaenge fuer neu gesetzte Passwoerter (bestehende bleiben gueltig). */
+  public const PASSWORD_MIN_LENGTH = 8;
+
   const const_NoMailCheck = "0";
   const const_Buchungsmail = "1";
   const const_Lizenzmail = "2";

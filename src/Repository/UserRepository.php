@@ -58,12 +58,26 @@ class UserRepository extends ServiceEntityRepository implements UserLoaderInterf
             ->getOneOrNullResult();
         if($user)
         {
-          if (!Users::isDeleted($user) && !Users::isLocked($user))
+          if (!Users::isDeleted($user) && !Users::isLocked($user) && $this->isClientActive($user->getClientid()))
           {
             return $user;
           }
         }
         return null;
+    }
+
+    /**
+     * Ist der Mandant aktiv? Nutzer deaktivierter Mandanten duerfen sich nicht anmelden, und
+     * laufende Sitzungen enden (FresUserProvider::refreshUser). Unbekannter Mandant = nicht aktiv.
+     */
+    public function isClientActive($clientid): bool
+    {
+        if ($clientid === null || $clientid === '') {
+            return false;
+        }
+        $client = $this->entityManager->find(\App\Entity\FresClient::class, (int) $clientid);
+
+        return $client !== null && $client->isActive();
     }
 
     

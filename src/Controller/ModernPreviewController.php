@@ -1322,8 +1322,10 @@ class ModernPreviewController extends AbstractController
     }
 
     // ==================================================================
-    //  Lizenztypen (global, nur ROLE_GLOBAL_ADMIN) – aus dem klassischen
+    //  Lizenztypen (global fuer alle Mandanten) – aus dem klassischen
     //  EditLicenceTypeController ins moderne Frontend uebernommen.
+    //  Ansehen: ROLE_SYSTEM_ADMIN (braucht die Liste fuer Flugzeugtypen).
+    //  Anlegen/Aendern und Nutzung ueber alle Mandanten: nur ROLE_GLOBAL_ADMIN.
     // ==================================================================
 
     /** Liste der Lizenztypen. */
@@ -1360,7 +1362,7 @@ class ModernPreviewController extends AbstractController
     /** Lizenztypen-Nutzungsuebersicht (eigener Reiter unter Lizenzen). */
     public function licenceTypeUsage(UserInterface $loggedin_user, \App\Service\LicenceTypeUsageProvider $lictypeUsage): Response
     {
-        $this->denyAccessUnlessGranted('ROLE_SYSTEM_ADMIN');
+        $this->denyAccessUnlessGranted('ROLE_GLOBAL_ADMIN');
 
         $response = $this->render('modern/licencetype_usage.html.twig', ['lictype' => $lictypeUsage->usage()]);
         $response->setExpires(new \DateTime());
@@ -1371,7 +1373,7 @@ class ModernPreviewController extends AbstractController
     /** Lizenztyp-Formular (Neu). */
     public function licenceTypeNew(UserInterface $loggedin_user): Response
     {
-        $this->denyAccessUnlessGranted('ROLE_SYSTEM_ADMIN');
+        $this->denyAccessUnlessGranted('ROLE_GLOBAL_ADMIN');
 
         return $this->renderLicenceTypeForm(['id' => 0, 'categoryid' => '', 'categoryname' => '', 'longname' => '', 'description' => '', 'active' => true], []);
     }
@@ -1379,7 +1381,7 @@ class ModernPreviewController extends AbstractController
     /** Lizenztyp-Formular (Bearbeiten). */
     public function licenceTypeEdit(int $id, EntityManagerInterface $em, UserInterface $loggedin_user): Response
     {
-        $this->denyAccessUnlessGranted('ROLE_SYSTEM_ADMIN');
+        $this->denyAccessUnlessGranted('ROLE_GLOBAL_ADMIN');
         $t = $em->getRepository(FresLicencetype::class)->find($id);
         if (!$t) {
             throw $this->createNotFoundException('Lizenztyp nicht gefunden.');
@@ -1398,7 +1400,7 @@ class ModernPreviewController extends AbstractController
     /** Lizenztyp speichern (Neu/Bearbeiten). */
     public function licenceTypeSave(Request $request, EntityManagerInterface $em, UserInterface $loggedin_user): Response
     {
-        $this->denyAccessUnlessGranted('ROLE_SYSTEM_ADMIN');
+        $this->denyAccessUnlessGranted('ROLE_GLOBAL_ADMIN');
 
         $id          = (int) $request->request->get('id', 0);
         $categoryid  = trim((string) $request->request->get('categoryid', ''));
@@ -1539,7 +1541,7 @@ class ModernPreviewController extends AbstractController
         if ($email === '' || !Users::IsMailListValid($email)) { $errors[] = 'Die Mailadresse ist nicht gültig.'; }
         if ($pass !== '') {
             if ($pass !== $pass2) { $errors[] = 'Die Passwörter sind nicht identisch.'; }
-            elseif (strlen($pass) < 5) { $errors[] = 'Das Passwort muss mindestens 5 Zeichen lang sein.'; }
+            elseif (mb_strlen($pass) < Users::PASSWORD_MIN_LENGTH) { $errors[] = 'Das Passwort muss mindestens ' . Users::PASSWORD_MIN_LENGTH . ' Zeichen lang sein.'; }
         }
 
         $values = [
@@ -2152,6 +2154,7 @@ class ModernPreviewController extends AbstractController
         }
 
         $items = [];
+        $canManageGlobal = $this->isGranted('ROLE_GLOBAL_ADMIN');
         foreach (Users::GetAllUsers($em, $clientid) as $u) {
             $name = trim(($u['firstname'] ?? '') . ' ' . ($u['lastname'] ?? ''));
             $roleStrings = $u['roles'];
@@ -2168,6 +2171,8 @@ class ModernPreviewController extends AbstractController
                 'locked'   => (bool) ($u['islocked'] ?? false),
                 'isFi'     => in_array('ROLE_FI', $roleStrings, true),
                 'isAdmin'  => (bool) array_intersect(['ROLE_ADMIN', 'ROLE_SYSTEM_ADMIN', 'ROLE_GLOBAL_ADMIN'], $roleStrings),
+                // Konten mit hoeheren Rechten (Global-Admin) nur fuer Global-Admins bearbeitbar
+                'manageable' => $canManageGlobal || !in_array('ROLE_GLOBAL_ADMIN', $roleStrings, true),
             ];
         }
 
@@ -2202,6 +2207,7 @@ class ModernPreviewController extends AbstractController
         if (!$u || Users::isDeleted($u)) {
             throw $this->createNotFoundException('Nutzer nicht gefunden.');
         }
+        $this->denyUnlessCanManageUser($u);
 
         $values = $this->userToValues($em, $u);
 
@@ -2231,6 +2237,7 @@ class ModernPreviewController extends AbstractController
         if (!$u || !Users::isDeleted($u)) {
             throw $this->createNotFoundException('Gelöschter Nutzer nicht gefunden.');
         }
+        $this->denyUnlessCanManageUser($u);
 
         $original = Users::GetOriginalUsername($u);
         $wasOld   = Users::HasOldDeletedLogin($u);
@@ -2297,6 +2304,7 @@ class ModernPreviewController extends AbstractController
             if (!$u || Users::isDeleted($u)) {
                 throw $this->createNotFoundException('Nutzer nicht gefunden.');
             }
+            $this->denyUnlessCanManageUser($u);
         } else {
             $u = new FresAccounts();
             $u->setClientid($clientid);
@@ -2333,7 +2341,7 @@ class ModernPreviewController extends AbstractController
         }
         if ($pass !== '') {
             if ($pass !== $pass2) { $errors[] = 'Die Passwörter sind nicht identisch.'; }
-            elseif (strlen($pass) < 5) { $errors[] = 'Das Passwort muss mindestens 5 Zeichen lang sein.'; }
+            elseif (mb_strlen($pass) < Users::PASSWORD_MIN_LENGTH) { $errors[] = 'Das Passwort muss mindestens ' . Users::PASSWORD_MIN_LENGTH . ' Zeichen lang sein.'; }
         }
 
         if ($errors) {
@@ -2369,7 +2377,7 @@ class ModernPreviewController extends AbstractController
 
         // Rollen (FRes_user2Functions): nur Funktionen unterhalb der eigenen
         // Berechtigungsgrenze sind aenderbar; hoehere Rollen bleiben erhalten.
-        $limit = $this->isGranted('ROLE_GLOBAL_ADMIN') ? 7 : 6;
+        $limit = $this->roleLimit();
         $keep = [];
         foreach ($u->getFunction() as $f) {
             if ((int) $f->getPriority() >= $limit) { $keep[(int) $f->getId()] = $f; }
@@ -2424,6 +2432,7 @@ class ModernPreviewController extends AbstractController
         if ($id && $id !== (int) $loggedin_user->getId()) {   // sich selbst nicht loeschen
             $u = Users::GetUserObject($em, $clientid, $id);
             if ($u && !Users::isDeleted($u)) {
+                $this->denyUnlessCanManageUser($u);
                 Users::DeleteUser($em, $clientid, $id, (int) $loggedin_user->getId());
                 $audit->log('user.delete', [
                     'targetUserId' => $id,
@@ -2434,6 +2443,31 @@ class ModernPreviewController extends AbstractController
         }
 
         return $this->redirectToRoute('modern_users');
+    }
+
+    /**
+     * Rechte-Grenze fuer die Nutzerverwaltung (Prioritaet in FRes_function: Gast 1 ... System-Admin 5,
+     * Global-Admin 6). Rollen und Konten ab dieser Prioritaet darf der Angemeldete nicht aendern.
+     */
+    private function roleLimit(): int
+    {
+        return $this->isGranted('ROLE_GLOBAL_ADMIN') ? 7 : 6;
+    }
+
+    /**
+     * Konten mit hoeheren Rechten als den eigenen (z. B. Global-Admin fuer einen System-Admin) duerfen
+     * weder bearbeitet noch geloescht oder wiederhergestellt werden. Sonst koennte man ihr Passwort
+     * setzen und das Konto uebernehmen.
+     */
+    private function denyUnlessCanManageUser(FresAccounts $target): void
+    {
+        $max = 0;
+        foreach ($target->getFunction() as $f) {
+            $max = max($max, (int) $f->getPriority());
+        }
+        if ($max >= $this->roleLimit()) {
+            throw $this->createAccessDeniedException('Dieses Konto hat höhere Rechte als deins und kann von dir nicht geändert werden.');
+        }
     }
 
     /** Baut das Vorbelegungs-Array aus einem FresAccounts-Objekt. */
@@ -2467,7 +2501,7 @@ class ModernPreviewController extends AbstractController
     private function renderUserForm(EntityManagerInterface $em, UserInterface $loggedin_user, array $values, array $errors, array $notice = []): Response
     {
         // Nur Rollen unterhalb der eigenen Berechtigungsgrenze sind vergebbar.
-        $limit = $this->isGranted('ROLE_GLOBAL_ADMIN') ? 7 : 6;
+        $limit = $this->roleLimit();
         $functions = [];
         $fq = $em->createQuery('SELECT b FROM App\Entity\FresFunction b WHERE b.priority < :lim ORDER BY b.priority ASC')
                  ->setParameter('lim', $limit)->getResult();

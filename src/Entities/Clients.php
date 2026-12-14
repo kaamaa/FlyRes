@@ -10,6 +10,7 @@ class Clients
     // Nur AKTIVE Mandanten im Login anbieten – deaktivierte ausblenden.
     $clients = $em->getRepository('App\Entity\FresClient')->findBy(['active' => true], ['name' => 'ASC']);
 
+    $clientlist = array();
     if ($clients) {
       foreach ($clients as $client) {
         $clientlist[] = array('id' => $client->getId(), 'name' => $client->getName());

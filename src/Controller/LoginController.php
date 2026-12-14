@@ -63,7 +63,8 @@ class LoginController extends AbstractController
                           UserPasswordHasherInterface $passwordHasher,
                           RememberMeHandlerInterface $rememberMeHandler,
                           \App\Service\AuditLogger $audit,
-                          EntityManagerInterface $em): JsonResponse
+                          EntityManagerInterface $em,
+                          \App\Security\ApiLoginThrottle $throttle): JsonResponse
   {
     $data = json_decode($request->getContent(), true);
     $username   = $data['username'] ?? null;
@@ -78,12 +79,21 @@ class LoginController extends AbstractController
     // Mandant: per Name aufloesen, sonst Default-Mandant "1" (Homepage Flugschule-Worms)
     $clientid = $clientName ? Clients::GetClientIdByName($em, $clientName) : 1;
 
+    // Brute-Force-Bremse (login_throttling der Firewall greift hier nicht)
+    if ($denied = $throttle->deny($request, (string) $username, $clientid)) {
+      $audit->log('login.failure', ['clientid' => $clientid, 'source' => 'api', 'reason' => 'throttled'], (string) $username);
+      return $denied;
+    }
+
     $user = Users::GetUserObjectByName($em, $username, $clientid);
     if (!$user || !$passwordHasher->isPasswordValid($user, $password)) {
+      $throttle->failed($request, (string) $username, $clientid);
       $audit->log('login.failure', ['clientid' => $clientid, 'source' => 'api', 'reason' => 'invalid_credentials'], (string) $username);
       return new JsonResponse(['success' => false, 'error' => 'invalid_credentials'], 401);
     }
-    if (Users::isDeleted($user) || Users::isLocked($user)) {
+    $throttle->succeeded($request, (string) $username, $clientid);
+    if (Users::isDeleted($user) || Users::isLocked($user)
+        || !$em->getRepository(\App\Entity\FresAccounts::class)->isClientActive($user->getClientid())) {
       $audit->log('login.failure', ['clientid' => $clientid, 'source' => 'api', 'reason' => 'account_locked'], (string) $username);
       return new JsonResponse(['success' => false, 'error' => 'account_locked'], 403);
     }
@@ -138,7 +148,8 @@ class LoginController extends AbstractController
    */
   public function apiVerify(Request $request,
                            UserPasswordHasherInterface $passwordHasher,
-                           EntityManagerInterface $em): JsonResponse
+                           EntityManagerInterface $em,
+                           \App\Security\ApiLoginThrottle $throttle): JsonResponse
   {
     $data = json_decode($request->getContent(), true);
     $username   = $data['username'] ?? null;
@@ -151,11 +162,18 @@ class LoginController extends AbstractController
 
     $clientid = $clientName ? Clients::GetClientIdByName($em, $clientName) : 1;
 
+    if ($denied = $throttle->deny($request, (string) $username, $clientid)) {
+      return $denied;
+    }
+
     $user = Users::GetUserObjectByName($em, $username, $clientid);
     if (!$user || !$passwordHasher->isPasswordValid($user, $password)) {
+      $throttle->failed($request, (string) $username, $clientid);
       return new JsonResponse(['success' => false, 'error' => 'invalid_credentials'], 401);
     }
-    if (Users::isDeleted($user) || Users::isLocked($user)) {
+    $throttle->succeeded($request, (string) $username, $clientid);
+    if (Users::isDeleted($user) || Users::isLocked($user)
+        || !$em->getRepository(\App\Entity\FresAccounts::class)->isClientActive($user->getClientid())) {
       return new JsonResponse(['success' => false, 'error' => 'account_locked'], 403);
     }
 

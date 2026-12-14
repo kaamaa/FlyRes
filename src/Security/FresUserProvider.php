@@ -45,9 +45,10 @@ class FresUserProvider implements UserProviderInterface, PasswordUpgraderInterfa
         }
 
         $refreshed = $this->users->find($user->getId());
-        if ($refreshed === null || Users::isDeleted($refreshed) || Users::isLocked($refreshed)) {
+        if ($refreshed === null || Users::isDeleted($refreshed) || Users::isLocked($refreshed)
+            || !$this->users->isClientActive($refreshed->getClientid())) {
             // UserNotFoundException -> Symfony verwirft das Token, der Nutzer ist abgemeldet
-            $e = new UserNotFoundException('Nutzer geloescht, gesperrt oder nicht vorhanden.');
+            $e = new UserNotFoundException('Nutzer geloescht, gesperrt, Mandant deaktiviert oder nicht vorhanden.');
             $e->setUserIdentifier($user->getUserIdentifier());
             throw $e;
         }

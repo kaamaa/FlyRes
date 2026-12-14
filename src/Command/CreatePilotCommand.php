@@ -103,8 +103,8 @@ class CreatePilotCommand extends Command
             $io->error('Passwörter leer oder nicht identisch.');
             return Command::FAILURE;
         }
-        if (strlen($pass) < 5) {
-            $io->error('Das Passwort muss mindestens 5 Zeichen lang sein.');
+        if (mb_strlen($pass) < \App\Entities\Users::PASSWORD_MIN_LENGTH) {
+            $io->error('Das Passwort muss mindestens ' . \App\Entities\Users::PASSWORD_MIN_LENGTH . ' Zeichen lang sein.');
             return Command::FAILURE;
         }
 
