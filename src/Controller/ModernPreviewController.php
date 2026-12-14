@@ -10,6 +10,7 @@ use App\Entities\FlightPurposes;
 use App\Entities\Functions;
 use App\Entities\Licenses;
 use App\Entities\Licensetype;
+use App\Entities\Lookup;
 use App\Entity\FresLicencetype;
 use App\Entities\Notes;
 use App\Entities\Clients;
@@ -1300,7 +1301,7 @@ class ModernPreviewController extends AbstractController
         foreach ($typeRows as $t) {
             $types[] = [
                 'id'    => $t->getId(),
-                'label' => trim($t->getCategoryname() . ' ' . $t->getLongname()) . ($t->isDeleted() ? ' (gelöscht)' : ''),
+                'label' => trim($t->getCategoryname() . ' ' . $t->getLongname()) . ($t->isDeleted() ? ' (inaktiv)' : ''),
                 'desc'  => trim((string) $t->getDescription()),
             ];
         }
@@ -1326,22 +1327,31 @@ class ModernPreviewController extends AbstractController
     // ==================================================================
 
     /** Liste der Lizenztypen. */
-    public function licenceTypes(EntityManagerInterface $em, UserInterface $loggedin_user): Response
+    public function licenceTypes(Request $request, EntityManagerInterface $em, UserInterface $loggedin_user): Response
     {
         $this->denyAccessUnlessGranted('ROLE_SYSTEM_ADMIN');
+        // Lizenztypen werden nicht geloescht, nur inaktiv gesetzt (technisch: is_deleted),
+        // docs/typen-inaktiv-plan.md – standardmaessig nur die aktiven zeigen.
+        $show = $this->showFilter($request);
         $rows = $em->createQuery(
-            "SELECT b FROM App\Entity\FresLicencetype b WHERE " . SoftDelete::notDeleted('b') . " "
-            . "ORDER BY b.categoryid ASC, b.longname ASC"
+            "SELECT b FROM App\Entity\FresLicencetype b ORDER BY b.categoryid ASC, b.longname ASC"
         )->getResult();
-        $items = array_map(fn ($t) => [
-            'id'           => (int) $t->getId(),
-            'categoryid'   => $t->getCategoryid(),
-            'categoryname' => (string) $t->getCategoryname(),
-            'longname'     => (string) $t->getLongname(),
-            'description'  => (string) $t->getDescription(),
-        ], $rows);
+        $items = [];
+        foreach ($rows as $t) {
+            if (!$this->matchesShowFilter($show, !$t->isDeleted())) {
+                continue;
+            }
+            $items[] = [
+                'id'           => (int) $t->getId(),
+                'categoryid'   => $t->getCategoryid(),
+                'categoryname' => (string) $t->getCategoryname(),
+                'longname'     => (string) $t->getLongname(),
+                'description'  => (string) $t->getDescription(),
+                'active'       => !$t->isDeleted(),
+            ];
+        }
 
-        $response = $this->render('modern/licencetypes.html.twig', ['items' => $items]);
+        $response = $this->render('modern/licencetypes.html.twig', ['items' => $items, 'show' => $show]);
         $response->setExpires(new \DateTime());
 
         return $response;
@@ -1363,7 +1373,7 @@ class ModernPreviewController extends AbstractController
     {
         $this->denyAccessUnlessGranted('ROLE_SYSTEM_ADMIN');
 
-        return $this->renderLicenceTypeForm(['id' => 0, 'categoryid' => '', 'categoryname' => '', 'longname' => '', 'description' => ''], []);
+        return $this->renderLicenceTypeForm(['id' => 0, 'categoryid' => '', 'categoryname' => '', 'longname' => '', 'description' => '', 'active' => true], []);
     }
 
     /** Lizenztyp-Formular (Bearbeiten). */
@@ -1381,6 +1391,7 @@ class ModernPreviewController extends AbstractController
             'categoryname' => (string) $t->getCategoryname(),
             'longname'     => (string) $t->getLongname(),
             'description'  => (string) $t->getDescription(),
+            'active'       => !$t->isDeleted(),
         ], []);
     }
 
@@ -1394,14 +1405,32 @@ class ModernPreviewController extends AbstractController
         $categoryname = trim((string) $request->request->get('categoryname', ''));
         $longname    = trim((string) $request->request->get('longname', ''));
         $description = trim((string) $request->request->get('description', ''));
+        $active      = (bool) $request->request->get('active', false);
 
         $t = $id ? $em->getRepository(FresLicencetype::class)->find($id) : new FresLicencetype();
         if ($id && !$t) {
             throw $this->createNotFoundException('Lizenztyp nicht gefunden.');
         }
 
+        $errors = [];
         if ($longname === '') {
-            return $this->renderLicenceTypeForm(compact('id', 'categoryid', 'categoryname', 'longname', 'description'), ['Bitte einen Namen (Langname) eingeben.']);
+            $errors[] = 'Bitte einen Namen (Langname) eingeben.';
+        }
+        // Inaktiv nur, wenn kein aktiver Flugzeugtyp ihn verlangt – sonst koennte niemand die
+        // Lizenz mehr eintragen, braeuchte sie aber zum Buchen.
+        if ($id && !$t->isDeleted() && !$active) {
+            $req = $em->createQuery(
+                "SELECT a FROM App\Entity\FresAircrafttype a JOIN a.licencetypes l WHERE l.id = :id AND " . SoftDelete::notDeleted('a') . " ORDER BY a.clientid ASC, a.shortname ASC"
+            )->setParameter('id', $id)->getResult();
+            if ($req) {
+                $errors[] = sprintf('Dieser Lizenztyp wird noch von %d aktiven Flugzeugtyp(en) verlangt. Entferne ihn dort zuerst aus den Anforderungen – danach kannst du ihn auf inaktiv setzen.', count($req));
+                foreach ($req as $a) {
+                    $errors[] = trim($a->getLongname() . ' (' . $a->getShortname() . ')') . ($a->getClientid() != $loggedin_user->getClientid() ? ' – anderer Mandant' : '');
+                }
+            }
+        }
+        if ($errors) {
+            return $this->renderLicenceTypeForm(compact('id', 'categoryid', 'categoryname', 'longname', 'description', 'active'), $errors);
         }
 
         $t->setCategoryid($categoryid === '' ? null : (int) $categoryid);
@@ -1411,6 +1440,7 @@ class ModernPreviewController extends AbstractController
         if ($id === 0) {
             $t->setStatus('0');
         }
+        $this->applyActive($t, $active, (int) $loggedin_user->getId(), Licensetype::const_geloescht);
 
         $em->persist($t);
         $em->flush();
@@ -1418,17 +1448,32 @@ class ModernPreviewController extends AbstractController
         return $this->redirectToRoute('modern_licencetypes');
     }
 
-    /** Lizenztyp loeschen (Soft-Delete: Status 'geloescht'). */
-    public function licenceTypeDelete(Request $request, EntityManagerInterface $em, UserInterface $loggedin_user, \App\Service\AuditLogger $audit): Response
+    /** Anzeige-Filter fuer Listen mit aktiven/inaktiven Eintraegen (?anzeige=aktiv|inaktiv|alle). */
+    private function showFilter(Request $request): string
     {
-        $this->denyAccessUnlessGranted('ROLE_SYSTEM_ADMIN');
-        $id = (int) $request->request->get('id', 0);
-        if ($id) {
-            Licensetype::SetLicensetypeToInactive($em, $id, (int) $loggedin_user->getId());
-            $audit->log('licencetype.delete', ['licenceTypeId' => $id]);
-        }
+        $show = (string) $request->query->get('anzeige', 'aktiv');
 
-        return $this->redirectToRoute('modern_licencetypes');
+        return in_array($show, ['aktiv', 'inaktiv', 'alle'], true) ? $show : 'aktiv';
+    }
+
+    private function matchesShowFilter(string $show, bool $isActive): bool
+    {
+        return $show === 'alle' || ($show === 'aktiv') === $isActive;
+    }
+
+    /**
+     * Aktiv/inaktiv fuer Typen setzen (technisch das Loesch-Kennzeichen, reaktivierbar).
+     * Der alte Status wird wie bisher uebergangsweise mitgepflegt.
+     */
+    private function applyActive($entity, bool $active, int $byUserId, string $inactiveStatus): void
+    {
+        if (!$active && !$entity->isDeleted()) {
+            $entity->markDeleted($byUserId);
+            $entity->setStatus($inactiveStatus);
+        } elseif ($active && $entity->isDeleted()) {
+            $entity->restoreDeleted();
+            $entity->setStatus('0');
+        }
     }
 
     private function renderLicenceTypeForm(array $values, array $errors): Response
@@ -1740,20 +1785,24 @@ class ModernPreviewController extends AbstractController
         $tab = (string) $request->query->get('tab', 'flugzeuge');
         if (!in_array($tab, ['flugzeuge', 'typen'], true)) { $tab = 'flugzeuge'; }
 
-        // Typ-Label-Map (id => "Langname (Kurz)") fuer die Flugzeugliste
-        $typeMap = array_flip(Planes::GetAllAircraftTypes($em, $clientid));
+        // Typ-Label-Map (id => "Langname (Kurz)") fuer die Flugzeugliste – inkl. inaktiver Typen
+        $allTypes = $em->createQuery("SELECT b FROM App\Entity\FresAircrafttype b WHERE b.clientid = :cid ORDER BY b.longname ASC")
+                       ->setParameter('cid', $clientid)->getResult();
+        $typeMap = [];
+        foreach ($allTypes as $t) {
+            $typeMap[$t->getId()] = $t->getLongname() . ' (' . $t->getShortname() . ')';
+        }
 
         // Anzeige-Filter: Flugzeuge werden nicht mehr geloescht, sondern nur inaktiv gesetzt
         // (docs/flugzeug-inaktiv-plan.md) – standardmaessig nur die aktive Flotte zeigen.
-        $show = (string) $request->query->get('anzeige', 'aktiv');
-        if (!in_array($show, ['aktiv', 'inaktiv', 'alle'], true)) { $show = 'aktiv'; }
+        $show = $this->showFilter($request);
 
         $planes = [];
         $pq = $em->createQuery("SELECT b FROM App\Entity\FresAircraft b WHERE b.clientid = :cid AND " . SoftDelete::notDeleted('b') . " ORDER BY b.aircraft ASC")
                  ->setParameter('cid', $clientid)->getResult();
         foreach ($pq as $p) {
             $isActive = (string) $p->getStatus() !== Planes::const_inactive;
-            if (($show === 'aktiv' && !$isActive) || ($show === 'inaktiv' && $isActive)) {
+            if ($tab !== 'flugzeuge' || !$this->matchesShowFilter($show, $isActive)) {
                 continue;
             }
             $planes[] = [
@@ -1766,10 +1815,13 @@ class ModernPreviewController extends AbstractController
             ];
         }
 
+        // Flugzeugtypen werden nicht geloescht, nur inaktiv gesetzt (technisch: is_deleted),
+        // docs/typen-inaktiv-plan.md
         $types = [];
-        $tq = $em->createQuery("SELECT b FROM App\Entity\FresAircrafttype b WHERE b.clientid = :cid AND " . SoftDelete::notDeleted('b') . " ORDER BY b.longname ASC")
-                 ->setParameter('cid', $clientid)->getResult();
-        foreach ($tq as $t) {
+        foreach ($allTypes as $t) {
+            if ($tab !== 'typen' || !$this->matchesShowFilter($show, !$t->isDeleted())) {
+                continue;
+            }
             $lics = [];
             foreach ($t->getLicencetypes() as $lt) {
                 $cat = trim((string) $lt->getCategoryname());
@@ -1780,6 +1832,7 @@ class ModernPreviewController extends AbstractController
                 'short'    => (string) $t->getShortname(),
                 'long'     => (string) $t->getLongname(),
                 'licences' => $lics,
+                'active'   => !$t->isDeleted(),
             ];
         }
 
@@ -1851,6 +1904,12 @@ class ModernPreviewController extends AbstractController
         if ($kennung === '') { $errors[] = 'Bitte eine Kennung eingeben.'; }
         if ($name === '')    { $errors[] = 'Bitte einen Namen eingeben.'; }
         if ($type <= 0)      { $errors[] = 'Bitte einen Flugzeugtyp wählen.'; }
+        if ($type > 0 && $active) {
+            $tObj = Lookup::ById($em, 'App\Entity\FresAircrafttype', $clientid, $type);
+            if ($tObj && $tObj->isDeleted()) {
+                $errors[] = 'Der gewählte Flugzeugtyp ist inaktiv. Wähle einen aktiven Typ oder aktiviere den Typ zuerst.';
+            }
+        }
 
         // Inaktiv setzen nur ohne zukuenftige Buchungen – sonst verschwaenden sie aus den
         // Ansichten und liessen sich nicht mehr bearbeiten (docs/flugzeug-inaktiv-plan.md).
@@ -1889,9 +1948,18 @@ class ModernPreviewController extends AbstractController
 
     private function renderAircraftForm(EntityManagerInterface $em, UserInterface $loggedin_user, array $values, array $errors): Response
     {
+        $types = Planes::GetAllAircraftTypes($em, $loggedin_user->getClientid());
+        // Inaktiven Typ eines bestehenden Flugzeugs weiter anzeigen (sonst stuende "Bitte waehlen")
+        $cur = (int) ($values['aircrafttype'] ?? 0);
+        if ($cur && !in_array($cur, $types, true)) {
+            $ct = Lookup::ById($em, 'App\Entity\FresAircrafttype', $loggedin_user->getClientid(), $cur);
+            if ($ct) {
+                $types[$ct->getLongname() . ' (' . $ct->getShortname() . ') (inaktiv)'] = $cur;
+            }
+        }
         $response = $this->render('modern/aircraft_form.html.twig', [
             'isNew'  => ((int) ($values['id'] ?? 0)) === 0,
-            'types'  => Planes::GetAllAircraftTypes($em, $loggedin_user->getClientid()),
+            'types'  => $types,
             'v'      => $values,
             'errors' => $errors,
         ]);
@@ -1904,7 +1972,7 @@ class ModernPreviewController extends AbstractController
     public function aircraftTypeNew(EntityManagerInterface $em, UserInterface $loggedin_user): Response
     {
         $this->denyAccessUnlessGranted('ROLE_SYSTEM_ADMIN');
-        $values = ['id' => 0, 'short' => '', 'long' => '', 'licences' => []];
+        $values = ['id' => 0, 'short' => '', 'long' => '', 'licences' => [], 'active' => true];
 
         return $this->renderTypeForm($em, $loggedin_user, $values, []);
     }
@@ -1920,7 +1988,7 @@ class ModernPreviewController extends AbstractController
         }
         $sel = [];
         foreach ($t->getLicencetypes() as $lt) { $sel[] = (int) $lt->getId(); }
-        $values = ['id' => $t->getId(), 'short' => (string) $t->getShortname(), 'long' => (string) $t->getLongname(), 'licences' => $sel];
+        $values = ['id' => $t->getId(), 'short' => (string) $t->getShortname(), 'long' => (string) $t->getLongname(), 'licences' => $sel, 'active' => !$t->isDeleted()];
 
         return $this->renderTypeForm($em, $loggedin_user, $values, []);
     }
@@ -1935,6 +2003,7 @@ class ModernPreviewController extends AbstractController
         $short = trim((string) $request->request->get('short', ''));
         $long  = trim((string) $request->request->get('long', ''));
         $sel   = array_map('intval', (array) $request->request->all('licencetypes'));
+        $active = (bool) $request->request->get('active', false);
 
         if ($id !== 0) {
             $t = $this->findAircraftType($em, $clientid, $id);
@@ -1950,9 +2019,21 @@ class ModernPreviewController extends AbstractController
         $errors = [];
         if ($short === '') { $errors[] = 'Bitte einen Kurznamen eingeben.'; }
         if ($long === '')  { $errors[] = 'Bitte einen Langnamen eingeben.'; }
+        // Inaktiv nur, wenn kein aktives Flugzeug diesen Typ hat
+        if ($id !== 0 && !$t->isDeleted() && !$active) {
+            $planes = $em->createQuery(
+                "SELECT p FROM App\Entity\FresAircraft p WHERE p.clientid = :cid AND p.aircrafttype = :id AND " . SoftDelete::notDeleted('p') . " AND p.status <> :inactive ORDER BY p.kennung ASC"
+            )->setParameters(['cid' => $clientid, 'id' => $id, 'inactive' => Planes::const_inactive])->getResult();
+            if ($planes) {
+                $errors[] = sprintf('Dieser Flugzeugtyp gehört noch zu %d aktiven Flugzeug(en). Setze diese zuerst auf inaktiv oder ändere ihren Typ – danach kannst du den Typ auf inaktiv setzen.', count($planes));
+                foreach ($planes as $p) {
+                    $errors[] = trim($p->getKennung() . ' ' . $p->getAircraft());
+                }
+            }
+        }
 
         if ($errors) {
-            $values = ['id' => $id, 'short' => $short, 'long' => $long, 'licences' => $sel];
+            $values = ['id' => $id, 'short' => $short, 'long' => $long, 'licences' => $sel, 'active' => $active];
             return $this->renderTypeForm($em, $loggedin_user, $values, $errors);
         }
 
@@ -1964,23 +2045,10 @@ class ModernPreviewController extends AbstractController
             $lt = $em->getRepository('App\Entity\FresLicencetype')->find($lid);
             if ($lt) { $t->getLicencetypes()->add($lt); }
         }
+        $this->applyActive($t, $active, (int) $loggedin_user->getId(), 'geloescht');
 
         $em->persist($t);
         $em->flush();
-
-        return $this->redirectToRoute('modern_aircraft', ['tab' => 'typen']);
-    }
-
-    /** Flugzeugtyp (soft) loeschen. */
-    public function aircraftTypeDelete(Request $request, EntityManagerInterface $em, UserInterface $loggedin_user): Response
-    {
-        $this->denyAccessUnlessGranted('ROLE_SYSTEM_ADMIN');
-        $clientid = $loggedin_user->getClientid();
-
-        $id = (int) $request->request->get('id', 0);
-        if ($id && $this->findAircraftType($em, $clientid, $id)) {
-            Licenses::DeleteAircraftType($em, $clientid, $id, (int) $loggedin_user->getId());
-        }
 
         return $this->redirectToRoute('modern_aircraft', ['tab' => 'typen']);
     }
@@ -1995,7 +2063,7 @@ class ModernPreviewController extends AbstractController
             . "ORDER BY b.categoryid ASC, b.longname ASC"
         )->setParameter('keep', $keep)->getResult();
         foreach ($lq as $lt) {
-            $licenceTypes[] = ['id' => (int) $lt->getId(), 'label' => trim($lt->getCategoryname() . ' ' . $lt->getLongname()) . ($lt->isDeleted() ? ' (gelöscht)' : '')];
+            $licenceTypes[] = ['id' => (int) $lt->getId(), 'label' => trim($lt->getCategoryname() . ' ' . $lt->getLongname()) . ($lt->isDeleted() ? ' (inaktiv)' : '')];
         }
 
         $response = $this->render('modern/actype_form.html.twig', [
@@ -2009,15 +2077,10 @@ class ModernPreviewController extends AbstractController
         return $response;
     }
 
-    /** Laedt einen nicht-geloeschten Flugzeugtyp des Mandanten (oder null). */
+    /** Laedt einen Flugzeugtyp des Mandanten, auch inaktive (oder null). */
     private function findAircraftType(EntityManagerInterface $em, $clientid, int $id): ?FresAircrafttype
     {
-        $t = $em->getRepository('App\Entity\FresAircrafttype')->findOneBy(['clientid' => $clientid, 'id' => $id]);
-        if (!$t || $t->isDeleted()) {
-            return null;
-        }
-
-        return $t;
+        return $em->getRepository('App\Entity\FresAircrafttype')->findOneBy(['clientid' => $clientid, 'id' => $id]);
     }
 
     // ====================================================================

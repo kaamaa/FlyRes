@@ -11,19 +11,18 @@
   ]) }}
 
   <div class="fr-panel">
-    {% if tab != 'typen' %}
+    {% set n = tab == 'typen' ? types|length : planes|length %}
     <div class="fr-phead">
       <label class="fr-fl">Anzeigen
         <select id="ac_filter" onchange="location.href=this.value">
           {% for val, lbl in {aktiv: 'Aktive', inaktiv: 'Inaktive', alle: 'Alle'} %}
-            <option value="{{ path('modern_aircraft', {anzeige: val}) }}" {{ show == val ? 'selected' : '' }}>{{ lbl }}</option>
+            <option value="{{ tab == 'typen' ? path('modern_aircraft', {tab: 'typen', anzeige: val}) : path('modern_aircraft', {anzeige: val}) }}" {{ show == val ? 'selected' : '' }}>{{ lbl }}</option>
           {% endfor %}
         </select>
       </label>
       <span class="fr-phspring"></span>
-      <span class="fr-fl">{{ planes|length }} {{ planes|length == 1 ? 'Flugzeug' : 'Flugzeuge' }}</span>
+      <span class="fr-fl">{{ n }} {% if tab == 'typen' %}{{ n == 1 ? 'Flugzeugtyp' : 'Flugzeugtypen' }}{% else %}{{ n == 1 ? 'Flugzeug' : 'Flugzeuge' }}{% endif %}</span>
     </div>
-    {% endif %}
     <div class="fr-pactions">
       {% if tab == 'typen' %}
         <a class="fr-btn" href="{{ path('modern_actype_new') }}">{{ icon.ic('plus') }} Neuer Typ</a>
@@ -36,8 +35,7 @@
       {% if tab == 'typen' %}
         <div class="fr-cards">
           {% for t in types %}
-            <div class="fr-acard">
-              <a class="fr-acard-main" href="{{ path('modern_actype_edit', {id: t.id}) }}">
+              <a class="fr-acard-main solo {{ t.active ? '' : 'inactive' }}" href="{{ path('modern_actype_edit', {id: t.id}) }}">
                 <div class="fr-acard-ico ty">{{ t.short|slice(0,3)|upper }}</div>
                 <div class="fr-acard-info">
                   <div class="fr-acard-t">{{ t.long }} <span class="fr-acard-sub">{{ t.short }}</span></div>
@@ -45,15 +43,11 @@
                     {% for l in t.licences %}<span class="fr-lic">{{ l }}</span>{% else %}<span class="fr-acard-muted">keine Lizenzen erforderlich</span>{% endfor %}
                   </div>
                 </div>
+                {% if not t.active %}<span class="fr-ltag red">inaktiv</span>{% endif %}
                 <span class="fr-lchev">›</span>
               </a>
-              <form class="fr-acard-del" method="post" action="{{ path('modern_actype_delete') }}" onsubmit="return confirm('Diesen Flugzeugtyp löschen?');">
-                <input type="hidden" name="id" value="{{ t.id }}">
-                <button type="submit" class="fr-iconbtn del" title="Löschen">🗑</button>
-              </form>
-            </div>
           {% else %}
-            <div class="fr-empty">Keine Flugzeugtypen.</div>
+            <div class="fr-empty">{{ show == 'inaktiv' ? 'Keine inaktiven Flugzeugtypen.' : 'Keine Flugzeugtypen.' }}</div>
           {% endfor %}
         </div>
       {% else %}

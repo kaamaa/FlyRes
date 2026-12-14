@@ -165,21 +165,6 @@ class Licenses
     return NULL;
   } 
   
-  public static function DeleteAircraftType ($em, $clientid, $id, ?int $byUserId = null)
-  {
-    $aircrafttype = $em->getRepository('App\Entity\FresAircrafttype')->findOneBy(array('clientid' => $clientid, 'id' => $id));
-    if ($aircrafttype)
-    {
-      // Soft-Delete (rueckgaengig machbar): Status setzen statt physisch loeschen.
-      // Die Lizenz-Zuordnungen (Tabelle FRes_aircraftType2Licences) bleiben bewusst erhalten,
-      // damit ein Wiederherstellen den Typ samt seinen Anforderungen zurueckbringt.
-      $aircrafttype->markDeleted($byUserId);
-      $aircrafttype->setStatus('geloescht');   // uebergangsweise mitpflegen
-      $em->persist($aircrafttype);
-      $em->flush();
-    }
-  }
-  
   public static function GetAllLicenceTypeObjectForAPlane ($em, $aircraftTypeid)
   {
     // Ueber die Verknuepfung am Flugzeugtyp (FresAircrafttype::licencetypes) – die Tabelle

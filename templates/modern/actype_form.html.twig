@@ -50,6 +50,14 @@
     <small class="fr-hint">Diese Lizenzen werden beim Buchen dieses Flugzeugtyps geprüft.</small>
   </div>
 
+  <div class="fr-formsec">Status</div>
+  <div class="fr-card">
+    <label class="fr-check">
+      <input type="checkbox" name="active" value="1" {{ v.active ? 'checked' : '' }}>
+      <span>Aktiv. Inaktive Flugzeugtypen sind für neue Flugzeuge nicht mehr wählbar – du kannst sie jederzeit wieder aktivieren. Inaktiv setzen geht nur, wenn kein aktives Flugzeug diesen Typ hat.</span>
+    </label>
+  </div>
+
 </form>
     </div>{# fr-pbody #}
   </div>{# fr-panel #}

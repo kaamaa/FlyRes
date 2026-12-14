@@ -10,10 +10,6 @@
     <div class="fr-pactions">
       <button type="submit" form="lt_form" class="fr-btn">Lizenztyp speichern</button>
       <a class="fr-btn" href="{{ path('modern_licencetypes') }}">Abbrechen</a>
-      {% if not isNew %}
-      <span class="fr-pgap"></span>
-      <button type="submit" form="lt_delform" class="fr-btn del">{{ icon.ic('trash') }} Lizenztyp löschen</button>
-      {% endif %}
     </div>
     <div class="fr-pbody">
 <form id="lt_form" class="fr-form" action="{{ path('modern_licencetype_save') }}" method="post">
@@ -56,13 +52,16 @@
     </div>
   </div>
 
+  <div class="fr-formsec">Status</div>
+  <div class="fr-card">
+    <label class="fr-check">
+      <input type="checkbox" name="active" value="1" {{ v.active ? 'checked' : '' }}>
+      <span>Aktiv. Inaktive Lizenztypen können nicht mehr neu eingetragen werden – vorhandene Lizenzen der Piloten bleiben erhalten, du kannst den Typ jederzeit wieder aktivieren. Inaktiv setzen geht nur, wenn kein aktiver Flugzeugtyp ihn verlangt.</span>
+    </label>
+  </div>
+
 </form>
 
-{% if not isNew %}
-<form id="lt_delform" method="post" action="{{ path('modern_licencetype_delete') }}" onsubmit="return confirm('Diesen Lizenztyp wirklich löschen?');">
-  <input type="hidden" name="id" value="{{ v.id }}">
-</form>
-{% endif %}
     </div>{# fr-pbody #}
   </div>{# fr-panel #}
 {% endblock %}
