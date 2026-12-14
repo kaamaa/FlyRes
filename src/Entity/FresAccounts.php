@@ -14,6 +14,15 @@ use Symfony\Component\Security\Core\User\PasswordAuthenticatedUserInterface;
  * App\Entity\FresAccounts
 */
 #[ORM\Table(name: 'FRes_accounts')]
+#[ORM\UniqueConstraint(name: 'clientid_username', columns: ['clientid', 'username'])]
+#[ORM\Index(name: 'status', columns: ['status'])]
+#[ORM\Index(name: 'clientid', columns: ['clientid'])]
+#[ORM\Index(name: 'firstname', columns: ['firstname'])]
+#[ORM\Index(name: 'lastname', columns: ['lastname'])]
+#[ORM\Index(name: 'username', columns: ['username'])]
+#[ORM\Index(name: 'islocked', columns: ['islocked'])]
+#[ORM\Index(name: 'email', columns: ['email'])]
+#[ORM\Index(name: 'idx_clientid_is_deleted', columns: ['clientid', 'is_deleted'])]
 #[ORM\Cache(usage: 'NONSTRICT_READ_WRITE')]
 #[ORM\Entity(repositoryClass: \App\Repository\UserRepository::class)]
 class FresAccounts implements UserInterface, PasswordAuthenticatedUserInterface
@@ -24,7 +33,7 @@ class FresAccounts implements UserInterface, PasswordAuthenticatedUserInterface
   /**
    * @var string $clientid
    **/
-  #[ORM\Column(name: 'clientid', type: 'integer', nullable: false)]
+  #[ORM\Column(name: 'clientid', type: 'integer', nullable: true, options: ['default' => 1])]
   private $clientid;
 
   /**
@@ -52,13 +61,13 @@ class FresAccounts implements UserInterface, PasswordAuthenticatedUserInterface
   /**
    * @var string $username
    */
-  #[ORM\Column(name: 'username', type: 'string', length: 30, nullable: false)]
+  #[ORM\Column(name: 'username', type: 'string', length: 80, nullable: false, options: ['default' => ''])]
   private $username;
 
   /**
    * @var string $password
    */
-  #[ORM\Column(name: 'password', type: 'string', length: 32, nullable: true)]
+  #[ORM\Column(name: 'password', type: 'string', length: 255, nullable: true)]
   private $password;
 
   /**
@@ -71,14 +80,14 @@ class FresAccounts implements UserInterface, PasswordAuthenticatedUserInterface
   #[ORM\JoinColumn(name: 'userid', referencedColumnName: 'id')]
   #[ORM\InverseJoinColumn(name: 'functionid', referencedColumnName: 'id')]
   #[ORM\Cache(usage: 'NONSTRICT_READ_WRITE')]
-  #[ORM\ManyToMany(targetEntity: \FresFunction::class, cascade: ['all'], fetch: 'LAZY')]
+  #[ORM\ManyToMany(targetEntity: FresFunction::class, cascade: ['all'], fetch: 'LAZY')]
   private $function;
    
    
   /**
    * @var boolean $islocked
    */
-  #[ORM\Column(name: 'islocked', type: 'boolean', nullable: false)]
+  #[ORM\Column(name: 'islocked', type: 'boolean', nullable: false, options: ['default' => 0])]
   private $islocked;
 
   /**
@@ -102,19 +111,19 @@ class FresAccounts implements UserInterface, PasswordAuthenticatedUserInterface
   /**
    * @var string $status
    */
-  #[ORM\Column(name: 'status', type: 'string', length: 30, nullable: true)]
+  #[ORM\Column(name: 'status', type: 'string', length: 30, nullable: true, options: ['default' => '0'])]
   private $status;
 
   /**
    * @var integer $getbookingmails
    */
-  #[ORM\Column(name: 'getbookingmails', type: 'integer', nullable: false)]
+  #[ORM\Column(name: 'getbookingmails', type: 'tinyint_int', nullable: true, options: ['default' => 1])]
   private $getbookingmails;
 
   /**
    * @var integer $getlicencemails
    */
-  #[ORM\Column(name: 'getlicencemails', type: 'integer', nullable: false)]
+  #[ORM\Column(name: 'getlicencemails', type: 'tinyint_int', nullable: true, options: ['default' => 1])]
   private $getlicencemails;
 
   /**
@@ -129,19 +138,19 @@ class FresAccounts implements UserInterface, PasswordAuthenticatedUserInterface
   /**
    * @var boolean $fiparallelbookings
    */
-  #[ORM\Column(name: 'FiParallelBookings', type: 'boolean', nullable: false)]
+  #[ORM\Column(name: 'FiParallelBookings', type: 'boolean', nullable: true, options: ['default' => 0])]
   private $fiparallelbookings;
   
   /**
    * @var integer $fiallwaysavailable
    */
-  #[ORM\Column(name: 'FIAllwaysAvailable', type: 'integer', nullable: false)]
+  #[ORM\Column(name: 'FIAllwaysAvailable', type: 'tinyint_int', nullable: true, options: ['default' => 0])]
   private $fiallwaysavailable;
   
   /**
    * @var integer $fiallwaysavailable
    */
-  #[ORM\Column(name: 'FIBookableIfOnRequest', type: 'boolean', nullable: false)]
+  #[ORM\Column(name: 'FIBookableIfOnRequest', type: 'boolean', nullable: true, options: ['default' => 1])]
   private $fibookableifonrequest;
   
   

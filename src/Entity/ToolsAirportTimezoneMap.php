@@ -10,25 +10,26 @@ use Doctrine\ORM\Mapping as ORM;
 // mehreren Zeitzonen (USA, Russland, Kanada, Australien, ...) falsche Sonnenzeiten
 // erzeugt.
 #[ORM\Table(name: 'tools_airport_timezone_map')]
+#[ORM\UniqueConstraint(name: 'uk_country_pattern', columns: ['Country_Code', 'Time_Pattern'])]
 #[ORM\Entity]
 #[ORM\Cache(usage: 'NONSTRICT_READ_WRITE')]
 class ToolsAirportTimezoneMap
 {
     #[ORM\Id]
     #[ORM\GeneratedValue]
-    #[ORM\Column(type: 'integer')]
+    #[ORM\Column(type: 'integer', options: ['unsigned' => true])]
     private $id;
 
     #[ORM\Column(type: 'string', length: 3)]
     private $Country_Code;
 
-    #[ORM\Column(type: 'string', length: 40)]
+    #[ORM\Column(type: 'string', length: 40, options: ['comment' => 'normalisiert: keine Leerzeichen, exakt wie tools_airports.TIME nach Entfernen aller Spaces'])]
     private $Time_Pattern;
 
-    #[ORM\Column(type: 'string', length: 40)]
+    #[ORM\Column(type: 'string', length: 40, options: ['comment' => 'IANA-Zeitzonenname, z.B. America/Chicago'])]
     private $Timezone;
 
-    #[ORM\Column(type: 'string', length: 10)]
+    #[ORM\Column(type: 'string', length: 10, options: ['default' => 'high', 'comment' => 'high = eindeutig belegt, low = seltenes Einzelmuster, ggf. pruefen'])]
     private $Confidence;
 
     public function getId(): ?int

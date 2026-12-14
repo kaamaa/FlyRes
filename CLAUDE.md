@@ -27,11 +27,19 @@ Arbeit an modernen Seiten dort nachsehen.
 - Twig-Änderungen mit `php bin/console lint:twig <datei>` prüfen; danach
   `php bin/console cache:clear --env=dev`.
 - PHP-Lint: `php -l <datei>`.
-- Unit-Tests: `php bin/phpunit` (bzw. `composer test`) – schnell, ohne Datenbank.
-- **Niemals `doctrine:schema:update --force`** (auch nicht lokal auf Prod-Kopien). Das Doctrine-Mapping
-  weicht bewusst von der DB ab (Indizes/Fremdschlüssel nur in der DB; einige Beziehungen faelschlich
-  als OneToOne gemappt → das Tool wuerde u. a. UNIQUE-Indizes anlegen, dann haette jeder Pilot nur
-  noch eine Lizenz). `--dump-sql` nur zum Ansehen. Schemaänderungen immer als SQL-Skript in `sql/`.
+- Tests: `php bin/phpunit` (bzw. `composer test`). Unit-Tests ohne DB, dazu Datenbank-Tests in
+  `tests/Integration/` (Buchungs-API, Mandantentrennung, Rauchtest aller Seiten, Mapping). Diese laufen
+  gegen eine lokale Test-DB `flyres_test`, die bei jedem Lauf aus dem Mapping neu gebaut wird. Jeder
+  Test wird zurückgerollt. Konfiguration in `.env.test.local` (`TEST_DATABASE_URL`, nicht im Repo).
+  `tests/bootstrap.php` lässt nur `localhost` und Namen auf `_test` zu und erzwingt
+  `MAILER_DSN=null://null`. Achtung: `.env` zeigt auf Produktion und darf in Tests nie greifen.
+  Neue DB-Tests erben von `tests/DatabaseTestCase.php` (Helfer für Mandant/Nutzer/Flugzeug/API).
+- Mapping und Datenbank sind deckungsgleich (seit 2026-12-14): `php bin/console doctrine:schema:validate
+  --env=dev` muss bei „Database" **OK** melden. Neue Indizes gehören als `#[ORM\Index]` ins Entity,
+  Fremdschlüssel auf reinen ID-Spalten in `src/Doctrine/SchemaForeignKeys.php`, sonst schlägt der
+  Abgleich an. Beziehungen nie als OneToOne mappen, wenn es mehrere geben kann (→ ManyToOne).
+- **Trotzdem niemals `doctrine:schema:update --force`** auf echten Datenbanken. `--dump-sql` nur zum
+  Ansehen bzw. als Entwurf. Schemaänderungen immer als SQL-Skript in `sql/` (DB vor Code).
 - Vor jeder Produktiv-Umstellung: Vergleich alt/neu mit `tools/vergleich/vergleich.sh`
   (Prod-Stand gegen Arbeitsstand auf einer Backup-Kopie, inkl. Mail-Empfänger) – siehe
   `tools/vergleich/README.md`.

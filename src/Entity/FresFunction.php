@@ -26,7 +26,8 @@ class FresFunction
     /**
      * @var string $function
      */
-    #[ORM\Column(name: 'function', type: 'string', length: 100, nullable: false)]
+    // `function` ist in MySQL reserviert -> quoten, sonst scheitert INSERT/UPDATE
+    #[ORM\Column(name: '`function`', type: 'string', length: 100, nullable: false, options: ['default' => ''])]
     private $function;
     
     /**
@@ -38,7 +39,7 @@ class FresFunction
     /**
      * @var string $role
      */
-    #[ORM\Column(name: 'role', type: 'string', length: 100, nullable: false)]
+    #[ORM\Column(name: 'role', type: 'string', length: 100, nullable: true)]
     private $role;
 
     /**

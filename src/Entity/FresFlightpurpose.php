@@ -9,6 +9,7 @@ use Sensio\Bundle\FrameworkExtraBundle\Configuration\Cache;
  * App\Entity\FresFlightpurpose
  */
 #[ORM\Table(name: 'FRes_flightPurpose')]
+#[ORM\Index(name: 'flightpurpose', columns: ['flightPurpose'])]
 #[ORM\Entity]
 #[ORM\Cache(usage: 'NONSTRICT_READ_WRITE')]
 class FresFlightpurpose

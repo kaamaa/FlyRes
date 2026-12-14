@@ -1,0 +1,104 @@
+<?php
+
+namespace App\Doctrine;
+
+use Doctrine\Bundle\DoctrineBundle\Attribute\AsDoctrineListener;
+use Doctrine\ORM\Tools\Event\GenerateSchemaEventArgs;
+use Doctrine\ORM\Tools\ToolEvents;
+
+/**
+ * Fremdschluessel auf einfachen ID-Spalten fuer Doctrines Schema-Werkzeuge.
+ *
+ * Viele Verweise sind im Mapping nur Integer-Felder, z. B. clientid oder aircraftID. Doctrine kennt
+ * Fremdschluessel aber nur an Assoziationen (ManyToOne). Ohne diese Liste wuerde
+ * `doctrine:schema:update --dump-sql` die echten Fremdschluessel der Datenbank zum Loeschen vorschlagen,
+ * und das Test-Schema haette keine Fremdschluessel.
+ *
+ * Laeuft NUR in Doctrines Schema-Werkzeugen (SchemaTool), nie bei normalen Abfragen.
+ * Quelle der Wahrheit ist die Datenbank: sql/2026-12-fremdschluessel-2-schema.sql.
+ * Fremdschluessel an Assoziationen, z. B. FresUserlicences::$user, erzeugt Doctrine selbst. Sie
+ * stehen deshalb nicht hier.
+ */
+#[AsDoctrineListener(event: ToolEvents::postGenerateSchema)]
+final class SchemaForeignKeys
+{
+    /** Tabellennamen wie im Mapping (#[ORM\Table]). */
+    private const CLIENT   = 'FRes_client';
+    private const ACCOUNTS = 'FRes_accounts';
+
+    /**
+     * Tabelle (klein geschrieben) => [Name => [Spalte, Zieltabelle]]. Die Zielspalte ist immer id,
+     * das Verhalten immer RESTRICT.
+     *
+     * @var array<string, array<string, array{0: string, 1: string}>>
+     */
+    public const FOREIGN_KEYS = [
+        'fres_booking' => [
+            'fk_booking_clientid'             => ['clientid', self::CLIENT],
+            'fk_booking_aircraftid'           => ['aircraftID', 'FRes_aircraft'],
+            'fk_booking_airfieldid'           => ['airfieldID', 'FRes_airfield'],
+            'fk_booking_flightpurposeid'      => ['flightPurposeID', 'FRes_flightPurpose'],
+            'fk_booking_owner_user_id'        => ['owner_user_id', self::ACCOUNTS],
+            'fk_booking_flightinstructor'     => ['flightinstructor', self::ACCOUNTS],
+            'fk_booking_created_by_user_id'   => ['created_by_user_id', self::ACCOUNTS],
+            'fk_booking_updated_by_user_id'   => ['updated_by_user_id', self::ACCOUNTS],
+            'fk_booking_cancelled_by_user_id' => ['cancelled_by_user_id', self::ACCOUNTS],
+        ],
+        'fres_accounts'        => ['fk_accounts_clientid' => ['clientid', self::CLIENT]],
+        'fres_aircraft'        => [
+            'fk_aircraft_clientid'     => ['clientid', self::CLIENT],
+            'fk_aircraft_aircrafttype' => ['aircrafttype', 'FRes_aircraftType'],
+        ],
+        'fres_aircrafttype'    => ['fk_aircrafttype_clientid' => ['clientid', self::CLIENT]],
+        'fres_fi_availability' => ['fk_fi_availability_clientid' => ['clientid', self::CLIENT]],
+        'fres_note'            => ['fk_note_clientid' => ['clientid', self::CLIENT]],
+        'fres_userlicences'    => ['fk_userlicences_clientid' => ['clientid', self::CLIENT]],
+    ];
+
+    /**
+     * Index-Namen der Verknuepfungstabellen (ManyToMany). Doctrine vergibt dort IDX_<Hash>,
+     * und JoinTable hat kein Index-Attribut. Tabelle => [Spalte => Name in der Datenbank].
+     */
+    private const JOIN_TABLE_INDEXES = [
+        'fres_aircrafttype2licences' => ['licenceid' => 'fk_aircrafttype2licences_licenceid'],
+        'fres_user2functions'        => ['functionid' => 'fk_user2functions_functionid'],
+    ];
+
+    public function postGenerateSchema(GenerateSchemaEventArgs $args): void
+    {
+        foreach ($args->getSchema()->getTables() as $table) {
+            $tableName = $table->getObjectName()->getUnqualifiedName()->getValue();
+            $key       = strtolower($tableName);
+
+            foreach (self::FOREIGN_KEYS[$key] ?? [] as $name => [$column, $foreignTable]) {
+                $table->addForeignKeyConstraint($foreignTable, [$column], ['id'], [], $name);
+            }
+
+            foreach ($table->getIndexes() as $index) {
+                $columns = $index->getIndexedColumns();
+                if (count($columns) !== 1) {
+                    continue;
+                }
+                $column    = $columns[0]->getColumnName()->getIdentifier()->getValue();
+                $indexName = $index->getObjectName()->getIdentifier()->getValue();
+                $target    = self::JOIN_TABLE_INDEXES[$key][$column] ?? self::implicitIndexName($key, $column);
+                // Nur von Doctrine erzeugte Namen (IDX_<Hash>) angleichen, deklarierte nie.
+                if ($target !== $indexName
+                    && strcasecmp($indexName, self::implicitIndexName($tableName, $column)) === 0
+                ) {
+                    $table->renameIndex($indexName, $target);
+                }
+            }
+        }
+    }
+
+    /**
+     * Name, den DBAL einem automatisch erzeugten Index gibt (Table::_generateIdentifierName).
+     * Der Hash haengt am Tabellennamen. Die Datenbank liefert ihn klein geschrieben, das Mapping
+     * schreibt ihn gross (FRes_...). Ohne Angleichen schlaegt jeder Vergleich ein Umbenennen vor.
+     */
+    private static function implicitIndexName(string $table, string $column): string
+    {
+        return strtoupper('IDX_' . dechex(crc32($table)) . dechex(crc32($column)));
+    }
+}

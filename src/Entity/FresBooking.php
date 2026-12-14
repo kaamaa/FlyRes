@@ -3,6 +3,7 @@
 namespace App\Entity;
 
 use Symfony\Component\Validator\ExecutionContext;
+use Doctrine\DBAL\Schema\DefaultExpression\CurrentTimestamp;
 use Doctrine\ORM\Mapping as ORM;
 use Sensio\Bundle\FrameworkExtraBundle\Configuration\Cache;
 
@@ -12,6 +13,21 @@ use Sensio\Bundle\FrameworkExtraBundle\Configuration\Cache;
  *
  */
 #[ORM\Table(name: 'FRes_booking')]
+// Indizes wie in der Datenbank (Stand sql/2026-12-*). Fremdschluessel: src/Doctrine/SchemaForeignKeys.php
+#[ORM\Index(name: 'itemstart', columns: ['itemstart'])]
+#[ORM\Index(name: 'itemstop', columns: ['itemstop'])]
+#[ORM\Index(name: 'flightPurposeID', columns: ['flightPurposeID'])]
+#[ORM\Index(name: 'createdByUserID', columns: ['createdByUserID'])]
+#[ORM\Index(name: 'idx_client_aircraft_start', columns: ['clientid', 'aircraftID', 'itemstart'])]
+#[ORM\Index(name: 'idx_client_fi_start', columns: ['clientid', 'flightinstructor', 'itemstart'])]
+#[ORM\Index(name: 'idx_client_owner_start', columns: ['clientid', 'owner_user_id', 'itemstart'])]
+#[ORM\Index(name: 'fk_booking_aircraftid', columns: ['aircraftID'])]
+#[ORM\Index(name: 'fk_booking_airfieldid', columns: ['airfieldID'])]
+#[ORM\Index(name: 'fk_booking_owner_user_id', columns: ['owner_user_id'])]
+#[ORM\Index(name: 'fk_booking_flightinstructor', columns: ['flightinstructor'])]
+#[ORM\Index(name: 'fk_booking_created_by_user_id', columns: ['created_by_user_id'])]
+#[ORM\Index(name: 'fk_booking_updated_by_user_id', columns: ['updated_by_user_id'])]
+#[ORM\Index(name: 'fk_booking_cancelled_by_user_id', columns: ['cancelled_by_user_id'])]
 #[ORM\Cache(usage: 'NONSTRICT_READ_WRITE')]
 #[ORM\Entity]
 class FresBooking
@@ -19,7 +35,7 @@ class FresBooking
     /**
      * @var string $clientid
      */
-    #[ORM\Column(name: 'clientid', type: 'integer', nullable: false)]
+    #[ORM\Column(name: 'clientid', type: 'integer', nullable: false, options: ['default' => 1])]
     private $clientid;
 
     /**
@@ -33,7 +49,7 @@ class FresBooking
     /**
      * @var datetime $changeddate
      */
-    #[ORM\Column(name: 'changedDate', type: 'datetime', nullable: false)]
+    #[ORM\Column(name: 'changedDate', type: 'datetime', nullable: false, options: ['default' => new CurrentTimestamp()])]
     private $changeddate;
 
     /**
@@ -82,7 +98,7 @@ class FresBooking
     /**
      * @var integer $aircraftid
      */
-    #[ORM\Column(name: 'aircraftID', type: 'integer', nullable: false)]
+    #[ORM\Column(name: 'aircraftID', type: 'integer', nullable: false, options: ['default' => 0])]
     private $aircraftid;
 
     /**
@@ -112,25 +128,25 @@ class FresBooking
     /**
      * @var text $description
      */
-    #[ORM\Column(name: 'description', type: 'text', nullable: true)]
+    #[ORM\Column(name: 'description', type: 'text', length: 16777215, nullable: true)]
     private $description;
 
     /**
      * @var text $emailinfoi
      */
-    #[ORM\Column(name: 'emailinfoi', type: 'text', nullable: true)]
+    #[ORM\Column(name: 'emailinfoi', type: 'text', length: 16777215, nullable: true)]
     private $emailinfoi;
 
     /**
      * @var text $emailinfoe
      */
-    #[ORM\Column(name: 'emailinfoe', type: 'text', nullable: true)]
+    #[ORM\Column(name: 'emailinfoe', type: 'text', length: 16777215, nullable: true)]
     private $emailinfoe;
 
     /**
      * @var string $status
      */
-    #[ORM\Column(name: 'status', type: 'string', length: 30, nullable: false)]
+    #[ORM\Column(name: 'status', type: 'string', length: 30, nullable: false, options: ['default' => '0'])]
     private $status;
 
     /**

@@ -6,6 +6,7 @@
     <ini name="error_reporting" value="-1"/>
     <server name="APP_ENV" value="test" force="true"/>
     <server name="SHELL_VERBOSITY" value="-1"/>
+    <server name="KERNEL_CLASS" value="App\Kernel"/>
     <!-- ###+ symfony/lock ### -->
     <!-- Choose one of the stores below -->
     <!-- postgresql+advisory://db_user:db_password@localhost/db_name -->
@@ -17,10 +18,10 @@
       <directory>tests</directory>
     </testsuite>
   </testsuites>
-  <!-- Uncomment when adding extensions
-    <extensions>
-    </extensions>
-    -->
+  <extensions>
+    <!-- Datenbank-Tests: jeder Test in einer Transaktion, danach zurueckgerollt -->
+    <bootstrap class="DAMA\DoctrineTestBundle\PHPUnit\PHPUnitExtension"/>
+  </extensions>
   <source>
     <include>
       <directory suffix=".php">src</directory>

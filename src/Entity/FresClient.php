@@ -9,6 +9,7 @@ use Sensio\Bundle\FrameworkExtraBundle\Configuration\Cache;
  * App\Entity\FresClient — Mandant (Flugschule).
  */
 #[ORM\Table(name: 'FRes_client')]
+#[ORM\Index(name: 'name', columns: ['name'])]
 #[ORM\Entity]
 #[ORM\Cache(usage: 'NONSTRICT_READ_WRITE')]
 class FresClient
@@ -33,7 +34,7 @@ class FresClient
     /**
      * Vorausschau-Tage fuer "Naechste freie Termine" im Reservieren-Formular.
      */
-    #[ORM\Column(name: 'nextslots_days', type: 'smallint', nullable: false, options: ['default' => 14])]
+    #[ORM\Column(name: 'nextslots_days', type: 'smallint', nullable: false, options: ['default' => 14, 'comment' => 'Vorausschau-Tage fuer "Naechste freie Termine" im Reservieren'])]
     private $nextslotsDays = 14;
 
     public function getId() { return $this->id; }

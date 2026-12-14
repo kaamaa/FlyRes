@@ -5,13 +5,14 @@ namespace App\Entity;
 use Doctrine\ORM\Mapping as ORM;
 
 #[ORM\Table(name: 'tools_countries')]
+#[ORM\Index(name: 'Country_Code', columns: ['Country_Code'])]
 #[ORM\Entity]
 #[ORM\Cache(usage: 'NONSTRICT_READ_WRITE')]
 class ToolsCountry
 {
     #[ORM\Id]
     #[ORM\GeneratedValue]
-    #[ORM\Column(type: 'integer')]
+    #[ORM\Column(type: 'integer', options: ['unsigned' => true])]
     private $id;
 
     #[ORM\Column(type: 'string', length: 20, nullable: true)]

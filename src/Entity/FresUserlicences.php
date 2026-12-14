@@ -12,6 +12,12 @@ use Sensio\Bundle\FrameworkExtraBundle\Configuration\Cache;
  *
  */
 #[ORM\Table(name: 'FRes_userLicences')]
+#[ORM\Index(name: 'clientid', columns: ['clientid'])]
+#[ORM\Index(name: 'accounts', columns: ['accountid'])]
+#[ORM\Index(name: 'licenceid', columns: ['licenceid'])]
+#[ORM\Index(name: 'status', columns: ['status'])]
+#[ORM\Index(name: 'validuntil', columns: ['validuntil'])]
+#[ORM\Index(name: 'idx_clientid_is_deleted', columns: ['clientid', 'is_deleted'])]
 #[ORM\Entity]
 #[ORM\Cache(usage: 'NONSTRICT_READ_WRITE')]
 class FresUserlicences
@@ -44,8 +50,8 @@ class FresUserlicences
     #[ORM\Column(name: 'accountid', type: 'integer', nullable: false)]
     private $accountid;
     
-    #[ORM\JoinColumn(name: 'accountid', referencedColumnName: 'id')]
-    #[ORM\OneToOne(targetEntity: \App\Entity\FresAccounts::class)]
+    #[ORM\JoinColumn(name: 'accountid', referencedColumnName: 'id', nullable: false)]
+    #[ORM\ManyToOne(targetEntity: FresAccounts::class)]
     protected $user;
 
     /**
@@ -54,8 +60,8 @@ class FresUserlicences
     #[ORM\Column(name: 'licenceid', type: 'integer', nullable: false)]
     private $licenceid;
     
-    #[ORM\JoinColumn(name: 'licenceid', referencedColumnName: 'id')]
-    #[ORM\OneToOne(targetEntity: \FresLicencetype::class)]
+    #[ORM\JoinColumn(name: 'licenceid', referencedColumnName: 'id', nullable: false)]
+    #[ORM\ManyToOne(targetEntity: FresLicencetype::class)]
     protected $licence;
     
     /**
@@ -63,7 +69,7 @@ class FresUserlicences
      *
      *
      */
-    #[ORM\Column(name: 'validunlimited', type: 'boolean', nullable: false)]
+    #[ORM\Column(name: 'validunlimited', type: 'boolean', nullable: false, options: ['default' => 0])]
     private $validunlimited;
 
     /**
@@ -80,13 +86,13 @@ class FresUserlicences
      *
      *
      */
-    #[ORM\Column(name: 'comment', type: 'string', length: 1000, nullable: true)]
+    #[ORM\Column(name: 'comment', type: 'string', length: 1000, nullable: true, options: ['default' => ''])]
     private $comment;
     
     /**
      * @var string $status
      */
-    #[ORM\Column(name: 'status', type: 'string', length: 30, nullable: true)]
+    #[ORM\Column(name: 'status', type: 'string', length: 30, nullable: false, options: ['default' => '0'])]
     private $status;
 
     /**

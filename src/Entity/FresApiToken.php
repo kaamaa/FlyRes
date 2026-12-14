@@ -19,7 +19,7 @@ class FresApiToken
     #[ORM\JoinColumn(name: 'user_id', referencedColumnName: 'id', nullable: false)]
     private FresAccounts $user;
 
-    #[ORM\Column(name: 'token_hash', type: 'string', length: 64)]
+    #[ORM\Column(name: 'token_hash', type: 'string', length: 64, options: ['fixed' => true])]
     private string $tokenHash;
 
     #[ORM\Column(name: 'device_name', type: 'string', length: 100, nullable: true)]

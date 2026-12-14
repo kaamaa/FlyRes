@@ -11,6 +11,11 @@ use Sensio\Bundle\FrameworkExtraBundle\Configuration\Cache;
  *
  */
 #[ORM\Table(name: 'FRes_aircraft')]
+#[ORM\Index(name: 'clients', columns: ['clientid'])]
+#[ORM\Index(name: 'status', columns: ['status'])]
+#[ORM\Index(name: 'aircrafttype', columns: ['aircrafttype'])]
+#[ORM\Index(name: 'kennung', columns: ['kennung'])]
+#[ORM\Index(name: 'idx_clientid_is_deleted', columns: ['clientid', 'is_deleted'])]
 #[ORM\Entity]
 #[ORM\Cache(usage: 'NONSTRICT_READ_WRITE')]
 class FresAircraft
@@ -20,7 +25,7 @@ class FresAircraft
     /**
      * @var string $clientid
      */
-    #[ORM\Column(name: 'clientid', type: 'integer', nullable: false)]
+    #[ORM\Column(name: 'clientid', type: 'integer', nullable: false, options: ['default' => 1])]
     private $clientid;
     
     /**
@@ -52,7 +57,7 @@ class FresAircraft
     /**
      * @var string $status
      */
-    #[ORM\Column(name: 'status', type: 'string', length: 30, nullable: true)]
+    #[ORM\Column(name: 'status', type: 'string', length: 30, nullable: true, options: ['default' => '0'])]
     private $status;
     
     /**
@@ -64,7 +69,7 @@ class FresAircraft
     /**
      * @var integer $advancebooking
      */
-    #[ORM\Column(name: 'advancebooking', type: 'integer', nullable: true)]
+    #[ORM\Column(name: 'advancebooking', type: 'integer', nullable: false, options: ['default' => 0])]
     private $advancebooking;  
 
 

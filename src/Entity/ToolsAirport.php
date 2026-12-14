@@ -5,12 +5,15 @@ namespace App\Entity;
 use Doctrine\ORM\Mapping as ORM;
 
 #[ORM\Table(name: 'tools_airports')]
+#[ORM\Index(name: 'ICAO', columns: ['ICAO'])]
+#[ORM\Index(name: 'Airport_Code', columns: ['Airport_Code'])]
+#[ORM\Index(name: 'Country', columns: ['Country'])]
 #[ORM\Entity]
 #[ORM\Cache(usage: 'NONSTRICT_READ_WRITE')]
 class ToolsAirport
 {
     #[ORM\Id]
-    #[ORM\Column(type: 'integer')]
+    #[ORM\Column(type: 'integer', options: ['default' => 0])]
     private $id;
 
     #[ORM\Column(type: 'string', length: 2, nullable: true)]
@@ -104,7 +107,7 @@ class ToolsAirport
     // bin/update-airport-timezones.php bzw. app:update-airport-timezones). Deckt auch
     // Flugplaetze ohne brauchbares TIME-Feld ab und ist genauer als sowohl TIME als auch
     // die eine Zeitzone pro Land aus tools_countries.
-    #[ORM\Column(type: 'string', length: 40, nullable: true)]
+    #[ORM\Column(type: 'string', length: 40, nullable: true, options: ['comment' => 'IANA-Zeitzone, per Geo-Lookup aus sLat/sLong ermittelt'])]
     private $Timezone;
 
     #[ORM\Column(type: 'string', length: 255, nullable: true)]

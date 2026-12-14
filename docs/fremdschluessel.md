@@ -88,3 +88,29 @@ Den Upload deshalb trotzdem zügig nach Schritt 2 machen.
   gemappte Beziehungen, für die es UNIQUE-Indizes vorschlagen würde (siehe Warnung in `CLAUDE.md`).
   Mögliche spätere Aufräumrunde: OneToOne → ManyToOne korrigieren und Indizes im Mapping deklarieren.
 - ✅ Am 2026-12-13 auf Produktion hochgeladen (reiner Code, keine DB-Änderung).
+
+## Nachtrag: Mapping = Datenbank, Tests mit Datenbank (2026-12-14)
+
+- `doctrine:schema:update --dump-sql` gegen die lokale Prod-Kopie meldet jetzt **nichts mehr**
+  (vorher 92 Zeilen), und `doctrine:schema:validate` meldet Mapping und Datenbank beide OK.
+- Falsche OneToOne-Beziehungen sind zu **ManyToOne** korrigiert: `FresUserlicences::$user`/`$licence`,
+  `FresFIAvailability::$flightinstructor`/`$typ`, `FresNote::$user`. Zur Laufzeit ändert sich nichts.
+  Doctrine schlägt aber keine UNIQUE-Indizes mehr vor (vorher: nur eine Lizenz je Pilot).
+- Alle Indizes stehen als `#[ORM\Index]`/`#[ORM\UniqueConstraint]` an den Entities. Spaltendetails
+  (Länge, NULL, Default, Kommentar, MEDIUMTEXT, CHAR, UNSIGNED) entsprechen der Datenbank.
+- Fremdschlüssel auf einfachen ID-Spalten (clientid, aircraftID …): `src/Doctrine/SchemaForeignKeys.php`.
+  Der Listener wirkt nur in Doctrines Schema-Werkzeugen und gleicht auch automatisch erzeugte
+  Index-Namen an (Hash über den klein geschriebenen Tabellennamen).
+- `getbookingmails`, `getlicencemails`, `FIAllwaysAvailable`: TINYINT(1) in der DB, im Code aber
+  0/1-Zahlen. Dafür gibt es den eigenen Typ `tinyint_int` (`src/Doctrine/TinyIntType.php`). PHP liefert
+  weiter int, nicht bool.
+- `FRes_function.function` ist ein reserviertes Wort und wird jetzt gequotet. Vorher scheiterte jedes
+  INSERT/UPDATE über Doctrine. Auf Produktion fiel das nicht auf, weil Rollen nie über Doctrine angelegt
+  werden.
+- In der DB erlaubt, aber fachlich fragwürdig (nur dokumentiert, nicht geändert):
+  `FRes_accounts.clientid` ist NULL-fähig, `FRes_function.role` ebenfalls.
+- Deploy: reiner Code, **keine DB-Änderung**. Hochzuladen sind `src/Entity/*`, `src/Doctrine/*`,
+  `src/Entities/Airfields.php`, `config/packages/doctrine.yaml` und `config/bundles.php`, danach
+  `var/cache/prod` leeren. Die Test-Pakete (`dama/doctrine-test-bundle`, `browser-kit`, `css-selector`)
+  sind nur `require-dev` und werden auf Produktion nicht gebraucht. `bundles.php` lädt DAMA nur im
+  Test-Modus.

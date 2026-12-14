@@ -3,6 +3,7 @@
 namespace App\Entity;
 
 use Symfony\Component\Validator\ExecutionContext;
+use Doctrine\DBAL\Schema\DefaultExpression\CurrentTimestamp;
 use Doctrine\ORM\Mapping as ORM;
 use Sensio\Bundle\FrameworkExtraBundle\Configuration\Cache;
 
@@ -12,6 +13,10 @@ use Sensio\Bundle\FrameworkExtraBundle\Configuration\Cache;
  *
  */
 #[ORM\Table(name: 'FRes_note')]
+#[ORM\Index(name: 'clientid', columns: ['clientid'])]
+#[ORM\Index(name: 'createdByUserID', columns: ['createdByUserID'])]
+#[ORM\Index(name: 'validuntil', columns: ['validuntil'])]
+#[ORM\Index(name: 'idx_clientid_is_deleted', columns: ['clientid', 'is_deleted'])]
 #[ORM\Cache(usage: 'NONSTRICT_READ_WRITE')]
 #[ORM\Entity]
 class FresNote
@@ -21,7 +26,7 @@ class FresNote
     /**
      * @var string $clientid
      */
-    #[ORM\Column(name: 'clientid', type: 'integer', nullable: false)]
+    #[ORM\Column(name: 'clientid', type: 'integer', nullable: false, options: ['default' => 1])]
     private $clientid;
     
     /**
@@ -36,7 +41,7 @@ class FresNote
     /**
      * @var datetime $changeddate
      */
-    #[ORM\Column(name: 'changedDate', type: 'datetime', nullable: false)]
+    #[ORM\Column(name: 'changedDate', type: 'datetime', nullable: false, options: ['default' => new CurrentTimestamp()])]
     private $changeddate;
 
     /**
@@ -48,7 +53,7 @@ class FresNote
     /**
      * @var datetime $createddate
      */
-    #[ORM\Column(name: 'createdDate', type: 'datetime', nullable: false)]
+    #[ORM\Column(name: 'createdDate', type: 'datetime', nullable: true)]
     private $createddate;
 
     /**
@@ -58,7 +63,7 @@ class FresNote
     private $createdbyuserid;
 
     #[ORM\JoinColumn(name: 'createdByUserID', referencedColumnName: 'id')]
-    #[ORM\OneToOne(targetEntity: \App\Entity\FresAccounts::class)]
+    #[ORM\ManyToOne(targetEntity: FresAccounts::class)]
     protected $user;
     
     /**
@@ -70,19 +75,19 @@ class FresNote
     /**
      * @var text header
      */
-    #[ORM\Column(name: 'header', type: 'text', nullable: true)]
+    #[ORM\Column(name: 'header', type: 'text', length: 16777215, nullable: true)]
     private $header;
     
     /**
      * @var text $description
      */
-    #[ORM\Column(name: 'description', type: 'text', nullable: true)]
+    #[ORM\Column(name: 'description', type: 'text', length: 16777215, nullable: true)]
     private $description;
 
     /**
      * @var string $status
      */
-    #[ORM\Column(name: 'status', type: 'string', length: 30, nullable: false)]
+    #[ORM\Column(name: 'status', type: 'string', length: 30, nullable: false, options: ['default' => '0'])]
     private $status;
 
     /**

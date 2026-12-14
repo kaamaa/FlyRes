@@ -13,6 +13,9 @@ use App\Entity\FresLicencetype;
  * FresAircrafttype
  */
 #[ORM\Table(name: 'FRes_aircraftType')]
+#[ORM\Index(name: 'clientid', columns: ['clientid'])]
+#[ORM\Index(name: 'status', columns: ['status'])]
+#[ORM\Index(name: 'idx_clientid_is_deleted', columns: ['clientid', 'is_deleted'])]
 #[ORM\Entity]
 #[ORM\Cache(usage: 'NONSTRICT_READ_WRITE')]
 class FresAircrafttype
@@ -42,7 +45,7 @@ class FresAircrafttype
      *
      *
      */
-    #[ORM\Column(name: 'shortname', type: 'string', length: 30, nullable: false)]
+    #[ORM\Column(name: 'shortname', type: 'string', length: 30, nullable: false, options: ['default' => ''])]
     private $shortname;
 
     /**
@@ -50,20 +53,20 @@ class FresAircrafttype
      *
      *
      */
-    #[ORM\Column(name: 'longname', type: 'string', length: 1000, nullable: false)]
+    #[ORM\Column(name: 'longname', type: 'string', length: 1000, nullable: false, options: ['default' => ''])]
     private $longname;
     
     /**
      * @var string $status
      */
-    #[ORM\Column(name: 'status', type: 'string', length: 30, nullable: true)]
+    #[ORM\Column(name: 'status', type: 'string', length: 30, nullable: true, options: ['default' => '0'])]
     private $status;
     
     #[ORM\JoinTable(name: 'FRes_aircraftType2Licences')]
     #[ORM\JoinColumn(name: 'aircrafttypeid', referencedColumnName: 'id')]
     #[ORM\InverseJoinColumn(name: 'licenceid', referencedColumnName: 'id')]
     #[ORM\Cache(usage: 'NONSTRICT_READ_WRITE')]
-    #[ORM\ManyToMany(targetEntity: \FresLicencetype::class)]
+    #[ORM\ManyToMany(targetEntity: FresLicencetype::class)]
     private $licencetypes;
     
     

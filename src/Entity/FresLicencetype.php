@@ -9,6 +9,8 @@ use Sensio\Bundle\FrameworkExtraBundle\Configuration\Cache;
  * FresLicencetype
  */
 #[ORM\Table(name: 'FRes_licenceType')]
+#[ORM\Index(name: 'categoryid', columns: ['categoryid'])]
+#[ORM\Index(name: 'status', columns: ['status'])]
 #[ORM\Entity]
 #[ORM\Cache(usage: 'NONSTRICT_READ_WRITE')]
 class FresLicencetype
@@ -40,7 +42,7 @@ class FresLicencetype
     /**
      * @var string
      */
-    #[ORM\Column(name: 'longname', type: 'string', length: 1000, nullable: false)]
+    #[ORM\Column(name: 'longname', type: 'string', length: 1000, nullable: false, options: ['default' => ''])]
     private $longname;
     
     /**
@@ -52,7 +54,7 @@ class FresLicencetype
     /**
      * @var string $status
      */
-    #[ORM\Column(name: 'status', type: 'string', length: 30, nullable: true)]
+    #[ORM\Column(name: 'status', type: 'string', length: 30, nullable: true, options: ['default' => '0'])]
     private $status;
     
     public function __toString()

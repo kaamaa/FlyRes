@@ -10,6 +10,7 @@ class Airfields
     $query = $em->createQuery($querystring);
     $query->setCacheable(true);
     $airports = $query->getResult();
+    $airportlist = array();   // leere Tabelle -> leere Liste statt undefinierter Variable
     foreach ($airports as $airport) {
       $airportlist[$airport->getairfield() . ' (' . $airport->getkennung() . ')'] = $airport->getId();
     }
