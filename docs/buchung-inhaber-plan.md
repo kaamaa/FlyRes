@@ -243,7 +243,8 @@ Vorgängerstands hochladen und den Cache leeren reicht.
 
 ## Offen / zu klären bei der Umsetzung
 
-- **Zeitzone:** Lokal schreibt PHP UTC, MySQL liefert Ortszeit. Der Prod-Server meldet
+- ✅ **Zeitzone geklärt am 2026-12-14** (siehe `docs/zeitzonen.md`): alles Ortszeit Europe/Berlin, `cancelled_at` passt.
+  Ursprüngliche Notiz: Lokal schreibt PHP UTC, MySQL liefert Ortszeit. Der Prod-Server meldet
   „Mitteleuropäische Zeit". Vor Phase 3 prüfen, in welcher Zone `itemstart` und `createdDate` auf Prod
   tatsächlich stehen, und `cancelled_at` genauso speichern.
 - **`src/hints` und `FresBooking.orm.xml`:** prüfen, ob sie noch etwas bewirken, sonst ignorieren.

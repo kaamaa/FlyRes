@@ -321,6 +321,9 @@ class ModernSystemController extends AbstractController
             // oben passen. Ohne das kaemen sie in Server-Zeit (CEST) heraus, waehrend der
             // Import sie als UTC interpretiert -> beim Wiederherstellen 2 h Versatz.
             // (mysqldump --tz-utc / phpMyAdmin machen genau diese UTC-Lesung.)
+            // Seit 2026-12 sind alle Zeitspalten DATETIME (docs/zeitzonen.md). Die Sitzungs-Zone
+            // wirkt auf DATETIME nicht, die Werte gehen unveraendert hin und zurueck. Die
+            // UTC-Einstellung bleibt fuer eventuelle TIMESTAMP-Spalten und alte Sicherungen.
             $conn->executeStatement('SET time_zone = "+00:00"');
 
             foreach ($conn->executeQuery('SHOW TABLES')->fetchFirstColumn() as $table) {
