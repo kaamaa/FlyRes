@@ -5,9 +5,11 @@ namespace App\Entity;
 use Doctrine\ORM\Mapping as ORM;
 
 /**
- * "Passwort vergessen": einmaliger Link, 1 Stunde gueltig (src/Controller/PasswordResetController.php).
+ * Einmalige Links zum Festlegen eines Passworts (src/Security/PasswordLinkService.php):
+ *  - purpose "reset":  "Passwort vergessen", 1 Stunde gueltig
+ *  - purpose "invite": Einladung eines neuen Nutzers durch einen Admin, 7 Tage gueltig
  * Gespeichert wird nur der SHA-256-Hash des Links, nie der Link selbst.
- * Tabelle per sql/2026-12-passwort-vergessen.sql angelegt.
+ * Tabelle: sql/2026-12-passwort-vergessen.sql, Spalte purpose: sql/2026-12-einladungslink.sql
  */
 #[ORM\Entity]
 #[ORM\Table(name: 'fres_password_reset')]
@@ -25,6 +27,9 @@ class FresPasswordReset
     #[ORM\JoinColumn(name: 'user_id', referencedColumnName: 'id', nullable: false)]
     private FresAccounts $user;
 
+    #[ORM\Column(name: 'purpose', type: 'string', length: 10, options: ['default' => 'reset'])]
+    private string $purpose = 'reset';
+
     #[ORM\Column(name: 'token_hash', type: 'string', length: 64, options: ['fixed' => true])]
     private string $tokenHash;
 
@@ -40,9 +45,10 @@ class FresPasswordReset
     #[ORM\Column(name: 'requested_ip', type: 'string', length: 45, nullable: true)]
     private ?string $requestedIp = null;
 
-    public function __construct(FresAccounts $user, string $tokenHash, \DateTimeImmutable $expiresAt, ?string $ip)
+    public function __construct(FresAccounts $user, string $tokenHash, \DateTimeImmutable $expiresAt, ?string $ip, string $purpose = 'reset')
     {
         $this->user        = $user;
+        $this->purpose     = $purpose;
         $this->tokenHash   = $tokenHash;
         $this->createdAt   = new \DateTimeImmutable();
         $this->expiresAt   = $expiresAt;
@@ -51,6 +57,8 @@ class FresPasswordReset
 
     public function getId(): ?int { return $this->id === null ? null : (int) $this->id; }
     public function getUser(): FresAccounts { return $this->user; }
+    public function getPurpose(): string { return $this->purpose; }
+    public function isInvite(): bool { return $this->purpose === 'invite'; }
     public function getTokenHash(): string { return $this->tokenHash; }
     public function getCreatedAt(): \DateTimeImmutable { return $this->createdAt; }
     public function getExpiresAt(): \DateTimeImmutable { return $this->expiresAt; }

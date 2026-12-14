@@ -691,3 +691,9 @@ a.fr-btn.sec{color:var(--fr-ink);} a.fr-btn.danger{color:var(--fr-red);}
 .fr-login-btn{display:flex;width:100%;justify-content:center;padding:11px;font-size:15px;margin-top:6px;box-sizing:border-box;text-decoration:none;}
 .fr-login .fr-msg + .fr-login-text{margin-top:12px;}
 .fr-login-form input + .fr-btn{margin-top:16px;}
+
+/* Nutzerformular: Passwort per Einladungslink oder direkt */
+.fr-pwmodes{display:flex;flex-direction:column;gap:9px;padding:2px 0;}
+.fr-frow .fr-pwmodes label.fr-check{font-size:14px;font-weight:600;color:var(--fr-ink);text-transform:none;letter-spacing:0;}
+.fr-pwmode-hint{display:block;font-size:12px;font-weight:400;color:var(--fr-mut);margin-top:2px;text-transform:none;letter-spacing:0;}
+#pw_set_fields[hidden]{display:none;}

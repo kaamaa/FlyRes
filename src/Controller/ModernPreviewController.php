@@ -2133,7 +2133,7 @@ class ModernPreviewController extends AbstractController
     }
 
     /** Nutzerliste (Karten). */
-    public function users(Request $request, EntityManagerInterface $em, UserInterface $loggedin_user): Response
+    public function users(Request $request, EntityManagerInterface $em, UserInterface $loggedin_user, \App\Security\PasswordLinkService $links): Response
     {
         $this->denyAccessUnlessGranted('ROLE_SYSTEM_ADMIN');
         $clientid = $loggedin_user->getClientid();
@@ -2159,7 +2159,9 @@ class ModernPreviewController extends AbstractController
 
         $items = [];
         $canManageGlobal = $this->isGranted('ROLE_GLOBAL_ADMIN');
-        foreach (Users::GetAllUsers($em, $clientid) as $u) {
+        $allUsers = Users::GetAllUsers($em, $clientid);
+        $invites  = $links->openInvites(array_map(fn ($u) => (int) $u['id'], $allUsers));
+        foreach ($allUsers as $u) {
             $name = trim(($u['firstname'] ?? '') . ' ' . ($u['lastname'] ?? ''));
             $roleStrings = $u['roles'];
             $phone = trim(implode(' ', array_filter([
@@ -2177,6 +2179,7 @@ class ModernPreviewController extends AbstractController
                 'isAdmin'  => (bool) array_intersect(['ROLE_ADMIN', 'ROLE_SYSTEM_ADMIN', 'ROLE_GLOBAL_ADMIN'], $roleStrings),
                 // Konten mit hoeheren Rechten (Global-Admin) nur fuer Global-Admins bearbeitbar
                 'manageable' => $canManageGlobal || !in_array('ROLE_GLOBAL_ADMIN', $roleStrings, true),
+                'inviteOpen' => isset($invites[(int) $u['id']]),
             ];
         }
 
@@ -2203,7 +2206,7 @@ class ModernPreviewController extends AbstractController
     }
 
     /** Nutzer-Formular (Bearbeiten). */
-    public function userEdit(int $id, Request $request, EntityManagerInterface $em, UserInterface $loggedin_user): Response
+    public function userEdit(int $id, Request $request, EntityManagerInterface $em, UserInterface $loggedin_user, \App\Security\PasswordLinkService $links): Response
     {
         $this->denyAccessUnlessGranted('ROLE_SYSTEM_ADMIN');
 
@@ -2214,6 +2217,7 @@ class ModernPreviewController extends AbstractController
         $this->denyUnlessCanManageUser($u);
 
         $values = $this->userToValues($em, $u);
+        $values['inviteOpen'] = isset($links->openInvites([$id])[$id]);
 
         // Hinweis nach dem Wiederherstellen (userRestore leitet hierher um)
         $notice = [];
@@ -2281,7 +2285,7 @@ class ModernPreviewController extends AbstractController
     }
 
     /** Nutzer speichern (Neu/Bearbeiten) – bildet EditUserController::SaveAction nach. */
-    public function userSave(Request $request, EntityManagerInterface $em, UserInterface $loggedin_user, UserPasswordHasherInterface $hasher, \App\Service\AuditLogger $audit): Response
+    public function userSave(Request $request, EntityManagerInterface $em, UserInterface $loggedin_user, UserPasswordHasherInterface $hasher, \App\Service\AuditLogger $audit, \App\Security\PasswordLinkService $links): Response
     {
         $this->denyAccessUnlessGranted('ROLE_SYSTEM_ADMIN');
         $clientid = $loggedin_user->getClientid();
@@ -2300,6 +2304,12 @@ class ModernPreviewController extends AbstractController
         $islocked  = (bool) $request->request->get('islocked', false);
         $pass      = trim((string) $request->request->get('password', ''));
         $pass2     = trim((string) $request->request->get('password_check', ''));
+        // Passwort: "invite" = Link per Mail (Nutzer legt es selbst fest), "set" = direkt vergeben,
+        // "keep" = unveraendert (nur beim Bearbeiten). Ohne Angabe wie frueher: Passwort eingegeben = set.
+        $pwMode    = (string) $request->request->get('pw_mode', $pass !== '' ? 'set' : ($id === 0 ? 'invite' : 'keep'));
+        if (!in_array($pwMode, ['keep', 'invite', 'set'], true) || ($id === 0 && $pwMode === 'keep')) {
+            $pwMode = $id === 0 ? 'invite' : 'keep';
+        }
         $hasFiSec  = (bool) $request->request->get('fi_section', false);
         $selRoles  = array_map('intval', (array) $request->request->all('functions'));
 
@@ -2340,10 +2350,18 @@ class ModernPreviewController extends AbstractController
         if ($email === '' || !Users::IsMailListValid($email)) {
             $errors[] = 'Die Mailadresse ist nicht gültig.';
         }
-        if ($id === 0 && $pass === '') {
-            $errors[] = 'Bitte ein Passwort vergeben.';
+        if ($pwMode === 'set' && $pass === '') {
+            $errors[] = 'Bitte ein Passwort eingeben – oder den Einladungslink wählen, dann legt der Nutzer es selbst fest.';
         }
-        if ($pass !== '') {
+        if ($pwMode === 'invite') {
+            if (!filter_var($email, FILTER_VALIDATE_EMAIL)) {
+                $errors[] = 'Für den Link per Mail braucht der Nutzer genau eine gültige Mailadresse.';
+            }
+            if ($islocked) {
+                $errors[] = 'Ein gesperrtes Konto kann keinen Link bekommen. Entferne die Sperre oder lege das Passwort direkt fest.';
+            }
+        }
+        if ($pwMode === 'set' && $pass !== '') {
             if ($pass !== $pass2) { $errors[] = 'Die Passwörter sind nicht identisch.'; }
             else {
                 array_push($errors, ...\App\Security\PasswordPolicy::validate($pass, [
@@ -2358,6 +2376,8 @@ class ModernPreviewController extends AbstractController
                 'phone_home' => $phoneH, 'phone_office' => $phoneO, 'phone_mobile' => $phoneM,
                 'getbookingmails' => $bookmail, 'getlicencemails' => $licmail, 'geticsattachment' => $icsatt, 'islocked' => $islocked,
                 'roles' => $selRoles,
+                'pw_mode' => $pwMode,
+                'inviteOpen' => $id !== 0 && isset($links->openInvites([$id])[$id]),
                 'isAdmin' => $id !== 0 ? Users::isAdmin($em, $u) : false,
                 'isFi'    => $hasFiSec || ($id !== 0 && Users::isFlightinstructor($em, $u->getId())),
                 'fiallwaysavailable'    => (int) $request->request->get('fiallwaysavailable', 0),
@@ -2379,8 +2399,11 @@ class ModernPreviewController extends AbstractController
         $u->setGetlicencemails($licmail);
         $u->setGeticsattachment($icsatt);
         $u->setIslocked($islocked);
-        if ($pass !== '') {
+        if ($pwMode === 'set') {
             $u->setPassword(Users::CreateNewPassword($loggedin_user, $hasher, $pass));
+        } elseif ($isNew) {
+            // Einladung: noch kein Passwort -> keine Anmeldung moeglich, bis der Nutzer es selbst festlegt
+            $u->setPassword('');
         }
 
         // Rollen (FRes_user2Functions): nur Funktionen unterhalb der eigenen
@@ -2425,7 +2448,24 @@ class ModernPreviewController extends AbstractController
             'targetLogin'  => $username,
             'rolesChanged' => $isNew ? true : ($oldRoleIds !== $newRoleIds),
             'roles'        => $newRoleIds,
+            'password'     => $pwMode,
         ]);
+
+        $name = trim($firstname . ' ' . $lastname);
+        if ($pwMode === 'invite') {
+            $sent = $links->createAndSend($u, \App\Security\PasswordLinkService::INVITE, $request->getClientIp(), [
+                'invitedBy' => trim($loggedin_user->getFirstname() . ' ' . $loggedin_user->getLastname()),
+            ]);
+            $audit->log('user.invite_sent', ['targetUserId' => $u->getId(), 'targetLogin' => $username, 'sent' => $sent]);
+            $sent
+                ? $this->addFlash('ok', sprintf('%s ist gespeichert. Der Link zum Passwort-Festlegen ist an %s unterwegs (7 Tage gültig).', $name, $email))
+                : $this->addFlash('err', sprintf('%s ist gespeichert, aber die Mail an %s konnte nicht verschickt werden. Versuch es später noch einmal über „Link per Mail schicken".', $name, $email));
+        } elseif ($pwMode === 'set') {
+            $links->invalidateAll($u);   // offene Einladung/Links gelten nicht mehr
+            $this->addFlash('ok', sprintf('%s ist gespeichert, das Passwort ist gesetzt.', $name));
+        } else {
+            $this->addFlash('ok', sprintf('%s ist gespeichert.', $name));
+        }
 
         return $this->redirectToRoute('modern_users');
     }

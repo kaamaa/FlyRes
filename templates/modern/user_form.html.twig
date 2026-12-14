@@ -60,11 +60,37 @@
         <input type="text" name="username" value="{{ v.username }}" maxlength="80" autocomplete="off">
       </div>
     </div>
-    <div class="fr-f2">
-      <div class="fr-frow"><label>Passwort</label><div class="fr-ctrl"><input type="password" name="password" value="" autocomplete="new-password" placeholder="{{ isNew ? 'mind. 8 Zeichen' : 'leer = unverändert' }}"
+    {# Passwort: Einladungslink (Nutzer legt es selbst fest) oder direkt vergeben #}
+    {% set pwMode = v.pw_mode|default(isNew ? 'invite' : 'keep') %}
+    <div class="fr-frow">
+      <label>Passwort</label>
+      <div class="fr-pwmodes">
+        {% if not isNew %}
+        <label class="fr-check"><input type="radio" name="pw_mode" value="keep" {{ pwMode == 'keep' ? 'checked' }}>
+          <span>Unverändert lassen{% if v.inviteOpen|default(false) %} <span class="fr-ltag amber">Einladung offen</span>{% endif %}</span></label>
+        {% endif %}
+        <label class="fr-check"><input type="radio" name="pw_mode" value="invite" {{ pwMode == 'invite' ? 'checked' }}>
+          <span>{{ isNew ? 'Einladungslink per Mail schicken (empfohlen)' : 'Link per Mail schicken – Passwort selbst neu festlegen' }}
+            <small class="fr-pwmode-hint">{{ isNew ? 'Der Nutzer legt sein Passwort selbst fest. Der Link gilt 7 Tage.' : 'Der Link gilt 7 Tage; bis dahin bleibt das bisherige Passwort gültig.' }}</small></span></label>
+        <label class="fr-check"><input type="radio" name="pw_mode" value="set" {{ pwMode == 'set' ? 'checked' }}>
+          <span>Passwort jetzt festlegen</span></label>
+      </div>
+    </div>
+    <div class="fr-f2" id="pw_set_fields" {{ pwMode != 'set' ? 'hidden' }}>
+      <div class="fr-frow"><label>Neues Passwort</label><div class="fr-ctrl"><input type="password" name="password" value="" autocomplete="new-password" placeholder="mind. 8 Zeichen"
         data-pw-strength data-pw-config="{{ password_policy_config()|json_encode }}" data-pw-fields="firstname,lastname,username,email"></div></div>
       <div class="fr-frow"><label>Passwort wiederholen</label><div class="fr-ctrl"><input type="password" name="password_check" value="" autocomplete="new-password"></div></div>
     </div>
+    <script>
+      document.querySelectorAll('input[name="pw_mode"]').forEach(function (r) {
+        r.addEventListener('change', function () {
+          var set = document.querySelector('input[name="pw_mode"]:checked').value === 'set';
+          var box = document.getElementById('pw_set_fields');
+          box.hidden = !set;
+          if (!set) { box.querySelectorAll('input').forEach(function (i) { i.value = ''; i.dispatchEvent(new Event('input')); }); }
+        });
+      });
+    </script>
     <label class="fr-check">
       <input type="checkbox" name="islocked" value="1" {{ v.islocked ? 'checked' : '' }}>
       <span>Konto gesperrt (kein Login möglich).</span>
