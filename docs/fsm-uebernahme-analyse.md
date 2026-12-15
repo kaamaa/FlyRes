@@ -2,6 +2,7 @@
 
 Stand: 2026-12-15 · Erste Analyse, noch nicht abgestimmt · Quelle: Kopie des FSM-Ordners
 (`htdocs/tmp/fsm`, Datenstand 15.12.2026) und lokale FlyRes-Datenbank (Mandant 1 „ASW").
+Datenmodell-Entwurf: `docs/fsm-datenmodell-entwurf.md`.
 
 **Ziel:** Die Funktionen von FSM, die nachweislich genutzt werden, in FlyRes nachbauen und die Daten
 übernehmen. **FlyRes ist führend** – FSM-Daten werden auf FlyRes abgebildet, nicht umgekehrt. Neue
