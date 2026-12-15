@@ -44,7 +44,6 @@ final class BackupCommand extends Command
         private readonly BackupStorage $storage,
         private readonly MailerInterface $mailer,
         private readonly AuditLogger $audit,
-        #[Autowire('%env(default::BACKUP_PUBLIC_KEY)%')] private readonly ?string $publicKey,
         private readonly BackupSettings $settings,
         private readonly BackupLog $log,
         #[Autowire('%mail_from%')] private readonly string $mailFrom,
@@ -74,8 +73,9 @@ final class BackupCommand extends Command
                     throw new \RuntimeException("PHP-Erweiterung \"$ext\" fehlt auf dem Server.");
                 }
             }
-            if (!$this->publicKey) {
-                throw new \RuntimeException('BACKUP_PUBLIC_KEY fehlt in .env (docs/backup.md).');
+            $publicKey = $this->settings->publicKey();
+            if ($publicKey === '') {
+                throw new \RuntimeException('Noch kein Schluessel erzeugt (Diagnose -> Backup -> "Schluessel erzeugen").');
             }
             if (!is_dir($this->tmpDir) && !mkdir($this->tmpDir, 0700, true) && !is_dir($this->tmpDir)) {
                 throw new \RuntimeException('Arbeitsordner ' . $this->tmpDir . ' laesst sich nicht anlegen.');
@@ -94,7 +94,7 @@ final class BackupCommand extends Command
             $out   = gzopen($gz, 'wb6');
             $stats = SqlDumper::dump($this->conn, static function (string $s) use ($out, &$raw) { $raw += strlen($s); gzwrite($out, $s); });
             gzclose($out);
-            BackupCrypto::encryptFile($gz, $enc, $this->publicKey);
+            BackupCrypto::encryptFile($gz, $enc, $publicKey);
             $this->storage->upload($enc, '/db/' . $name);
             $report[] = sprintf('Datenbank: %d Tabellen, %s Zeilen, %s -> %s verschluesselt',
                 $stats['tables'], number_format($stats['rows'], 0, ',', '.'), self::mb($raw), self::mb(filesize($enc)));
@@ -115,7 +115,7 @@ final class BackupCommand extends Command
                 $agz  = $files[] = $this->tmpDir . '/audit-' . $m[1] . '.log.gz';
                 $aenc = $files[] = $this->tmpDir . '/' . $target;
                 file_put_contents($agz, gzencode((string) file_get_contents($log), 6));
-                BackupCrypto::encryptFile($agz, $aenc, $this->publicKey);
+                BackupCrypto::encryptFile($agz, $aenc, $publicKey);
                 $this->storage->upload($aenc, '/audit/' . $target);
                 $sent++;
             }

@@ -316,6 +316,68 @@
 {% if tab == 'backup' %}
 {% for type in ['ok', 'err'] %}{% for m in app.flashes(type) %}<div class="fr-msg {{ type }}">{{ m }}</div>{% endfor %}{% endfor %}
 
+<div class="sys-sec">Einrichtung</div>
+<div class="sys-grid">
+  {# --- 1. Verschluesselung --- #}
+  <div class="sys-card">
+    <h3>1 · Verschlüsselung {% if backup.key %}<span class="sys-badge ok">eingerichtet</span>{% else %}<span class="sys-badge bad">fehlt</span>{% endif %}</h3>
+    {% if backup.key %}
+      <table class="sys-kv">
+        <tr><td>Erzeugt</td><td>{{ backup.key.meta.at|date('d.m.Y H:i') }}{% if backup.key.meta.by %} · {{ backup.key.meta.by }}{% endif %}</td></tr>
+        <tr><td>Kennung</td><td class="sys-mono">{{ backup.key.fingerprint }}</td></tr>
+      </table>
+      <form action="{{ path('modern_system_backup_key') }}" method="post" style="margin-top:10px;">
+        <label class="fr-check" style="text-transform:none;font-size:12.5px;"><input type="checkbox" name="replace" value="1" required>
+          Ich will einen neuen Schlüssel. Ältere Backups brauchen weiter den alten.</label>
+        <button type="submit" class="fr-btn" style="margin-top:8px;">Neuen Schlüssel erzeugen</button>
+      </form>
+    {% else %}
+      <div class="sys-hint" style="margin-top:0;">Die Backups werden verschlossen, bevor sie zu Dropbox gehen. FlyRes behält nur das Schloss –
+        den geheimen Schlüssel bekommst du <b>einmal</b> angezeigt und sicherst ihn im Passwort-Manager.</div>
+      <form action="{{ path('modern_system_backup_key') }}" method="post" style="margin-top:12px;">
+        <button type="submit" class="fr-btn">Schlüssel erzeugen</button>
+      </form>
+    {% endif %}
+  </div>
+
+  {# --- 2. Dropbox --- #}
+  <div class="sys-card">
+    <h3>2 · Dropbox {% if backup.dropbox.connected %}<span class="sys-badge ok">verbunden</span>{% else %}<span class="sys-badge bad">nicht verbunden</span>{% endif %}</h3>
+    {% if backup.dropbox.connected %}
+      <table class="sys-kv">
+        <tr><td>Konto</td><td>{{ backup.dropbox.account ?: '–' }}</td></tr>
+        <tr><td>Verbunden</td><td>{{ backup.dropbox.meta.at|date('d.m.Y H:i') }}{% if backup.dropbox.meta.by %} · {{ backup.dropbox.meta.by }}{% endif %}</td></tr>
+        <tr><td>Ablage</td><td class="sys-mono">Apps/&lt;App-Name&gt;/db, /audit</td></tr>
+      </table>
+      <form action="{{ path('modern_system_backup_dropbox_disconnect') }}" method="post" style="margin-top:12px;">
+        <button type="submit" class="fr-btn del">Verbindung trennen</button>
+      </form>
+    {% else %}
+      <ol class="sys-hint" style="margin:0 0 10px;padding-left:18px;">
+        <li>Einmalig auf <a href="https://www.dropbox.com/developers/apps" target="_blank" rel="noopener">dropbox.com/developers/apps</a>
+          → <b>Create app</b> → <b>Scoped access</b> → <b>App folder</b> → Name z. B. „FlyRes-Backup".</li>
+        <li>Reiter <b>Permissions</b>: <span class="sys-mono">files.metadata.read</span> und <span class="sys-mono">files.content.write</span> ankreuzen → <b>Submit</b>.</li>
+        <li>Reiter <b>Settings</b> → <b>Redirect URIs</b>: diese Adresse eintragen und <b>Add</b>:<br>
+          <span class="sys-mono" id="bk_redirect" style="color:var(--fr-ink);">{{ backup.dropbox.redirectUri }}</span>
+          <button type="button" class="fr-btn" style="padding:2px 10px;font-size:11.5px;margin-left:4px;"
+            onclick="navigator.clipboard.writeText(document.getElementById('bk_redirect').textContent);this.textContent='Kopiert';">Kopieren</button></li>
+        <li>Dort steht auch der <b>App key</b> – hier eintragen und verbinden:</li>
+      </ol>
+      <form action="{{ path('modern_system_backup_dropbox_connect') }}" method="post" class="fr-form" autocomplete="off">
+        <div class="fr-frow"><label>App key</label><div class="fr-ctrl">
+          <input type="text" name="app_key" value="{{ backup.dropbox.appKey }}" maxlength="40" required spellcheck="false">
+        </div></div>
+        <button type="submit" class="fr-btn">Mit Dropbox verbinden</button>
+      </form>
+    {% endif %}
+  </div>
+</div>
+{% set missing = backup.extensions|filter(v => not v)|keys %}
+{% if missing %}
+  <div class="fr-msg err" style="margin-top:12px;">Auf dem Server fehlt die PHP-Erweiterung {{ missing|join(', ') }} – ohne sie läuft das Backup nicht. Bitte beim Hoster aktivieren lassen.</div>
+{% endif %}
+<div class="sys-hint">Der Download oben („Backup jetzt herunterladen") liefert alle Tabellen als <span class="sys-mono">.sql</span>, <b>unverschlüsselt</b> – bitte sicher aufbewahren.</div>
+
 <div class="sys-sec">Benachrichtigungen</div>
 <form id="bk_form" class="fr-form" action="{{ path('modern_system_backup_settings') }}" method="post" autocomplete="off">
   <div class="sys-card">
@@ -359,21 +421,6 @@
   <div class="sys-card"><div class="sys-hint" style="margin:0;">Noch kein nächtliches Backup gelaufen.</div></div>
 {% endif %}
 
-<div class="sys-grid" style="margin-top:22px;">
-  <div class="sys-card">
-    <h3>Einrichtung</h3>
-    <table class="sys-kv">
-      {% for label, ok in backup.setup %}
-        <tr><td>{{ label }}</td><td>{% if ok %}<span class="sys-badge ok">vorhanden</span>{% else %}<span class="sys-badge bad">fehlt</span>{% endif %}</td></tr>
-      {% endfor %}
-    </table>
-    <div class="sys-hint">Schlüssel und Dropbox-Zugang stehen aus Sicherheitsgründen in der <span class="sys-mono">.env</span> auf dem Server, nicht in der Datenbank. Anleitung: <span class="sys-mono">docs/backup.md</span></div>
-  </div>
-  <div class="sys-card">
-    <h3>Herunterladen</h3>
-    <div class="sys-hint" style="margin-top:0;">„Backup jetzt herunterladen" liefert Struktur und Daten <b>aller</b> Tabellen als <span class="sys-mono">.sql</span> (direkt wieder importierbar), <b>unverschlüsselt</b> – mit sämtlichen Daten inkl. Zugangsdaten. Bitte sicher aufbewahren.</div>
-  </div>
-</div>
 {% endif %}
 
 {% if tab == 'db' %}

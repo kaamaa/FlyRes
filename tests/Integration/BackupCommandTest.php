@@ -17,13 +17,12 @@ final class BackupCommandTest extends DatabaseTestCase
     private array $keys;
     private string $auditFile;
     private string $stateFile;
-    private const ENV = ['BACKUP_PUBLIC_KEY'];
 
     protected function setUp(): void
     {
         parent::setUp();
         $this->keys = BackupCrypto::keypair();
-        $_ENV['BACKUP_PUBLIC_KEY'] = $_SERVER['BACKUP_PUBLIC_KEY'] = $this->keys['public'];
+        static::getContainer()->get(BackupSettings::class)->setPublicKey($this->keys['public'], 'test');
         $this->settings('daily');
         // Abgeschlossener Audit-Tag (weit in der Vergangenheit, damit nichts Echtes kollidiert)
         $logs = static::getContainer()->getParameter('kernel.logs_dir');
@@ -48,9 +47,6 @@ final class BackupCommandTest extends DatabaseTestCase
     {
         @unlink($this->auditFile);
         @unlink($this->stateFile);
-        foreach (self::ENV as $k) {
-            unset($_ENV[$k], $_SERVER[$k]);
-        }
         parent::tearDown();
     }
 
@@ -270,10 +266,10 @@ final class BackupCommandTest extends DatabaseTestCase
 
     public function testMissingKeyIsReported(): void
     {
-        unset($_ENV['BACKUP_PUBLIC_KEY'], $_SERVER['BACKUP_PUBLIC_KEY']);
+        static::getContainer()->get(\App\Service\SettingsStore::class)->delete('backup.public_key');
         $tester = $this->runBackup();
 
         self::assertSame(1, $tester->getStatusCode());
-        self::assertStringContainsString('BACKUP_PUBLIC_KEY fehlt', $tester->getDisplay());
+        self::assertStringContainsString('Noch kein Schluessel erzeugt', $tester->getDisplay());
     }
 }

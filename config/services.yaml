@@ -82,3 +82,7 @@ when@test:
         App\Backup\BackupStorage:
             class: App\Tests\Backup\InMemoryBackupStorage
             public: true
+        # ... und nie echte Dropbox-Aufrufe beim Verbinden/Trennen
+        App\Backup\DropboxApi:
+            class: App\Tests\Backup\FakeDropboxApi
+            public: true

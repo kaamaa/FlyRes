@@ -5,9 +5,11 @@ namespace App\Backup;
 use App\Service\SettingsStore;
 
 /**
- * Einstellungen der Backup-Meldungen, gepflegt im System-Bereich (Reiter "Backup"),
- * gespeichert in fres_setting. Ohne Eintrag gilt: taeglicher Bericht + Fehler sofort,
- * aber keine Mail, solange kein Empfaenger eingetragen ist.
+ * Alles zum Backup, gepflegt im System-Bereich (Reiter "Backup"), gespeichert in fres_setting:
+ *  - Meldungen: Empfaenger, Bericht-Rhythmus, Fehler sofort. Ohne Eintrag: taeglicher Bericht +
+ *    Fehler sofort, aber keine Mail, solange kein Empfaenger eingetragen ist.
+ *  - Oeffentlicher Schluessel (das "Schloss"). Der geheime Schluessel wird nie gespeichert.
+ *  - Dropbox: App key, Refresh-Token (Zugriff nur auf den App-Ordner), Kontoname zur Anzeige.
  */
 final class BackupSettings
 {
@@ -21,6 +23,10 @@ final class BackupSettings
     private const KEY_MAIL   = 'backup.report_mail';
     private const KEY_MODE   = 'backup.report_mode';
     private const KEY_ERRORS = 'backup.report_errors';
+    private const KEY_PUBLIC = 'backup.public_key';
+    private const KEY_DBX_APP = 'backup.dropbox_app_key';
+    private const KEY_DBX_TOKEN = 'backup.dropbox_refresh_token';
+    private const KEY_DBX_ACCOUNT = 'backup.dropbox_account';
 
     public function __construct(private readonly SettingsStore $store)
     {
@@ -41,6 +47,57 @@ final class BackupSettings
     public function reportErrors(): bool
     {
         return $this->store->get(self::KEY_ERRORS, '1') === '1';
+    }
+
+    public function publicKey(): string
+    {
+        return $this->store->get(self::KEY_PUBLIC);
+    }
+
+    /** @return array{value:string, at:string, by:?string}|null wann/von wem das Schloss erzeugt wurde */
+    public function publicKeyMeta(): ?array
+    {
+        return $this->store->meta(self::KEY_PUBLIC);
+    }
+
+    public function setPublicKey(string $publicKey, ?string $by): void
+    {
+        $this->store->set(self::KEY_PUBLIC, $publicKey, $by);
+    }
+
+    public function dropboxAppKey(): string
+    {
+        return $this->store->get(self::KEY_DBX_APP);
+    }
+
+    public function dropboxRefreshToken(): string
+    {
+        return $this->store->get(self::KEY_DBX_TOKEN);
+    }
+
+    public function dropboxAccount(): string
+    {
+        return $this->store->get(self::KEY_DBX_ACCOUNT);
+    }
+
+    /** @return array{value:string, at:string, by:?string}|null wann/von wem verbunden */
+    public function dropboxMeta(): ?array
+    {
+        return $this->store->meta(self::KEY_DBX_TOKEN);
+    }
+
+    public function setDropbox(string $appKey, string $refreshToken, string $account, ?string $by): void
+    {
+        $this->store->set(self::KEY_DBX_APP, $appKey, $by);
+        $this->store->set(self::KEY_DBX_TOKEN, $refreshToken, $by);
+        $this->store->set(self::KEY_DBX_ACCOUNT, $account, $by);
+    }
+
+    /** Trennt die Verbindung; der App key bleibt fuer ein erneutes Verbinden stehen. */
+    public function clearDropbox(): void
+    {
+        $this->store->delete(self::KEY_DBX_TOKEN);
+        $this->store->delete(self::KEY_DBX_ACCOUNT);
     }
 
     /** @return array{value:string, at:string, by:?string}|null wer zuletzt geaendert hat */

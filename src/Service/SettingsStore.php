@@ -30,6 +30,11 @@ final class SettingsStore
         return $r ? ['value' => (string) $r['value'], 'at' => (string) $r['updated_at'], 'by' => $r['updated_by']] : null;
     }
 
+    public function delete(string $name): void
+    {
+        $this->conn->executeStatement('DELETE FROM fres_setting WHERE name = ?', [$name]);
+    }
+
     public function set(string $name, string $value, ?string $by): void
     {
         $this->conn->executeStatement(
