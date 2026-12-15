@@ -309,13 +309,110 @@ Offene Posten = Rechnungen minus zugeordnete Zahlungen (berechnet, keine eigene 
 Unproblematisch für MySQL; das Rechnungsarchiv (1,8 GB PDF) gehört nicht in die Datenbank, sondern in einen
 Dateiordner, der ins Backup kommt.
 
-## 9. Offene Entscheidungen
+## 9. Entscheidungen (Stand 2026-12-15)
 
-1. **Eigene Kundentabelle** (`fres_customer`, Abschnitt 2) – Empfehlung: ja.
-2. **Preis mit Gültigkeit** (`fres_aircraft_rate.valid_from`) statt einfachem Preis am Flugzeug –
-   Empfehlung: ja, sonst ändern Preisanpassungen nicht abgerechnete Flüge rückwirkend.
-3. **Lehrer im Schulpreis** wie in FSM (Schulpreis = Charter + Lehreranteil) – oder Lehrerpreis getrennt?
-4. **Landegebühren brutto oder netto** – in FSM noch zu prüfen.
-5. **Altdaten-Umfang:** alle Flüge/Rechnungen seit 2013 übernehmen (Empfehlung) oder nur offene + letzte
-   Jahre und den Rest als Archiv-PDF?
-6. **Verbindung Buchung ↔ Flug** nur am Flug (`booking_id`) – Empfehlung: ja.
+| # | Frage | Stand |
+|---|---|---|
+| 1 | Eigene Kundentabelle oder Accounts erweitern | **offen** – Für und Wider in Abschnitt 10.1; wegen des Rechnungsportals jetzt Empfehlung: Accounts erweitern |
+| 2 | Preise mit Gültigkeitsdatum | **ja** – zusätzlich Preishistorie für alle Produkte aus den Altrechnungen (10.2) |
+| 3 | Lehrer im Schulpreis oder getrennt | **getrennt** (vorläufig; Martin klärt mit Petra und Andreas) (10.3) |
+| 4 | Landegebühren | **komplexes Regelmodell**, Ergebnis immer prüfbar (10.4) |
+| 5 | Altdaten | **alle** Flüge und Rechnungen übernehmen |
+| 6 | Verbindung Buchung ↔ Flug nur am Flug | **ja** |
+| 7 | Rechnungsportal | **neu: ja** – jeder Kunde sieht seine Rechnungen in FlyRes (10.5) |
+
+## 10. Ergänzungen nach Rückmeldung 2026-12-15
+
+### 10.1 Kunden: eigene Tabelle oder Accounts erweitern?
+
+| | A: eigene Tabelle `fres_customer` | B: `FRes_accounts` erweitern |
+|---|---|---|
+| Ein Ort für eine Person | nein – Account und Kunde getrennt, müssen verknüpft und abgeglichen werden (Mail/Adresse doppelt) | **ja** – eine Person, ein Datensatz |
+| Rechnungsportal | Kunde braucht trotzdem einen Login → also doch einen Account | **passt direkt**: jeder Rechnungsempfänger hat einen Account |
+| Kunden ohne Flugbetrieb (Halter, Werkstatt) | einfach | Account mit Zugangsart „nur Rechnungsportal" |
+| Firmen als Kunde | einfach | Feld Firma + Ansprechpartner am Account |
+| Risiko für das Buchungssystem | keins – Accounts bleiben unverändert | mittel – überall, wo Accounts als Piloten gelistet werden (Buchung, Lehrerwahl, Mails, Lizenzen), müssen Portal-Kunden ausgefiltert werden |
+| Doppelte Accounts | stören weniger | **müssen vorher zusammengeführt werden** (bisher zurückgestellt) |
+| Feldlängen | neu festlegbar | Vorname/Name 30 → 60/80, Mail 50 → 254 erweitern |
+
+**Empfehlung jetzt: B (Accounts erweitern)** – vor allem wegen des Rechnungsportals: Wer eine Rechnung
+bekommt, soll sie im Portal sehen, braucht also ohnehin einen Account. Dann ist eine zweite Tabelle nur
+doppelte Pflege. Neues Feld **Zugangsart**: `pilot` (wie heute) · `portal` (nur Rechnungen ansehen, nicht
+buchbar) · `keiner` (Altkunde, kein Login). Die Kundenfelder aus Abschnitt 2 kommen dann als Spalten an
+`FRes_accounts` (bzw. als 1:1-Tabelle `fres_account_billing`, falls die Accounts-Tabelle schlank bleiben
+soll – technisch, für dich unsichtbar). Voraussetzung: doppelte Accounts zusammenführen.
+
+### 10.2 Preise mit Gültigkeit, Preisgruppen und Preishistorie
+
+Alle Preise bekommen „gültig ab"; nichts wird überschrieben. Dazu **Preisgruppen** je Mandant (z. B.
+Standard, Fluglehrer, Halter/Sonderpreis) – Fluglehrer chartern günstiger.
+
+- `fres_price_group` (clientid, name, sort) · Account bekommt `price_group_id`.
+- `fres_aircraft_rate` erhält `price_group_id NULL` (leer = Standard) und `kind`
+  ENUM('charter','school') – je Flugzeug, Preisgruppe, Art und Datum ein Preis.
+- `fres_article_price` (article_id, price_group_id NULL, valid_from, price_net, vat_rate) – der Preis
+  steht nicht mehr direkt am Artikel.
+- Landegebühren haben ihre Gültigkeit im Regelmodell (10.4).
+
+**Preishistorie aus den Altrechnungen** (Auswertung `rechposi` 2013–2026):
+- **Flugzeuge:** 201 Preisstufen erkennbar. Preiserhöhungen meist im April, z. B. D-EREC Ausbildung
+  2,381 → 2,521 (05/2021) → 2,591 (2022) → 2,703 (04/2024) → 2,913 €/Min. netto (03/2026).
+- **Sonderpreise:** einzelne Kunden zahlen deutlich weniger (z. B. 1,2605 €/Min. auf D-EASH, 1,3305 auf
+  D-MHMI) – das sind die Preisgruppen. Die in FSM als Lehrer markierten Kunden zahlten 2026 beim Chartern
+  den normalen Preis; der Lehrerpreis ist in den FSM-Daten also nicht sauber erkennbar → beim Import mit
+  dir festlegen.
+- **Artikel:** Rechnungspositionen sind meist **Freitext** (10.164 verschiedene Texte). 189 Artikel mit
+  mindestens 5 Verkäufen haben eine erkennbare Preisänderung, z. B. Mechaniker 29 → 35 → 39 → 45 → 49 €/h,
+  Techniker 55 → 59 → 65 → 69 €/h.
+- Vorgehen beim Import: Werkzeug schlägt die Preisstufen je Flugzeug/Artikel vor (Zeitraum, Preis, Anzahl
+  Verkäufe), du bestätigst oder korrigierst; Einzelfälle unter 5 Verkäufen werden nicht als Preis angelegt.
+
+### 10.3 Lehrer getrennt abrechnen (vorläufig)
+
+- `fres_instructor_rate` (clientid, instructor_account_id NULL = alle Lehrer, flight_type_id NULL,
+  valid_from, price_per_min, vat_rate).
+- Schulflug = Flugzeug (eigener Schulpreis oder Charterpreis) + Lehrerminuten × Lehrerpreis als eigene
+  Rechnungsposition (heute steht die Position schon da, nur mit 0 €).
+- Offen bis zur Klärung mit Petra und Andreas: Lehrerpreis einheitlich oder je Lehrer? Flugzeug im
+  Schulflug zum Charterpreis? Lehrerzeit = Flugzeit oder eigene Zeit (Briefing)?
+
+### 10.4 Landegebühren: Regelmodell
+
+Die Gebühr hängt ab von Flugplatz, Flugzeug (Gewicht/MTOW, Lärmschutzklasse), Schule oder Charter,
+Wochentag/Wochenende und Tageszeit. Statt einer festen Tabelle deshalb **Regeln**:
+
+`fres_landing_fee_rule`: clientid, airport_icao, aircraft_id NULL, mtow_from/mtow_to NULL,
+noise_class NULL, rate_kind ('school','charter',NULL = beide), weekdays (Mo–So als Liste), time_from /
+time_to NULL, valid_from / valid_to, price, price_basis ('netto','brutto'), vat_rate, remark.
+Dazu am Flugzeug: `mtow_kg`, `noise_class`.
+
+- Es gilt die **spezifischste** passende Regel (konkretes Flugzeug vor Gewichtsklasse vor „alle").
+- Das Ergebnis ist ein **Vorschlag**: Position wird als „Landegebühr geprüft: nein" angelegt, die
+  Buchhaltung kann den Betrag vor dem Abschließen ändern; jede Änderung wird protokolliert.
+- Keine Regel gefunden → Position mit 0 € und deutlichem Hinweis, Rechnung lässt sich so nicht abschließen.
+
+FSM-Befund (Landungen 2026): Die FSM-Tabelle ist **netto** (261 Positionen = Tabellenpreis netto, nur 7
+passen zu brutto), aber **330 Positionen weichen ab** und 52 Plätze fehlen in der Tabelle – die Buchhaltung
+korrigiert also heute schon von Hand. Bestätigt den Ansatz „Regel + Prüfung". FSM kennt nur
+Wochentag/Wochenende; die Felder für Tageszeit, Lärmschutz und Festpreis sind dort leer.
+
+### 10.5 Rechnungsportal
+
+Jeder Kunde sieht in FlyRes (Web und iPhone-App) **seine** Rechnungen: Liste, PDF/E-Rechnung
+herunterladen, Status offen/bezahlt, Kontostand. Neue Rechnung → Mail mit Hinweis und Link (Anhang
+optional, je Kunde einstellbar) statt Rechnung im Anhang.
+
+- `fres_invoice_dispatch` bekommt `channel` ('mail','portal') und die Tabelle `fres_invoice_access`
+  (invoice_id, account_id, viewed_at, downloaded_at) – Nachweis, dass die Rechnung bereitgestellt und
+  abgerufen wurde.
+- Zugriff nur auf eigene Rechnungen (Mandant + Account), eigene Tests wie bei der Mandantentrennung.
+- Mit Steuerberater klären: Reicht die Bereitstellung im Portal als Zugang der Rechnung (bei E-Rechnungen
+  an Firmen muss der Empfänger zustimmen)?
+
+### 10.6 Erklärung zu Punkt 6 (Buchung ↔ Flug)
+
+Eine Reservierung (Buchung) und ein tatsächlicher Flug sind zwei Dinge: Man reserviert 10–12 Uhr, fliegt
+aber 10:20–11:35 – oder fliegt ohne Reservierung (heute bei einem Drittel der Flüge). Die Frage war nur,
+**wo** die Verbindung gespeichert wird: am Flug („dieser Flug gehört zu Buchung 4711") oder zusätzlich an
+der Buchung. Empfehlung: nur am Flug. Die Buchung zeigt trotzdem „geflogen" an, weil FlyRes nachsieht,
+ob es einen Flug zu ihr gibt. Für dich ändert sich dadurch nichts – es ist eine technische Detailfrage.
