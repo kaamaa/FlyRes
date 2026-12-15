@@ -10,6 +10,9 @@
    
 
 parameters:
+    # Backup-Meldungen (app:backup, docs/backup.md) – ueberschreibbar per BACKUP_REPORT / BACKUP_REPORT_ERRORS in .env
+    backup_report_default: daily
+    backup_report_errors_default: '1'
     locale: de_DE
     app_version: '8.1'
     program_version: 'FlyRes %app_version%'

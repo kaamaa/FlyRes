@@ -16,8 +16,23 @@ kennt. Der Quellcode liegt vollständig auf GitHub, hochgeladene Dateien gibt es
    verschlüsselt nach `…/audit/`. Die bleiben alle erhalten.
 3. **Aufräumen:** Es bleiben die letzten 14 Tage, je Woche der neueste Stand der letzten 8 Wochen und je
    Monat der neueste der letzten 12 Monate (src/Backup/RetentionPolicy.php).
-4. **Kontrollmail** an `BACKUP_REPORT_MAIL`: „FlyRes-Backup OK – … (5,1 MB)" oder „FEHLGESCHLAGEN" mit
-   Fehlertext. **Kommt morgens keine Mail, ist das Backup nicht gelaufen.**
+4. **Meldung** an `BACKUP_REPORT_MAIL` – siehe „Benachrichtigungen".
+
+## Benachrichtigungen (einstellbar in der Server-`.env`)
+
+| Zeile | Werte | Bedeutung |
+|---|---|---|
+| `BACKUP_REPORT` | `daily` (Standard), `weekly`, `monthly`, `off` | Bericht über alle Läufe seit dem letzten Bericht: Anzahl OK/fehlgeschlagen, Tage **ganz ohne** Lauf, letzte Backup-Größe. `weekly` kommt mit dem ersten Lauf der Woche (Montag früh), `monthly` mit dem ersten Lauf des Monats. |
+| `BACKUP_REPORT_ERRORS` | `1` (Standard), `0` | `1` = bei einem Fehler **sofort** eine Mail, egal wie der Bericht eingestellt ist – und eine Entwarnung („wieder OK"), sobald es wieder klappt. `0` = Fehler erscheinen nur im nächsten Bericht. |
+
+Fehlen die Zeilen, gilt: täglicher Bericht + Fehler sofort. Treffen Fehler und Bericht zusammen, kommt
+**eine** Mail. Geht eine Mail nicht raus, wird der Bericht beim nächsten Lauf nachgeholt.
+
+**Achtung bei `weekly`/`monthly`:** Läuft die Aufgabe gar nicht mehr (in Plesk deaktiviert, Server weg),
+kann FlyRes das selbst nicht melden – das merkst du erst, wenn der Bericht ausbleibt. Darum in der
+Plesk-Aufgabe zusätzlich „Benachrichtigen: Nur Fehler" einstellen (fängt Abstürze von PHP selbst ab).
+
+Zum Ausprobieren: `php bin/console app:backup --bericht` schickt den Bericht sofort.
 
 Auf dem Server bleibt nichts liegen (Zwischendateien in `var/backup-tmp` werden immer gelöscht).
 
@@ -84,7 +99,11 @@ BACKUP_DROPBOX_APP_KEY=…
 BACKUP_DROPBOX_APP_SECRET=…
 BACKUP_DROPBOX_REFRESH_TOKEN=…
 BACKUP_REPORT_MAIL=deine@adresse.de
+BACKUP_REPORT=weekly
+BACKUP_REPORT_ERRORS=1
 ```
+
+(Die letzten beiden nur, wenn du nicht den täglichen Bericht willst.)
 
 Danach `var/cache/prod` leeren. Die beiden Dateien `~/flyres-*.txt` auf dem Mac löschen.
 
@@ -92,12 +111,13 @@ Danach `var/cache/prod` leeren. Die beiden Dateien `~/flyres-*.txt` auf dem Mac 
 
 Plesk → Websites & Domains → **Geplante Aufgaben** → Aufgabe hinzufügen:
 
-- Art: **PHP-Skript ausführen**
-- Skriptpfad: `…/bin/console` (im FlyRes-Ordner)
-- Argumente: `app:backup --env=prod`
-- PHP-Version: dieselbe wie die Website (8.5)
-- Ausführen: **täglich**, z. B. 03:00
-- Benachrichtigung: „Bei Fehlern" an dich
+- Aufgabentyp: **PHP-Skript ausführen**
+- Skriptpfad: `flyres.flugschule-worms.de/bin/console` (über das Ordner-Symbol auswählbar)
+- mit Argumenten: `app:backup --env=prod`
+- PHP-Version: **8.5** – Plesk schlägt 7.4 vor, damit startet FlyRes nicht!
+- Ausführen: **Täglich** um **03:00**
+- Beschreibung: `FlyRes Datenbank-Backup nach Dropbox`
+- Benachrichtigen: **Nur Fehler** (nicht „Jedes Mal" – die Mails schickt FlyRes selbst)
 
 Einmal mit **Jetzt ausführen** testen → Kontrollmail muss kommen.
 
