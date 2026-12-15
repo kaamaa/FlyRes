@@ -383,7 +383,7 @@
       </tr>
     {% endfor %}
   </table>
-  <div class="sys-hint">{{ backup.files|length }} Backups, zusammen {{ (backup.totalBytes / 1048576)|number_format(1, ',', '.') }} MB ·
+  <div class="sys-hint">{{ backup.files|length }} {{ backup.files|length == 1 ? "Backup" : "Backups" }}, zusammen {{ (backup.totalBytes / 1048576)|number_format(1, ',', '.') }} MB ·
     Ablage auf dem Server: <span class="sys-mono">{{ backup.dir }}</span> · Die Dateien sind unverschlüsselt – heruntergeladene bitte sicher aufbewahren.</div>
 {% else %}
   <div class="sys-card"><div class="sys-hint" style="margin:0;">Noch kein Backup auf dem Server. Mit „Backup jetzt erstellen" kannst du sofort eins anlegen.</div></div>
