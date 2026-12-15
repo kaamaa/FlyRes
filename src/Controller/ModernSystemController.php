@@ -24,8 +24,7 @@ class ModernSystemController extends AbstractController
 {
     /** Diagnose-Uebersicht. */
     public function system(Request $request, EntityManagerInterface $em, \App\Service\LicenceTypeUsageProvider $lictypeUsage,
-        \App\Backup\BackupSettings $backupSettings, \App\Backup\BackupLog $backupLog,
-        #[\Symfony\Component\DependencyInjection\Attribute\Autowire('%app.public_url%')] string $publicUrl): Response
+        \App\Backup\BackupSettings $backupSettings, \App\Backup\BackupRunner $backupRunner): Response
     {
         $controllerStart = microtime(true);   // fuer die Zeitmessung: Zeit bis hierher = Grundlast
         // Die komplette Diagnose ist ausschliesslich fuer Global-System-Admins.
@@ -50,190 +49,98 @@ class ModernSystemController extends AbstractController
             'audit'        => $tab === 'audit'    ? $this->readAuditLog()        : null,
             'errors'       => $tab === 'error'    ? $this->readErrorLog()        : null,
             'maillog'      => $tab === 'mail'     ? $this->readMailLog()         : null,
-            'backup'       => $tab === 'backup'   ? $this->collectBackup($backupSettings, $backupLog, $publicUrl) : null,
+            'backup'       => $tab === 'backup'   ? $this->collectBackup($backupSettings, $backupRunner) : null,
         ]);
     }
 
     /**
-     * Einstellungen der Backup-Meldungen speichern (Reiter "Backup"). Nur Global-Admin.
+     * Backup-Einstellungen speichern (Reiter "Backup"). Nur Global-Admin.
      * POST -> CsrfOriginSubscriber.
      */
     public function backupSettingsSave(Request $request, \App\Backup\BackupSettings $settings, \App\Service\AuditLogger $audit): Response
     {
         $this->denyAccessUnlessGranted('ROLE_GLOBAL_ADMIN');
 
-        $mail   = (string) $request->request->get('report_mail', '');
-        $mode   = (string) $request->request->get('report_mode', '');
-        $errors = $request->request->getBoolean('report_errors');
-        $errs   = $settings->save($mail, $mode, $errors, $this->getUser()?->getUserIdentifier());
+        $r = $request->request;
+        $values = [
+            'enabled' => $r->getBoolean('enabled'),
+            'hour'    => (string) $r->get('hour', ''),
+            'keep'    => (string) $r->get('keep_days', ''),
+            'mail'    => (string) $r->get('report_mail', ''),
+            'mode'    => (string) $r->get('report_mode', ''),
+            'errors'  => $r->getBoolean('report_errors'),
+        ];
+        $errs = $settings->save($values['enabled'], $values['hour'], $values['keep'], $values['mail'], $values['mode'], $values['errors'],
+            $this->getUser()?->getUserIdentifier());
 
         if ($errs) {
             foreach ($errs as $e) {
                 $this->addFlash('err', $e);
             }
         } else {
-            $audit->log('backup.settings', ['mail' => trim($mail), 'mode' => $mode, 'errors' => $errors]);
+            $values['mail'] = trim($values['mail']);
+            $audit->log('backup.settings', $values);
             $this->addFlash('ok', 'Backup-Einstellungen gespeichert.');
         }
 
         return $this->redirectToRoute('modern_system', ['tab' => 'backup']);
     }
 
-    /**
-     * Neues Schluesselpaar: das Schloss (oeffentlich) wird gespeichert, der geheime Schluessel
-     * nur EINMAL in dieser Antwort angezeigt und nirgends abgelegt. Gibt es schon ein Schloss,
-     * muss bestaetigt werden, dass aeltere Backups weiter den alten Schluessel brauchen.
-     */
-    public function backupKeyGenerate(Request $request, \App\Backup\BackupSettings $settings, \App\Service\AuditLogger $audit): Response
+    /** "Backup jetzt erstellen" – z. B. vor einem Update. Legt die Datei wie nachts auf dem Server ab. */
+    public function backupRun(\App\Backup\BackupRunner $runner): Response
+    {
+        $this->denyAccessUnlessGranted('ROLE_GLOBAL_ADMIN');
+        @set_time_limit(600);
+
+        $result = $runner->run(\App\Backup\BackupRunner::TRIGGER_MANUAL);
+        if ($result['ok']) {
+            $this->addFlash('ok', 'Backup erstellt: ' . $result['file'] . '.');
+        } else {
+            $this->addFlash('err', 'Backup fehlgeschlagen: ' . $result['error']);
+        }
+
+        return $this->redirectToRoute('modern_system', ['tab' => 'backup']);
+    }
+
+    /** Ein vorhandenes Backup herunterladen. Nur gueltige Backup-Namen (Route + BackupRunner::path). */
+    public function backupFile(string $name, \App\Backup\BackupRunner $runner, \App\Service\AuditLogger $audit): Response
     {
         $this->denyAccessUnlessGranted('ROLE_GLOBAL_ADMIN');
 
-        if ($settings->publicKey() !== '' && !$request->request->getBoolean('replace')) {
-            $this->addFlash('err', 'Es gibt schon einen Schlüssel. Zum Ersetzen bitte den Haken setzen – ältere Backups lassen sich danach nur noch mit dem alten Schlüssel öffnen.');
-
-            return $this->redirectToRoute('modern_system', ['tab' => 'backup']);
+        $path = $runner->path($name);
+        if ($path === null) {
+            throw $this->createNotFoundException('Backup nicht gefunden.');
         }
-        $replaced = $settings->publicKey() !== '';
-        $keys = \App\Backup\BackupCrypto::keypair();
-        $settings->setPublicKey($keys['public'], $this->getUser()?->getUserIdentifier());
-        $audit->log('backup.key_created', ['replaced' => $replaced, 'fingerprint' => substr(hash('sha256', $keys['public']), 0, 12)]);
+        $audit->log('backup.download', ['file' => $name]);
 
-        $response = $this->render('modern/backup_key.html.twig', [
-            'secret'      => $keys['secret'],
-            'fingerprint' => substr(hash('sha256', $keys['public']), 0, 12),
-            'created'     => new \DateTimeImmutable(),
-            'replaced'    => $replaced,
-        ]);
-        $response->headers->set('Cache-Control', 'no-store, private');
+        $response = new \Symfony\Component\HttpFoundation\BinaryFileResponse($path);
+        $response->headers->set('Content-Type', 'application/gzip');
+        $response->setContentDisposition(ResponseHeaderBag::DISPOSITION_ATTACHMENT, $name);
 
         return $response;
     }
 
-    /** Verschluesselung ausschalten: Schloss entfernen, kuenftige Backups wieder unverschluesselt. */
-    public function backupKeyRemove(\App\Backup\BackupSettings $settings, \App\Service\AuditLogger $audit): Response
+    /** Einstellungen, vorhandene Backups und letzte Laeufe fuer den Reiter "Backup". */
+    private function collectBackup(\App\Backup\BackupSettings $settings, \App\Backup\BackupRunner $runner): array
     {
-        $this->denyAccessUnlessGranted('ROLE_GLOBAL_ADMIN');
-
-        $settings->clearPublicKey();
-        $audit->log('backup.key_removed');
-        $this->addFlash('ok', 'Verschlüsselung ausgeschaltet. Bereits verschlüsselte Backups brauchen weiter deinen Schlüssel.');
-
-        return $this->redirectToRoute('modern_system', ['tab' => 'backup']);
-    }
-
-    /**
-     * Startet "Mit Dropbox verbinden": zur Dropbox-Freigabeseite schicken (PKCE).
-     * App key: fest eingebaute FlyRes-Backup-App (BackupSettings::DROPBOX_APP_KEY), wie bei Plesk.
-     */
-    public function backupDropboxConnect(Request $request, \App\Backup\DropboxApi $api, \App\Backup\BackupSettings $settings,
-        #[\Symfony\Component\DependencyInjection\Attribute\Autowire('%app.public_url%')] string $publicUrl): Response
-    {
-        $this->denyAccessUnlessGranted('ROLE_GLOBAL_ADMIN');
-
-        $appKey = trim((string) $request->request->get('app_key', '')) ?: $settings->dropboxAppKey();
-        if (!preg_match('/^[a-z0-9]{8,40}$/', $appKey)) {
-            $this->addFlash('err', 'Bitte den „App key" aus der Dropbox-App eintragen (Reiter Settings, Buchstaben und Ziffern).');
-
-            return $this->redirectToRoute('modern_system', ['tab' => 'backup']);
-        }
-        $state    = bin2hex(random_bytes(16));
-        $verifier = rtrim(strtr(base64_encode(random_bytes(48)), '+/', '-_'), '=');
-        $request->getSession()->set('backup_dropbox_oauth', ['state' => $state, 'verifier' => $verifier, 'appKey' => $appKey]);
-
-        return $this->redirect($api->authorizeUrl($appKey, self::dropboxRedirectUri($publicUrl), $state, $verifier));
-    }
-
-    /** Rueckkehr von Dropbox: Code gegen dauerhaften Zugang tauschen, Konto anzeigen. */
-    public function backupDropboxCallback(Request $request, \App\Backup\DropboxApi $api, \App\Backup\BackupSettings $settings,
-        \App\Service\AuditLogger $audit,
-        #[\Symfony\Component\DependencyInjection\Attribute\Autowire('%app.public_url%')] string $publicUrl): Response
-    {
-        $this->denyAccessUnlessGranted('ROLE_GLOBAL_ADMIN');
-
-        $session = $request->getSession();
-        $pending = $session->get('backup_dropbox_oauth');
-        $session->remove('backup_dropbox_oauth');
-        $back = $this->redirectToRoute('modern_system', ['tab' => 'backup']);
-
-        if ($request->query->get('error')) {
-            $this->addFlash('err', 'Dropbox-Verbindung abgebrochen – es wurde nichts geändert.');
-
-            return $back;
-        }
-        if (!is_array($pending) || !hash_equals($pending['state'], (string) $request->query->get('state', ''))) {
-            $this->addFlash('err', 'Die Rückmeldung von Dropbox passt nicht zu dieser Sitzung. Bitte noch einmal „Mit Dropbox verbinden" klicken.');
-
-            return $back;
-        }
-        try {
-            $refresh = $api->exchangeCode($pending['appKey'], (string) $request->query->get('code', ''), $pending['verifier'], self::dropboxRedirectUri($publicUrl));
-            $account = $api->accountLabel($api->accessToken($pending['appKey'], $refresh));
-        } catch (\Throwable $e) {
-            $this->addFlash('err', 'Dropbox-Verbindung fehlgeschlagen: ' . $e->getMessage());
-
-            return $back;
-        }
-        $settings->setDropbox($pending['appKey'], $refresh, $account, $this->getUser()?->getUserIdentifier());
-        $audit->log('backup.dropbox_connected', ['account' => $account]);
-        $this->addFlash('ok', 'Dropbox ist verbunden' . ($account !== '' ? ' (' . $account . ')' : '') . '.');
-
-        return $back;
-    }
-
-    /** Verbindung trennen: Zugang bei Dropbox widerrufen (so gut es geht) und hier loeschen. */
-    public function backupDropboxDisconnect(\App\Backup\DropboxApi $api, \App\Backup\BackupSettings $settings, \App\Service\AuditLogger $audit): Response
-    {
-        $this->denyAccessUnlessGranted('ROLE_GLOBAL_ADMIN');
-
-        if ($settings->dropboxRefreshToken() !== '') {
-            try {
-                $api->revoke($api->accessToken($settings->dropboxAppKey(), $settings->dropboxRefreshToken()));
-            } catch (\Throwable) {
-                // schon widerrufen oder App geloescht – hier trotzdem trennen
-            }
-        }
-        $settings->clearDropbox();
-        $audit->log('backup.dropbox_disconnected');
-        $this->addFlash('ok', 'Dropbox-Verbindung getrennt. Die Backups bleiben in deiner Dropbox liegen.');
-
-        return $this->redirectToRoute('modern_system', ['tab' => 'backup']);
-    }
-
-    /** Ruecksprung-Adresse fuer Dropbox; muss in der Dropbox-App unter "Redirect URIs" stehen. */
-    private static function dropboxRedirectUri(string $publicUrl): string
-    {
-        return rtrim($publicUrl, '/') . '/web/system/backup/dropbox-verbunden';
-    }
-
-    /** Einstellungen, Einrichtungsstand und letzte Laeufe fuer den Reiter "Backup". */
-    private function collectBackup(\App\Backup\BackupSettings $settings, \App\Backup\BackupLog $log, string $publicUrl): array
-    {
-        $state = $log->load();
-        $runs  = array_reverse(array_slice($state['runs'], -14));
+        $state = $runner->state();
+        $files = $runner->files();
 
         return [
+            'enabled'    => $settings->enabled(),
+            'hour'       => $settings->hour(),
+            'keep'       => $settings->keepDays(),
+            'maxKeep'    => \App\Backup\BackupSettings::MAX_KEEP,
             'mail'       => $settings->reportMail(),
             'mode'       => $settings->reportMode(),
             'errors'     => $settings->reportErrors(),
             'modes'      => \App\Backup\BackupSettings::REPORT_MODES,
             'lastChange' => $settings->lastChange(),
-            'key'        => $settings->publicKey() !== '' ? [
-                'meta'        => $settings->publicKeyMeta(),
-                'fingerprint' => substr(hash('sha256', $settings->publicKey()), 0, 12),
-            ] : null,
-            'dropbox'    => [
-                'connected'   => $settings->dropboxRefreshToken() !== '',
-                'account'     => $settings->dropboxAccount(),
-                'appKey'      => $settings->dropboxAppKey(),
-                'meta'        => $settings->dropboxMeta(),
-                'redirectUri' => self::dropboxRedirectUri($publicUrl),
-            ],
-            'extensions' => [
-                'sodium' => extension_loaded('sodium'),
-                'zlib'   => extension_loaded('zlib'),
-                'curl'   => extension_loaded('curl'),
-            ],
-            'runs'       => $runs,
+            'files'      => $files,
+            'totalBytes' => array_sum(array_column($files, 'bytes')),
+            'dir'        => $runner->dir(),
+            'zlib'       => extension_loaded('zlib'),
+            'runs'       => array_reverse(array_slice($state['runs'], -14)),
             'lastReport' => $state['lastReport'] ?? null,
         ];
     }

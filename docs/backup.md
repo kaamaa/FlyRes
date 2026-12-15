@@ -1,123 +1,108 @@
-# Tägliches Backup (Datenbank + Audit-Log → Dropbox)
+# Tägliches Datenbank-Backup
 
-Stand: 2026-12-15. Befehl `app:backup` (src/Command/BackupCommand.php).
+Stand: 2026-12-15. Befehl `app:backup` (src/Command/BackupCommand.php), Arbeit in src/Backup/BackupRunner.php.
 
 ## Warum ein eigenes Backup?
 
 Die Plesk-Datensicherung (landet in `Dropbox/Apps/plesk-backup/`) enthält **keine Datenbank**: Die
 FlyRes-Datenbank läuft auf einem eigenen MySQL-Server (Windows), den Plesk nicht als Teil des Abos
-kennt. Der Quellcode liegt vollständig auf GitHub, hochgeladene Dateien gibt es in FlyRes nicht.
+kennt. Die **Dateien** des FlyRes-Ordners sichert Plesk dagegen vollständig mit (geprüft 2026-12-15:
+`flyres.flugschule-worms.de/var/log/audit-*.log` ist im Plesk-Backup enthalten).
 
-## Was passiert jede Nacht?
+## Der Weg: FlyRes legt ab, Plesk bringt es nach Dropbox
 
-1. Die **ganze Datenbank** wird exportiert (wie „Backup herunterladen" im System-Bereich), komprimiert und
-   nach `Dropbox/Apps/FlyRes-Backup/db/flyres-db-JJJJ-MM-TT_HHMM.sql.gz` geladen (`.sql.gz.enc`, falls verschlüsselt).
-2. **Audit-Logs** abgeschlossener Tage (`var/log/audit-JJJJ-MM-TT.log`), die dort noch fehlen, kommen
-   nach `…/audit/`. Die bleiben alle erhalten.
-3. **Aufräumen:** Es bleiben die letzten 14 Tage, je Woche der neueste Stand der letzten 8 Wochen und je
-   Monat der neueste der letzten 12 Monate (src/Backup/RetentionPolicy.php).
-4. **Meldung** per Mail – siehe „Benachrichtigungen".
+1. FlyRes exportiert die **ganze Datenbank** (wie der Direkt-Export im System-Bereich), komprimiert sie und
+   legt sie als `var/backups/flyres-db-JJJJ-MM-TT_HHMMSS.sql.gz` im FlyRes-Ordner auf dem Server ab.
+2. Die **Plesk-Datensicherung** nimmt den FlyRes-Ordner samt `var/backups` mit nach Dropbox. Dafür muss in
+   Dropbox nichts eingerichtet werden – die Verbindung von Plesk zu Dropbox gibt es schon.
 
-## Benachrichtigungen (System-Bereich → Reiter „Backup")
+Entschieden mit Martin am 2026-12-15. Vorher gab es eine eigene Dropbox-App „FlyRes-Backup" mit „Mit
+Dropbox verbinden"; Dropbox hat die App gesperrt („Diese App ist zurzeit deaktiviert"), und eine eigene
+App ist für einen einzelnen Betreiber zu aufwendig. Plesk kann das in einem Klick, weil Plesk seine von
+Dropbox freigegebene App mitbringt – die dürfen wir nicht mitbenutzen. Verschlüsselung entfällt damit
+ebenfalls: Die Dateien liegen wie die übrige Plesk-Sicherung (inkl. `.env`) unverschlüsselt in derselben
+Dropbox. Schutz = Dropbox-Konto mit Zwei-Faktor-Anmeldung.
 
-Nur für Global-Admins. Gespeichert in der Tabelle `fres_setting` (sql/2026-12-einstellungen.sql).
+Audit-Logs (`var/log/audit-*.log`) werden nicht gesondert gesichert – sie liegen ohnehin im FlyRes-Ordner
+und werden nie automatisch gelöscht, Plesk sichert sie also mit.
 
-| Feld | Werte | Bedeutung |
+### Keine halben Dateien, Reihenfolge egal
+
+FlyRes schreibt erst in `.flyres-db-….part`, prüft die Datei (entpackte Länge = geschriebene Länge) und
+benennt sie dann in einem Schritt um. Die Plesk-Sicherung sieht also nie eine halbe Datei, egal wann sie
+läuft. Läuft FlyRes **vor** Plesk, ist Dropbox tagesaktuell; sonst hinkt Dropbox einen Tag hinterher.
+Darum die Uhrzeit früh in der Nacht wählen.
+
+## Einstellungen (Diagnose → Backup, nur Global-Admin)
+
+Gespeichert in der Tabelle `fres_setting` (sql/2026-12-einstellungen.sql).
+
+| Feld | Werte (Standard) | Bedeutung |
 |---|---|---|
+| Backup | an (Standard) / aus | Aus = der Zeitplan tut nichts; „Backup jetzt erstellen" geht trotzdem. |
+| Uhrzeit | volle Stunde (02:00) | Ab dieser Stunde läuft das tägliche Backup (siehe Zeitplan). |
+| Aufbewahren | 1–90 Tage (14) | Alle Backups der letzten N **Tage mit Backup** bleiben auf dem Server. Fällt das Backup aus, verschwinden die alten nicht. Wie lange Dropbox Stände hat, bestimmt die Plesk-Sicherung. |
 | Empfänger | eine Mail-Adresse | Leer = es gehen **keine** Mails raus (Hinweis auf der Seite). |
-| Bericht | Täglich (Standard), Wöchentlich (montags), Monatlich (am 1.), Kein Bericht | Bericht über alle Läufe seit dem letzten Bericht: Anzahl OK/fehlgeschlagen, Tage **ganz ohne** Lauf, letzte Backup-Größe. Kommt mit dem ersten Lauf der Woche bzw. des Monats. |
-| Fehler sofort melden | an (Standard) / aus | An = bei einem Fehler **sofort** eine Mail, egal wie der Bericht eingestellt ist – und eine Entwarnung („wieder OK"), sobald es wieder klappt. Aus = Fehler erscheinen nur im nächsten Bericht. |
+| Bericht | Täglich (Standard), Wöchentlich (montags), Monatlich (am 1.), Kein Bericht | Bericht über alle Läufe seit dem letzten Bericht: Anzahl OK/fehlgeschlagen, Tage **ohne** Backup, letzte Größe. Höchstens einer pro Tag. |
+| Fehler sofort melden | an (Standard) / aus | Fehler-Mail sofort (höchstens eine pro Tag), „wieder OK", sobald es klappt. Aus = nur im Bericht. |
 
-Treffen Fehler und Bericht zusammen, kommt **eine** Mail. Geht eine Mail nicht raus, wird der Bericht beim
-nächsten Lauf nachgeholt. Ist die Datenbank selbst nicht erreichbar, nimmt das Backup die beim letzten
-Lauf gelesenen Einstellungen (im Laufprotokoll gemerkt).
+Außerdem im Reiter: **Backup jetzt erstellen** (z. B. vor einem Update; legt die Datei wie nachts ab, keine
+Mail, in „Letzte Läufe" als „von Hand"), die **vorhandenen Backups** mit Download, die letzten 14 Läufe und
+der Direkt-Export als `.sql` ohne Ablage.
 
-Der Reiter enthält außerdem die Einrichtung (Schlüssel, Dropbox), die letzten 14 Läufe und den
-unverschlüsselten Download.
+## Zeitplan
 
-**Achtung bei wöchentlich/monatlich:** Läuft die Aufgabe gar nicht mehr (in Plesk deaktiviert, Server weg),
-kann FlyRes das selbst nicht melden – das merkst du erst, wenn der Bericht ausbleibt. Darum in der
-Plesk-Aufgabe zusätzlich „Benachrichtigen: Nur Fehler" einstellen (fängt Abstürze von PHP selbst ab).
+Plesk ruft `app:backup` **stündlich** auf; FlyRes entscheidet selbst (`BackupRunner::isDue`):
 
-Zum Ausprobieren: `php bin/console app:backup --bericht` schickt den Bericht sofort.
+- ab der eingestellten Stunde, wenn heute noch kein Backup nach Zeitplan geklappt hat;
+- schlägt es fehl, nächste Stunde erneut – höchstens **3 Versuche** pro Tag;
+- von Hand erstellte Backups zählen nicht mit;
+- ist nichts zu tun, endet der Befehl still mit Code 0 (Plesk „Nur Fehler" bleibt ruhig).
 
-Auf dem Server bleibt nichts liegen (Zwischendateien in `var/backup-tmp` werden immer gelöscht).
+Die Uhrzeit wird also nur noch in FlyRes geändert, nie in Plesk. Ist die Datenbank nicht erreichbar,
+gelten die beim letzten Lauf gemerkten Einstellungen (Laufprotokoll `var/backup-tmp/state-prod.json`);
+das Backup schlägt dann fehl und meldet das.
 
-## Verschlüsselung (optional, ab Werk aus)
+Von Hand: `php bin/console app:backup --sofort` (zählt wie ein Lauf nach Zeitplan), `--bericht` schickt den
+Bericht sofort, `--no-mail` ganz ohne Mail, `-v` sagt, warum nichts zu tun war.
 
-- **Aus (Standard, wie die Plesk-Sicherung):** Die Backups liegen als `.sql.gz` in der Dropbox. Geschützt
-  durch das Dropbox-Konto – dort die Zwei-Faktor-Anmeldung einschalten. Entschieden mit Martin am
-  2026-12-15, weil die Einrichtung mit Schlüssel zu aufwendig war und die Plesk-Sicherung (inkl. `.env`)
-  ohnehin unverschlüsselt in derselben Dropbox liegt.
-- **An:** „Zusätzlich verschlüsseln" → „Schlüssel erzeugen". FlyRes speichert nur den öffentlichen Teil
-  (das „Schloss"); der geheime Schlüssel wird **einmal** angezeigt und nirgends gespeichert. Dateien
-  heißen dann `….sql.gz.enc`. **Ohne den Schlüssel sind diese Backups wertlos.**
-- „Verschlüsselung ausschalten" entfernt nur das Schloss; schon verschlüsselte Backups brauchen weiter
-  den Schlüssel.
+## Plesk: geplante Aufgabe (einmalig)
 
-## Einrichtung (einmalig, in FlyRes)
-
-FlyRes → **Diagnose → Backup**.
-
-### 1. Dropbox verbinden
-
-**„Mit Dropbox verbinden"** → bei Dropbox **Zulassen** → fertig. FlyRes schreibt nur in
-`Dropbox › Apps › FlyRes-Backup`.
-
-Hintergrund: Die Dropbox-App „FlyRes-Backup" (App-Ordner, Berechtigungen `files.metadata.read`,
-`files.content.write`) ist im Dropbox-Konto der Flugschule angelegt; ihr App key steht fest in
-`BackupSettings::DROPBOX_APP_KEY` (wie Plesk seine eigene App mitbringt). Anmeldung per OAuth mit PKCE,
-ohne App secret. In der App muss unter **Einstellungen → OAuth 2 → Weiterleitungs-URIs**
-`https://flyres.flugschule-worms.de/web/system/backup/dropbox-verbunden` stehen, sonst meldet Dropbox
-„Invalid redirect_uri". „Verbindung trennen" widerruft den Zugang; die Backups bleiben liegen.
-
-### 2. Verschlüsselung (optional)
-
-Siehe oben. Für den Normalbetrieb nicht nötig.
-
-### 3. Benachrichtigungen
-
-Empfänger, Bericht-Rhythmus und „Fehler sofort melden" einstellen → **Einstellungen speichern**.
-
-### 4. Plesk: geplante Aufgabe
-
-Plesk → Websites & Domains → **Geplante Aufgaben** → Aufgabe hinzufügen:
+Plesk → Websites & Domains → **Geplante Aufgaben**:
 
 - Aufgabentyp: **PHP-Skript ausführen**
-- Skriptpfad: `flyres.flugschule-worms.de/bin/console` (über das Ordner-Symbol auswählbar)
+- Skriptpfad: `flyres.flugschule-worms.de/bin/console`
 - mit Argumenten: `app:backup --env=prod`
 - PHP-Version: **8.5** – Plesk schlägt 7.4 vor, damit startet FlyRes nicht!
-- Ausführen: **Täglich** um **03:00**
-- Beschreibung: `FlyRes Datenbank-Backup nach Dropbox`
-- Benachrichtigen: **Nur Fehler** (nicht „Jedes Mal" – die Mails schickt FlyRes selbst)
+- Ausführen: **Stündlich** (Minute z. B. 5)
+- Benachrichtigen: **Nur Fehler**
 
-Einmal mit **Jetzt ausführen** testen → Mail muss kommen, unter Diagnose → Backup steht bei „Letzte
-Läufe" ein OK, und in Dropbox liegt unter `Apps/FlyRes-Backup/db/` eine `.enc`-Datei.
+Die Plesk-**Datensicherung** (Websites & Domains → Sichern/Wiederherstellen → Zeitplan) muss die Dateien
+der Domain mitsichern und nach Dropbox gehen – so ist sie seit 2026-12 eingerichtet.
+
+**Achtung bei wöchentlich/monatlich:** Läuft die Aufgabe gar nicht mehr, kann FlyRes das selbst nicht
+melden – das merkst du erst, wenn der Bericht ausbleibt. „Nur Fehler" in Plesk fängt Abstürze von PHP ab.
 
 ## Wiederherstellen
 
-1. Gewünschte Datei aus `Dropbox/Apps/FlyRes-Backup/db/` nehmen (liegt dank Dropbox schon auf dem Mac).
-2. Auspacken:
-   - `….sql.gz` (unverschlüsselt): Doppelklick im Finder oder `gunzip -k <Datei>` → `….sql`
-   - `….sql.gz.enc` (verschlüsselt): `php bin/console app:backup:decrypt -x <Datei>` – fragt den geheimen
-     Schlüssel unsichtbar ab, Ergebnis `….sql` daneben.
+1. Datei holen: im Reiter Backup herunterladen, oder aus der Plesk-Sicherung in
+   `Dropbox/Apps/plesk-backup/…` (Plesk → Sichern/Wiederherstellen → einzelne Dateien wiederherstellen,
+   Pfad `flyres.flugschule-worms.de/var/backups/`).
+2. Auspacken: Doppelklick im Finder oder `gunzip -k <Datei>` → `….sql`.
 3. **Erst in eine leere Test-Datenbank importieren** und prüfen (Anzahl Buchungen, neueste Buchung).
 4. Nur dann in die echte Datenbank: vorher deren aktuellen Stand sichern, dann importieren
    (die Datei enthält `DROP TABLE` + `CREATE TABLE` für jede Tabelle).
 
-Audit-Logs genauso (`…/audit/audit-JJJJ-MM-TT.log.gz[.enc]`).
-
-**Probe-Wiederherstellung etwa vierteljährlich** (Schritte 1–3), damit man im Ernstfall weiß, dass es
-geht und der Schlüssel stimmt.
+**Probe-Wiederherstellung etwa vierteljährlich** (Schritte 1–3), auch einmal aus der Plesk-Sicherung.
 
 ## Fehlersuche
 
-| Meldung in der Mail | Ursache / Abhilfe |
+| Meldung | Ursache / Abhilfe |
 |---|---|
-| `Dropbox ist noch nicht verbunden` | Diagnose → Backup → „Mit Dropbox verbinden" |
-| `PHP-Erweiterung "sodium"/"zlib" fehlt` | beim Hoster aktivieren lassen (System-Bereich zeigt die Erweiterungen) |
-| `Dropbox-Fehler 400/401 … invalid_grant` | Zugang widerrufen oder App gelöscht → unter Diagnose → Backup neu verbinden |
-| beim Verbinden: Dropbox meldet „Invalid redirect_uri" | Redirect URI in der Dropbox-App fehlt oder ist falsch geschrieben (Abschnitt „1. Dropbox verbinden") |
-| `Dropbox-Fehler 409 … insufficient_space` | Dropbox voll |
-| `Ein anderes Backup läuft gerade noch` | zwei Aufgaben gleichzeitig eingerichtet? |
-| keine Mail | Aufgabe in Plesk prüfen („Jetzt ausführen"), Mailversand prüfen |
+| `Backup-Datei laesst sich nicht schreiben` | Rechte auf `var/backups` prüfen, Speicherplatz |
+| `… Speicherplatz auf dem Server voll?` | Platz schaffen, ggf. weniger Tage aufbewahren |
+| `PHP-Erweiterung "zlib" fehlt` | beim Hoster aktivieren lassen |
+| `Ein anderes Backup laeuft gerade noch` | ein Backup dauert länger als eine Stunde oder zwei Aufgaben eingerichtet |
+| Datenbankfehler (Verbindung) | MySQL-Server erreichbar? FlyRes selbst läuft dann auch nicht |
+| keine Mail, kein Lauf | Aufgabe in Plesk prüfen („Jetzt ausführen" mit `-v`), Backup in FlyRes eingeschaltet? |
+| Backup auf dem Server da, aber nicht in Dropbox | Plesk-Datensicherung prüfen (lief sie? sichert sie Dateien?) |

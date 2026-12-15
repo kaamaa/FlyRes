@@ -2,39 +2,53 @@
 
 namespace App\Tests\Integration;
 
-use App\Backup\BackupCrypto;
+use App\Backup\BackupRunner;
 use App\Backup\BackupSettings;
-use App\Backup\BackupStorage;
-use App\Command\BackupCommand;
-use App\Tests\Backup\InMemoryBackupStorage;
 use App\Tests\DatabaseTestCase;
 use Symfony\Bundle\FrameworkBundle\Console\Application;
 use Symfony\Component\Console\Tester\CommandTester;
 
-/** Naechtliches Backup (app:backup) gegen die Test-DB, Ablage im Speicher statt Dropbox. */
+/** Datenbank-Backup (app:backup + Reiter "Backup") gegen die Test-DB, Ablage in var/backups-test. */
 final class BackupCommandTest extends DatabaseTestCase
 {
-    private array $keys;
-    private string $auditFile;
+    private string $dir;
     private string $stateFile;
 
     protected function setUp(): void
     {
         parent::setUp();
-        $this->keys = BackupCrypto::keypair();
-        static::getContainer()->get(BackupSettings::class)->setPublicKey($this->keys['public'], 'test');
-        $this->settings('daily');
-        // Abgeschlossener Audit-Tag (weit in der Vergangenheit, damit nichts Echtes kollidiert)
-        $logs = static::getContainer()->getParameter('kernel.logs_dir');
-        $this->auditFile = $logs . '/audit-2001-02-03.log';
-        file_put_contents($this->auditFile, "{\"message\":\"login.success\"}\n");
+        $this->dir = static::getContainer()->getParameter('app.backup_dir');
+        $this->clearDir();
+        @mkdir($this->dir, 0700, true);
         $this->stateFile = static::getContainer()->getParameter('kernel.project_dir') . '/var/backup-tmp/state-test.json';
         @unlink($this->stateFile);
+        $this->settings('daily');
     }
 
-    private function settings(string $mode, bool $errors = true, string $mail = 'admin@example.com'): void
+    protected function tearDown(): void
     {
-        self::assertSame([], static::getContainer()->get(BackupSettings::class)->save($mail, $mode, $errors, 'test'));
+        $this->clearDir();
+        @unlink($this->stateFile);
+        parent::tearDown();
+    }
+
+    private function clearDir(): void
+    {
+        if (is_dir($this->dir)) {
+            chmod($this->dir, 0700);
+            foreach (scandir($this->dir) as $f) {
+                if ($f !== '.' && $f !== '..') {
+                    unlink($this->dir . '/' . $f);
+                }
+            }
+            rmdir($this->dir);
+        }
+    }
+
+    private function settings(string $mode, bool $errors = true, string $mail = 'admin@example.com', bool $enabled = true, int $hour = 2, int $keep = 14): void
+    {
+        self::assertSame([], static::getContainer()->get(BackupSettings::class)
+            ->save($enabled, (string) $hour, (string) $keep, $mail, $mode, $errors, 'test'));
     }
 
     private function state(array $state): void
@@ -43,106 +57,124 @@ final class BackupCommandTest extends DatabaseTestCase
         file_put_contents($this->stateFile, json_encode($state));
     }
 
-    protected function tearDown(): void
-    {
-        @unlink($this->auditFile);
-        @unlink($this->stateFile);
-        parent::tearDown();
-    }
-
-    private function runBackup(): CommandTester
+    private function runBackup(array $args = ['--sofort' => true]): CommandTester
     {
         $tester = new CommandTester((new Application(static::$kernel))->find('app:backup'));
-        $tester->execute([]);
+        $tester->execute($args, ['capture_stderr_separately' => true]);
 
         return $tester;
     }
 
-    private function storage(): InMemoryBackupStorage
+    private function backups(): array
     {
-        return static::getContainer()->get(BackupStorage::class);
+        return array_values(preg_grep('/^flyres-db-.*\.sql\.gz$/', scandir($this->dir)));
     }
 
-    private function decrypt(string $content): string
+    private function failNextRuns(): void
     {
-        $enc = tempnam(sys_get_temp_dir(), 'frbk');
-        $out = tempnam(sys_get_temp_dir(), 'frbk');
-        file_put_contents($enc, $content);
-        BackupCrypto::decryptFile($enc, $out, $this->keys['secret']);
-        $plain = (string) gzdecode((string) file_get_contents($out));
-        unlink($enc);
-        unlink($out);
-
-        return $plain;
+        chmod($this->dir, 0500);   // Ordner nicht beschreibbar -> Backup schlaegt fehl
     }
 
-    public function testBackupUploadsEncryptedDumpAndAuditAndMailsReport(): void
+    public function testBackupWritesGzipToServerFolderAndMailsReport(): void
     {
         $this->createTenant('Backupverein-XY');
 
         $tester = $this->runBackup();
         self::assertSame(0, $tester->getStatusCode(), $tester->getDisplay());
 
-        $files = $this->storage()->files;
-        $db = array_values(array_filter(array_keys($files), fn ($p) => str_starts_with($p, '/db/flyres-db-')));
-        self::assertCount(1, $db);
-        self::assertStringNotContainsString('Backupverein-XY', $files[$db[0]], 'verschluesselt');
-        $sql = $this->decrypt($files[$db[0]]);
+        $files = $this->backups();
+        self::assertCount(1, $files);
+        $sql = (string) gzdecode((string) file_get_contents($this->dir . '/' . $files[0]));
         self::assertStringContainsString('CREATE TABLE `fres_password_reset`', $sql);
         self::assertStringContainsString('Backupverein-XY', $sql, 'Daten im Dump');
-
-        self::assertArrayHasKey('/audit/audit-2001-02-03.log.gz.enc', $files);
-        self::assertStringContainsString('login.success', $this->decrypt($files['/audit/audit-2001-02-03.log.gz.enc']));
+        self::assertSame([], glob($this->dir . '/.*.part') ?: [], 'keine Zwischendatei');
 
         $mail = self::getMailerMessage();
-        self::assertNotNull($mail);
         self::assertEmailAddressContains($mail, 'To', 'admin@example.com');
         self::assertStringContainsString('FlyRes-Backup OK', (string) $mail->getSubject());
-
-        $tmp = static::getContainer()->getParameter('kernel.project_dir') . '/var/backup-tmp';
-        self::assertSame([], glob($tmp . '/*.gz*') ?: [], 'keine Zwischendateien auf dem Server');
     }
 
-    public function testAuditFileIsNotUploadedTwiceAndOldBackupsArePruned(): void
+    public function testWithoutSofortTheScheduleDecidesAndStaysSilent(): void
     {
-        $storage = $this->storage();
-        $storage->files['/audit/audit-2001-02-03.log.gz.enc'] = 'schon da';
-        for ($i = 20; $i < 60; $i++) {   // 40 alte Tagesstaende ohne Luecke
-            $storage->files['/db/flyres-db-' . date('Y-m-d', strtotime("-$i days")) . '_0300.sql.gz.enc'] = 'alt';
+        $this->settings('daily', true, 'admin@example.com', false);
+        $tester = $this->runBackup([]);
+        self::assertSame(0, $tester->getStatusCode());
+        self::assertSame('', $tester->getDisplay(), 'nichts zu tun -> keine Ausgabe (Plesk bleibt still)');
+        self::assertSame([], $this->backups());
+        self::assertEmailCount(0);
+    }
+
+    public function testIsDueRules(): void
+    {
+        $at = fn (string $t) => new \DateTimeImmutable('2026-12-15 ' . $t);
+        $ok = fn (string $t, string $trigger = 'plan') => ['at' => '2026-12-15 ' . $t, 'ok' => true, 'trigger' => $trigger];
+        $err = fn (string $t) => ['at' => '2026-12-15 ' . $t, 'ok' => false];
+
+        self::assertFalse(BackupRunner::isDue([], true, 2, $at('01:00')), 'vor der Uhrzeit');
+        self::assertTrue(BackupRunner::isDue([], true, 2, $at('02:00')));
+        self::assertTrue(BackupRunner::isDue([], true, 2, $at('14:00')), 'verpasst -> nachholen');
+        self::assertFalse(BackupRunner::isDue([], false, 2, $at('02:00')), 'ausgeschaltet');
+        self::assertFalse(BackupRunner::isDue([$ok('02:00')], true, 2, $at('03:00')), 'heute schon erledigt');
+        self::assertTrue(BackupRunner::isDue([$ok('01:30', 'manuell')], true, 2, $at('02:00')), 'von Hand zaehlt nicht');
+        self::assertTrue(BackupRunner::isDue([$err('02:00'), $err('03:00')], true, 2, $at('04:00')), 'erneut versuchen');
+        self::assertFalse(BackupRunner::isDue([$err('02:00'), $err('03:00'), $err('04:00')], true, 2, $at('05:00')), 'hoechstens 3 Versuche');
+        self::assertTrue(BackupRunner::isDue([['at' => '2026-12-14 02:00', 'ok' => true]], true, 2, $at('02:00')), 'gestern zaehlt nicht');
+    }
+
+    public function testReportDueRules(): void
+    {
+        $mon = new \DateTimeImmutable('2026-12-14 02:00');   // Montag
+        $tue = new \DateTimeImmutable('2026-12-15 02:00');
+        self::assertTrue(BackupRunner::reportDue('daily', '2026-12-14', $tue));
+        self::assertFalse(BackupRunner::reportDue('daily', '2026-12-15', $tue), 'hoechstens einer pro Tag');
+        self::assertTrue(BackupRunner::reportDue('weekly', null, $tue), 'erster Lauf ueberhaupt');
+        self::assertTrue(BackupRunner::reportDue('weekly', '2026-12-08', $mon));
+        self::assertFalse(BackupRunner::reportDue('weekly', '2026-12-14', $tue));
+        self::assertTrue(BackupRunner::reportDue('weekly', '2026-12-08', $tue), 'Montag verpasst -> Dienstag nachholen');
+        self::assertFalse(BackupRunner::reportDue('monthly', '2026-12-01', $tue));
+        self::assertTrue(BackupRunner::reportDue('monthly', '2026-11-30', $tue));
+        self::assertFalse(BackupRunner::reportDue('off', null, $tue));
+    }
+
+    public function testOldBackupsArePrunedByConfiguredDays(): void
+    {
+        $this->settings('daily', true, 'admin@example.com', true, 2, 5);
+        for ($i = 1; $i <= 20; $i++) {
+            touch($this->dir . '/flyres-db-' . date('Y-m-d', strtotime("-$i days")) . '_0200.sql.gz');
         }
+        touch($this->dir . '/fremd.txt');
 
         self::assertSame(0, $this->runBackup()->getStatusCode());
-        self::assertSame('schon da', $storage->files['/audit/audit-2001-02-03.log.gz.enc']);
-        self::assertLessThan(41, count($storage->listNames('/db')), 'alte Staende aufgeraeumt');
+        self::assertCount(5, $this->backups(), 'heute + 4 Tage');
+        self::assertFileExists($this->dir . '/fremd.txt', 'fremde Dateien bleiben');
+        self::assertFileExists($this->dir . '/flyres-db-' . date('Y-m-d', strtotime('-4 days')) . '_0200.sql.gz');
     }
 
-    public function testFailureSendsAlarmMailAndCleansUp(): void
+    public function testFailureAlarmsOncePerDayThenRecovers(): void
     {
-        $this->storage()->failWith = 'Dropbox-Fehler 401: expired_access_token';
-
+        $this->failNextRuns();
         $tester = $this->runBackup();
         self::assertSame(1, $tester->getStatusCode());
+        self::assertStringContainsString('FEHLGESCHLAGEN', $tester->getErrorOutput());
         $mail = self::getMailerMessage();
         self::assertStringContainsString('FEHLGESCHLAGEN', (string) $mail->getSubject());
-        self::assertStringContainsString('expired_access_token', (string) $mail->getTextBody());
+        self::assertStringContainsString('nicht schreiben', (string) $mail->getTextBody());
+        self::assertSame([], glob($this->dir . '/.*.part') ?: []);
 
-        $tmp = static::getContainer()->getParameter('kernel.project_dir') . '/var/backup-tmp';
-        self::assertSame([], glob($tmp . '/*.gz*') ?: []);
-    }
+        // zweiter Fehlversuch am selben Tag: keine weitere Fehler-Mail
+        self::ensureKernelShutdown();
+        $this->client = static::createClient();
+        self::assertSame(1, $this->runBackup()->getStatusCode());
+        self::assertEmailCount(0);
 
-    public function testDownloadInSystemAreaStillWorksAndIsGlobalAdminOnly(): void
-    {
-        $t = $this->createTenant('Downloadverein');
-        $this->loginAs($this->createUser($t, 'sys', ['ROLE_PILOT', 'ROLE_SYSTEM_ADMIN']));
-        $this->client->request('GET', '/web/system/backup');
-        self::assertSame(403, $this->client->getResponse()->getStatusCode());
-
-        $this->loginAs($this->createUser($t, 'global', ['ROLE_PILOT', 'ROLE_GLOBAL_ADMIN']));
-        $this->client->request('GET', '/web/system/backup');
-        self::assertSame(200, $this->client->getResponse()->getStatusCode());
-        $sql = $this->client->getInternalResponse()->getContent();
-        self::assertStringContainsString('CREATE TABLE', $sql);
-        self::assertStringContainsString('Downloadverein', $sql);
+        // klappt wieder -> Entwarnung
+        chmod($this->dir, 0700);
+        self::ensureKernelShutdown();
+        $this->client = static::createClient();
+        $this->settings('weekly');
+        self::assertSame(0, $this->runBackup()->getStatusCode());
+        self::assertEmailCount(1);
+        self::assertStringContainsString('wieder OK', (string) self::getMailerMessage()->getSubject());
     }
 
     public function testWeeklyModeIsQuietOnOkWhenReportWasSentThisWeek(): void
@@ -155,63 +187,43 @@ final class BackupCommandTest extends DatabaseTestCase
         self::assertCount(2, json_decode((string) file_get_contents($this->stateFile), true)['runs'], 'Lauf vermerkt');
     }
 
-    public function testWeeklyModeStillAlarmsImmediatelyOnErrorAndSendsRecovery(): void
-    {
-        $this->settings('weekly');
-        $this->state(['runs' => [], 'lastReport' => date('Y-m-d')]);
-        $this->storage()->failWith = 'Dropbox-Fehler 507';
-
-        self::assertSame(1, $this->runBackup()->getStatusCode());
-        self::assertEmailCount(1);
-        self::assertStringContainsString('FEHLGESCHLAGEN', (string) self::getMailerMessage()->getSubject());
-
-        // naechster Lauf klappt wieder -> Entwarnung, obwohl kein Wochenbericht faellig ist
-        self::ensureKernelShutdown();
-        $this->client = static::createClient();
-        $this->settings('weekly');
-        self::assertSame(0, $this->runBackup()->getStatusCode());
-        self::assertEmailCount(1);
-        self::assertStringContainsString('wieder OK', (string) self::getMailerMessage()->getSubject());
-    }
-
     public function testErrorsCanBeLeftToTheReport(): void
     {
         $this->settings('monthly', false);
         $this->state(['runs' => [], 'lastReport' => date('Y-m-d')]);
-        $this->storage()->failWith = 'Dropbox-Fehler 507';
+        $this->failNextRuns();
 
         self::assertSame(1, $this->runBackup()->getStatusCode());
         self::assertEmailCount(0);
     }
 
-    public function testReportOptionForcesSummaryWithMissedNights(): void
+    public function testReportOptionForcesSummaryWithMissedDays(): void
     {
         $this->settings('monthly');
         $this->state(['runs' => [
-            ['at' => date('Y-m-d', strtotime('-3 days')) . ' 03:00', 'ok' => false, 'bytes' => 0, 'error' => 'Dropbox-Fehler 507'],
+            ['at' => date('Y-m-d', strtotime('-3 days')) . ' 02:00', 'ok' => false, 'bytes' => 0, 'error' => 'Speicher voll'],
         ], 'lastReport' => date('Y-m-d', strtotime('-5 days'))]);
 
-        $tester = new CommandTester((new Application(static::$kernel))->find('app:backup'));
-        $tester->execute(['--bericht' => true]);
+        $this->runBackup(['--sofort' => true, '--bericht' => true]);
 
         $body = (string) self::getMailerMessage()->getTextBody();
         self::assertStringContainsString('2 Laeufe, davon 1 OK und 1 fehlgeschlagen', $body);
-        self::assertStringContainsString('an 3 von 5 Tagen lief gar kein Backup', $body);
-        self::assertStringContainsString('Dropbox-Fehler 507', $body);
+        self::assertStringContainsString('an 4 von 5 Tagen entstand kein Backup', $body);
+        self::assertStringContainsString('Speicher voll', $body);
     }
 
     public function testCurrentSettingsWinAndAreRememberedForWhenTheDatabaseIsDown(): void
     {
-        // Aeltere Einstellung im Protokoll; die aktuelle aus der DB gewinnt und wird fuer den Notfall gemerkt
         $this->state(['runs' => [], 'lastReport' => date('Y-m-d'),
             'settings' => ['mail' => 'notfall@example.com', 'mode' => 'weekly', 'errors' => true]]);
         $this->settings('weekly', true, 'admin@example.com');
-        $this->storage()->failWith = 'Dropbox-Fehler 507';
+        $this->failNextRuns();
 
         self::assertSame(1, $this->runBackup()->getStatusCode());
         self::assertEmailAddressContains(self::getMailerMessage(), 'To', 'admin@example.com', 'aktuelle Einstellung gewinnt');
         $state = json_decode((string) file_get_contents($this->stateFile), true);
         self::assertSame('admin@example.com', $state['settings']['mail'], 'fuer den Notfall gemerkt');
+        self::assertSame(2, $state['settings']['hour']);
     }
 
     public function testNoRecipientMeansNoMail(): void
@@ -221,74 +233,73 @@ final class BackupCommandTest extends DatabaseTestCase
         self::assertEmailCount(0);
     }
 
-    public function testBackupTabShowsSettingsAndGlobalAdminCanSave(): void
+    public function testBackupTabSaveRunAndDownloadAreGlobalAdminOnly(): void
     {
         $t = $this->createTenant('Einstellverein');
+        $origin = ['HTTP_ORIGIN' => 'http://localhost'];
         $this->loginAs($this->createUser($t, 'sys2', ['ROLE_PILOT', 'ROLE_SYSTEM_ADMIN']));
-        $this->client->request('POST', '/web/system/backup-einstellungen', ['report_mail' => 'x@example.com', 'report_mode' => 'off'],
-            [], ['HTTP_ORIGIN' => 'http://localhost']);
+        $this->client->request('POST', '/web/system/backup-einstellungen', ['report_mode' => 'off'], [], $origin);
         self::assertSame(403, $this->client->getResponse()->getStatusCode(), 'nur Global-Admin');
+        $this->client->request('POST', '/web/system/backup/jetzt', [], [], $origin);
+        self::assertSame(403, $this->client->getResponse()->getStatusCode());
+        $this->client->request('GET', '/web/system/backup');
+        self::assertSame(403, $this->client->getResponse()->getStatusCode());
 
         $this->loginAs($this->createUser($t, 'global2', ['ROLE_PILOT', 'ROLE_GLOBAL_ADMIN']));
         $this->client->request('GET', '/web/system?tab=backup');
         self::assertSame(200, $this->client->getResponse()->getStatusCode());
         self::assertSelectorExists('input[name=report_mail][value="admin@example.com"]');
-        self::assertSelectorExists('option[value=daily][selected]');
+        self::assertSelectorExists('select[name=hour] option[value="2"][selected]');
+        self::assertSelectorExists('input[name=keep_days][value="14"]');
+        self::assertSelectorExists('input[name=enabled][checked]');
 
-        $this->client->request('POST', '/web/system/backup-einstellungen',
-            ['report_mail' => ' chef@example.com ', 'report_mode' => 'monthly'], [], ['HTTP_ORIGIN' => 'http://localhost']);
+        // speichern
+        $this->client->request('POST', '/web/system/backup-einstellungen', ['enabled' => '1', 'hour' => '1', 'keep_days' => '30',
+            'report_mail' => ' chef@example.com ', 'report_mode' => 'monthly'], [], $origin);
         self::assertResponseRedirects('/web/system?tab=backup');
         $s = static::getContainer()->get(BackupSettings::class);
-        self::assertSame('chef@example.com', $s->reportMail());
-        self::assertSame('monthly', $s->reportMode());
-        self::assertFalse($s->reportErrors(), 'Haken nicht gesetzt');
+        self::assertSame([true, 1, 30, 'chef@example.com', 'monthly', false],
+            [$s->enabled(), $s->hour(), $s->keepDays(), $s->reportMail(), $s->reportMode(), $s->reportErrors()]);
 
-        $this->client->request('POST', '/web/system/backup-einstellungen',
-            ['report_mail' => 'kein-mail', 'report_mode' => 'weekly', 'report_errors' => '1'], [], ['HTTP_ORIGIN' => 'http://localhost']);
+        // ungueltig -> nichts gespeichert
+        $this->client->request('POST', '/web/system/backup-einstellungen', ['hour' => '25', 'keep_days' => '0',
+            'report_mail' => 'kein-mail', 'report_mode' => 'weekly'], [], $origin);
         $this->client->followRedirect();
-        self::assertSelectorTextContains('.fr-msg.err', 'gültige E-Mail-Adresse');
-        self::assertSame('monthly', $s->reportMode(), 'bei Fehler nichts gespeichert');
-    }
+        $page = (string) $this->client->getResponse()->getContent();
+        self::assertStringContainsString('gültige E-Mail-Adresse', $page);
+        self::assertStringContainsString('1 bis 90 Tage', $page);
+        self::assertTrue($s->enabled(), 'bei Fehler nichts gespeichert');
+        self::assertSame(30, $s->keepDays());
 
-    public function testReportDueRules(): void
-    {
-        $mon = new \DateTimeImmutable('2026-12-14 03:00');   // Montag
-        $tue = new \DateTimeImmutable('2026-12-15 03:00');
-        self::assertTrue(BackupCommand::reportDue('daily', '2026-12-14', $tue));
-        self::assertTrue(BackupCommand::reportDue('weekly', null, $tue), 'erster Lauf ueberhaupt');
-        self::assertTrue(BackupCommand::reportDue('weekly', '2026-12-08', $mon));
-        self::assertFalse(BackupCommand::reportDue('weekly', '2026-12-14', $tue));
-        self::assertTrue(BackupCommand::reportDue('weekly', '2026-12-08', $tue), 'Montag verpasst -> Dienstag nachholen');
-        self::assertFalse(BackupCommand::reportDue('monthly', '2026-12-01', $tue));
-        self::assertTrue(BackupCommand::reportDue('monthly', '2026-11-30', $tue));
-        self::assertFalse(BackupCommand::reportDue('off', null, $tue));
-    }
+        // "Backup jetzt erstellen": Datei entsteht, keine Mail, als "von Hand" vermerkt
+        $this->client->request('POST', '/web/system/backup/jetzt', [], [], $origin);
+        self::assertResponseRedirects('/web/system?tab=backup');
+        self::assertEmailCount(0);
+        $files = $this->backups();
+        self::assertCount(1, $files);
+        $this->client->followRedirect();
+        $page = (string) $this->client->getResponse()->getContent();
+        self::assertStringContainsString('Backup erstellt', $page);
+        self::assertStringContainsString($files[0], $page);
+        self::assertStringContainsString('von Hand', $page);
 
-    public function testWithoutKeyBackupIsPlainGzipLikePlesk(): void
-    {
-        static::getContainer()->get(BackupSettings::class)->clearPublicKey();
-        $this->createTenant('Klartextverein');
+        // herunterladen
+        $this->client->request('GET', '/web/system/backup/datei/' . $files[0]);
+        self::assertSame(200, $this->client->getResponse()->getStatusCode());
+        self::assertSame(file_get_contents($this->dir . '/' . $files[0]), $this->client->getInternalResponse()->getContent());
+        $this->client->request('GET', '/web/system/backup/datei/flyres-db-2001-01-01_0200.sql.gz');
+        self::assertSame(404, $this->client->getResponse()->getStatusCode(), 'gibt es nicht');
+        $this->client->request('GET', '/web/system/backup/datei/..%2F..%2F.env');
+        self::assertSame(404, $this->client->getResponse()->getStatusCode(), 'nur Backup-Namen');
 
-        $tester = $this->runBackup();
-        self::assertSame(0, $tester->getStatusCode(), $tester->getDisplay());
-        self::assertStringContainsString('unverschluesselt', $tester->getDisplay());
+        // Direkt-Export gibt es weiterhin
+        $this->client->request('GET', '/web/system/backup');
+        self::assertSame(200, $this->client->getResponse()->getStatusCode());
+        self::assertStringContainsString('Einstellverein', (string) $this->client->getInternalResponse()->getContent());
 
-        $files = $this->storage()->files;
-        $db = array_values(array_filter(array_keys($files), fn ($p) => str_starts_with($p, '/db/flyres-db-')));
-        self::assertCount(1, $db);
-        self::assertStringEndsWith('.sql.gz', $db[0]);
-        self::assertStringContainsString('Klartextverein', (string) gzdecode($files[$db[0]]));
-        self::assertArrayHasKey('/audit/audit-2001-02-03.log.gz', $files);
-    }
-
-    public function testRetentionAlsoCleansUnencryptedBackups(): void
-    {
-        static::getContainer()->get(BackupSettings::class)->clearPublicKey();
-        $storage = $this->storage();
-        for ($i = 20; $i < 60; $i++) {
-            $storage->files['/db/flyres-db-' . date('Y-m-d', strtotime("-$i days")) . '_0300.sql.gz' . ($i % 2 ? '.enc' : '')] = 'alt';
-        }
-        self::assertSame(0, $this->runBackup()->getStatusCode());
-        self::assertLessThan(41, count($storage->listNames('/db')));
+        // ein Sys-Admin eines Mandanten darf die Datei nicht laden
+        $this->loginAs($this->createUser($t, 'sys3', ['ROLE_PILOT', 'ROLE_SYSTEM_ADMIN']));
+        $this->client->request('GET', '/web/system/backup/datei/' . $files[0]);
+        self::assertSame(403, $this->client->getResponse()->getStatusCode());
     }
 }

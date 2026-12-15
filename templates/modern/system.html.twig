@@ -73,7 +73,7 @@
     <button type="submit" form="bk_form" class="fr-btn">Einstellungen speichern</button>
     <a class="fr-btn" href="{{ path('modern_system', {tab:'backup'}) }}">Abbrechen</a>
     <span class="fr-pgap"></span>
-    <a class="fr-btn" href="{{ path('modern_system_backup') }}">Backup jetzt herunterladen</a>
+    <button type="submit" form="bk_run" class="fr-btn" id="bk_run_btn">Backup jetzt erstellen</button>
   </div>
 {% endif %}
 <div class="fr-pbody">
@@ -312,76 +312,41 @@
 </div>
 {% endif %}
 
-{# ---------- Backup: Einstellungen, Einrichtung, letzte Laeufe ---------- #}
+{# ---------- Backup: Einstellungen, vorhandene Backups, letzte Laeufe ---------- #}
 {% if tab == 'backup' %}
 {% for type in ['ok', 'err'] %}{% for m in app.flashes(type) %}<div class="fr-msg {{ type }}">{{ m }}</div>{% endfor %}{% endfor %}
-
-<div class="sys-sec">Einrichtung</div>
-<div class="sys-grid">
-  {# --- Dropbox: der einzige Pflichtschritt --- #}
-  <div class="sys-card">
-    <h3>Dropbox {% if backup.dropbox.connected %}<span class="sys-badge ok">verbunden</span>{% else %}<span class="sys-badge bad">nicht verbunden</span>{% endif %}</h3>
-    {% if backup.dropbox.connected %}
-      <table class="sys-kv">
-        <tr><td>Konto</td><td>{{ backup.dropbox.account ?: '–' }}</td></tr>
-        <tr><td>Verbunden</td><td>{{ backup.dropbox.meta.at|date('d.m.Y H:i') }}{% if backup.dropbox.meta.by %} · {{ backup.dropbox.meta.by }}{% endif %}</td></tr>
-        <tr><td>Ablage</td><td>Dropbox › Apps › FlyRes-Backup</td></tr>
-      </table>
-      <form action="{{ path('modern_system_backup_dropbox_disconnect') }}" method="post" style="margin-top:12px;">
-        <button type="submit" class="fr-btn del">Verbindung trennen</button>
-      </form>
-    {% else %}
-      <div class="sys-hint" style="margin-top:0;">Ein Klick: Dropbox fragt, ob FlyRes in den Ordner <b>Apps › FlyRes-Backup</b> schreiben darf – „Zulassen" klicken, fertig.
-        An den Rest deiner Dropbox kommt FlyRes nicht.</div>
-      <form action="{{ path('modern_system_backup_dropbox_connect') }}" method="post" style="margin-top:12px;">
-        <button type="submit" class="fr-btn">Mit Dropbox verbinden</button>
-      </form>
-      <details class="sys-det" style="margin-top:8px;font-size:12px;">
-        <summary>Dropbox meldet „redirect_uri" oder „Weiterleitung"?</summary>
-        <div class="sys-hint" style="margin-top:4px;">In der Dropbox-App „FlyRes-Backup" unter <b>Einstellungen → OAuth 2 → Weiterleitungs-URIs</b>
-          diese Adresse eintragen und <b>Hinzufügen</b>:<br>
-          <span class="sys-mono" id="bk_redirect" style="color:var(--fr-ink);">{{ backup.dropbox.redirectUri }}</span>
-          <button type="button" class="fr-btn" style="padding:2px 10px;font-size:11.5px;margin-left:4px;"
-            onclick="navigator.clipboard.writeText(document.getElementById('bk_redirect').textContent);this.textContent='Kopiert';">Kopieren</button>
-        </div>
-      </details>
-    {% endif %}
-  </div>
-
-  {# --- Verschluesselung: freiwillig --- #}
-  <div class="sys-card">
-    <h3>Verschlüsselung {% if backup.key %}<span class="sys-badge ok">an</span>{% else %}<span class="sys-badge" style="background:#eef1f5;color:var(--fr-mut);">aus · optional</span>{% endif %}</h3>
-    {% if backup.key %}
-      <table class="sys-kv">
-        <tr><td>Seit</td><td>{{ backup.key.meta.at|date('d.m.Y H:i') }}{% if backup.key.meta.by %} · {{ backup.key.meta.by }}{% endif %}</td></tr>
-        <tr><td>Schlüssel-Kennung</td><td class="sys-mono">{{ backup.key.fingerprint }}</td></tr>
-      </table>
-      <div class="sys-hint">Backups lassen sich nur mit deinem gesicherten Schlüssel öffnen.</div>
-      <form action="{{ path('modern_system_backup_key_off') }}" method="post" style="margin-top:10px;">
-        <button type="submit" class="fr-btn del">Verschlüsselung ausschalten</button>
-      </form>
-    {% else %}
-      <div class="sys-hint" style="margin-top:0;">Die Backups liegen – wie die Plesk-Sicherung – unverschlüsselt in deiner Dropbox. Geschützt sind sie
-        durch dein Dropbox-Konto; schalte dort am besten die Zwei-Faktor-Anmeldung ein.</div>
-      <details class="sys-det" style="margin-top:8px;font-size:12px;">
-        <summary>Zusätzlich verschlüsseln</summary>
-        <div class="sys-hint" style="margin-top:4px;">Dann kann niemand die Backups lesen, selbst wenn er an deine Dropbox kommt. Du bekommst einen Schlüssel
-          einmal angezeigt und musst ihn sicher aufheben – ohne ihn ist kein Backup mehr lesbar.</div>
-        <form action="{{ path('modern_system_backup_key') }}" method="post" style="margin-top:8px;">
-          <button type="submit" class="fr-btn">Schlüssel erzeugen</button>
-        </form>
-      </details>
-    {% endif %}
-  </div>
-</div>
-{% set missing = backup.extensions|filter(v => not v)|keys %}
-{% if missing %}
-  <div class="fr-msg err" style="margin-top:12px;">Auf dem Server fehlt die PHP-Erweiterung {{ missing|join(', ') }} – ohne sie läuft das Backup nicht. Bitte beim Hoster aktivieren lassen.</div>
+{% if not backup.zlib %}
+  <div class="fr-msg err">Auf dem Server fehlt die PHP-Erweiterung zlib – ohne sie läuft das Backup nicht. Bitte beim Hoster aktivieren lassen.</div>
 {% endif %}
-<div class="sys-hint">Der Download oben („Backup jetzt herunterladen") liefert alle Tabellen als <span class="sys-mono">.sql</span>, <b>unverschlüsselt</b> – bitte sicher aufbewahren.</div>
+<form id="bk_run" action="{{ path('modern_system_backup_run') }}" method="post"
+  onsubmit="var b=document.getElementById('bk_run_btn');b.disabled=true;b.textContent='Backup läuft …';"></form>
+
+<form id="bk_form" class="fr-form" action="{{ path('modern_system_backup_settings') }}" method="post" autocomplete="off">
+<div class="sys-sec">Zeitplan</div>
+  <div class="sys-card">
+    <div class="fr-frow"><label>Backup</label><div class="fr-ctrl">
+      <label class="fr-check" style="text-transform:none;"><input type="checkbox" name="enabled" value="1" {{ backup.enabled ? 'checked' }}>
+        Jeden Tag automatisch sichern</label>
+    </div></div>
+    <div class="fr-frow"><label>Uhrzeit</label><div class="fr-ctrl">
+      <select name="hour">
+        {% for h in 0..23 %}<option value="{{ h }}" {{ backup.hour == h ? 'selected' }}>{{ '%02d'|format(h) }}:00 Uhr</option>{% endfor %}
+      </select>
+    </div></div>
+    <div class="fr-frow"><label>Aufbewahren</label><div class="fr-ctrl">
+      <input type="number" name="keep_days" value="{{ backup.keep }}" min="1" max="{{ backup.maxKeep }}" style="width:90px;"> Tage
+    </div></div>
+    <div class="sys-hint">
+      FlyRes legt das Backup auf dem Server ab. Die <b>Plesk-Datensicherung</b> nimmt es von dort mit in deine
+      Dropbox (<b>Apps › plesk-backup</b>) – dafür musst du nichts einrichten. Stell die Uhrzeit am besten
+      <b>vor</b> die Plesk-Sicherung, dann ist Dropbox immer tagesaktuell. Klappt ein Backup nicht, versucht
+      FlyRes es in den folgenden Stunden noch zweimal.<br>
+      Aufbewahrt werden alle Backups der letzten {{ backup.keep }} Tage, an denen eines entstand – fällt das Backup
+      einmal aus, verschwinden die alten also nicht.
+    </div>
+  </div>
 
 <div class="sys-sec">Benachrichtigungen</div>
-<form id="bk_form" class="fr-form" action="{{ path('modern_system_backup_settings') }}" method="post" autocomplete="off">
   <div class="sys-card">
     <div class="fr-frow"><label>Empfänger</label><div class="fr-ctrl">
       <input type="email" name="report_mail" value="{{ backup.mail }}" maxlength="180" placeholder="name@beispiel.de">
@@ -397,21 +362,41 @@
     </div></div>
     <div class="sys-hint">
       Der Bericht fasst alle Läufe seit dem letzten Bericht zusammen: wie viele geklappt haben, welche Fehler es gab
-      und an welchen Tagen gar kein Backup lief. Wöchentlich kommt er mit dem Lauf am Montagmorgen, monatlich mit dem
-      Lauf am 1. des Monats.
+      und an welchen Tagen kein Backup entstand. Wöchentlich kommt er mit dem ersten Backup der Woche, monatlich mit
+      dem ersten des Monats.
       {% if not backup.mail %}<br><b style="color:var(--fr-amber);">Noch kein Empfänger eingetragen – es gehen keine Mails raus.</b>{% endif %}
       {% if backup.lastChange %}<br>Zuletzt geändert {{ backup.lastChange.at|date('d.m.Y H:i') }}{% if backup.lastChange.by %} von {{ backup.lastChange.by }}{% endif %}.{% endif %}
     </div>
   </div>
 </form>
 
+<div class="sys-sec">Vorhandene Backups</div>
+{% if backup.files %}
+  <table class="sys-table">
+    <tr><th>Datei</th><th>Erstellt</th><th style="text-align:right;">Größe</th><th></th></tr>
+    {% for f in backup.files %}
+      <tr>
+        <td class="sys-mono">{{ f.name }}</td>
+        <td class="sys-mono">{{ f.at|date('d.m.Y H:i') }}</td>
+        <td class="num">{{ (f.bytes / 1048576)|number_format(1, ',', '.') }} MB</td>
+        <td style="text-align:right;"><a href="{{ path('modern_system_backup_file', {name: f.name}) }}">Herunterladen</a></td>
+      </tr>
+    {% endfor %}
+  </table>
+  <div class="sys-hint">{{ backup.files|length }} Backups, zusammen {{ (backup.totalBytes / 1048576)|number_format(1, ',', '.') }} MB ·
+    Ablage auf dem Server: <span class="sys-mono">{{ backup.dir }}</span> · Die Dateien sind unverschlüsselt – heruntergeladene bitte sicher aufbewahren.</div>
+{% else %}
+  <div class="sys-card"><div class="sys-hint" style="margin:0;">Noch kein Backup auf dem Server. Mit „Backup jetzt erstellen" kannst du sofort eins anlegen.</div></div>
+{% endif %}
+
 <div class="sys-sec">Letzte Läufe</div>
 {% if backup.runs %}
   <table class="sys-table">
-    <tr><th>Zeitpunkt</th><th>Ergebnis</th><th style="text-align:right;">Größe</th><th>Hinweis</th></tr>
+    <tr><th>Zeitpunkt</th><th>Art</th><th>Ergebnis</th><th style="text-align:right;">Größe</th><th>Hinweis</th></tr>
     {% for r in backup.runs %}
       <tr>
         <td class="sys-mono">{{ r.at|date('d.m.Y H:i') }}</td>
+        <td>{{ (r.trigger ?? 'plan') == 'manuell' ? 'von Hand' : 'Zeitplan' }}</td>
         <td>{% if r.ok %}<span class="sys-badge ok">OK</span>{% else %}<span class="sys-badge bad">Fehler</span>{% endif %}</td>
         <td class="num">{{ r.ok ? (r.bytes / 1048576)|number_format(1, ',', '.') ~ ' MB' : '' }}</td>
         <td style="color:var(--fr-mut);">{{ r.error }}</td>
@@ -420,8 +405,9 @@
   </table>
   {% if backup.lastReport %}<div class="sys-hint">Letzter Bericht verschickt am {{ backup.lastReport|date('d.m.Y') }}.</div>{% endif %}
 {% else %}
-  <div class="sys-card"><div class="sys-hint" style="margin:0;">Noch kein nächtliches Backup gelaufen.</div></div>
+  <div class="sys-card"><div class="sys-hint" style="margin:0;">Noch kein Backup gelaufen.</div></div>
 {% endif %}
+<div class="sys-hint">Für einen sofortigen Komplett-Export ohne Ablage auf dem Server: <a href="{{ path('modern_system_backup') }}">direkt als .sql herunterladen</a>.</div>
 
 {% endif %}
 

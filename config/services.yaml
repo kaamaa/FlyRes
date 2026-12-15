@@ -24,6 +24,9 @@ parameters:
     # + CsrfOriginSubscriber. www + non-www, damit die oeffentlichen Werkzeuge auf der
     # Homepage (flugschule-worms.de) in beiden Schreibweisen eingebettet werden koennen.
     app.cors_allowed_origins: 'https://www.flugschule-worms.de,https://flugschule-worms.de'
+    # Ablage der Datenbank-Backups auf dem Server (app:backup, docs/backup.md). Liegt im FlyRes-Ordner,
+    # damit die Plesk-Datensicherung sie mit nach Dropbox nimmt.
+    app.backup_dir: '%kernel.project_dir%/var/backups'
 
 services:
     # default configuration for services in *this* file
@@ -73,16 +76,8 @@ services:
     App\Service\AuditLogger:
         arguments:
             $logger: '@monolog.logger.audit'
-    # Ablage der naechtlichen Backups (app:backup, docs/backup.md)
-    App\Backup\BackupStorage: '@App\Backup\DropboxStorage'
 
 when@test:
-    services:
-        # In Tests nie nach Dropbox: Ablage im Speicher
-        App\Backup\BackupStorage:
-            class: App\Tests\Backup\InMemoryBackupStorage
-            public: true
-        # ... und nie echte Dropbox-Aufrufe beim Verbinden/Trennen
-        App\Backup\DropboxApi:
-            class: App\Tests\Backup\FakeDropboxApi
-            public: true
+    parameters:
+        # Tests legen ihre Backups getrennt ab und raeumen sie selbst weg
+        app.backup_dir: '%kernel.project_dir%/var/backups-test'

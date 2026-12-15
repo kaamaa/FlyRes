@@ -333,31 +333,17 @@ modern_system_backup_settings:
     controller: App\Controller\ModernSystemController::backupSettingsSave
     methods: POST
 
-modern_system_backup_key:
-    path: /web/system/backup/schluessel
-    controller: App\Controller\ModernSystemController::backupKeyGenerate
+modern_system_backup_run:
+    path: /web/system/backup/jetzt
+    controller: App\Controller\ModernSystemController::backupRun
     methods: POST
 
-modern_system_backup_key_off:
-    path: /web/system/backup/schluessel-aus
-    controller: App\Controller\ModernSystemController::backupKeyRemove
-    methods: POST
-
-modern_system_backup_dropbox_connect:
-    path: /web/system/backup/dropbox-verbinden
-    controller: App\Controller\ModernSystemController::backupDropboxConnect
-    methods: POST
-
-# Ruecksprung von Dropbox (GET, muss in der Dropbox-App als Redirect URI eingetragen sein)
-modern_system_backup_dropbox_callback:
-    path: /web/system/backup/dropbox-verbunden
-    controller: App\Controller\ModernSystemController::backupDropboxCallback
+modern_system_backup_file:
+    path: /web/system/backup/datei/{name}
+    controller: App\Controller\ModernSystemController::backupFile
+    requirements:
+        name: 'flyres-db-\d{4}-\d{2}-\d{2}_\d{4,6}\.sql\.gz'
     methods: GET
-
-modern_system_backup_dropbox_disconnect:
-    path: /web/system/backup/dropbox-trennen
-    controller: App\Controller\ModernSystemController::backupDropboxDisconnect
-    methods: POST
 
 modern_system_pwmigrate:
     path: /web/system/passwoerter-migrieren
