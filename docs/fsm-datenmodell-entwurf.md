@@ -167,7 +167,7 @@ nur wenige Plätze; `tools_airports` liefert den Namen.
 | landings | SMALLINT | | LANDUNGEN |
 | landing_rate_kind | ENUM('school','charter','none') | | LDGTYP |
 | remark | VARCHAR(255) NULL | | BEMERKUNG |
-| status | ENUM('erfasst','geprueft','abgerechnet','gesperrt') | | RECHARTS (offen/vorläufig/gedruckt/blockiert) |
+| status | ENUM('erfasst','landegebuehr_ausstehend','geprueft','abgerechnet','gesperrt') | | RECHARTS (offen/vorläufig/gedruckt/blockiert) |
 | invoice_id | INT FK NULL | Rechnung, auf der der Flug steht | RECHNUNGNR → fres_invoice |
 | source | ENUM('manuell','fsm','foto') | | QUELLE (info/ASW → fsm) |
 | fsm_flight_number | INT NULL | | FLUGNR |
@@ -178,6 +178,11 @@ Nicht übernommen (in FSM leer): Zähler, Tanken, Passagiere, Schlepp, Preise am
 **Änderung `FRes_booking`:** keine neue Spalte nötig, wenn die Verbindung nur in `fres_flight.booking_id`
 steht. Der Status „geflogen" (Entscheidung 2026-12-13) ergibt sich daraus. *(Vorschlag; Alternative:
 `flown_at` an der Buchung für schnelle Abfragen.)*
+
+**Späte Erfassung (Martin 2026-12-15):** Flüge werden oft erst 2–3 Monate nach dem Flug erfasst, weil die
+Landegebühr-Rechnungen fremder Plätze abgewartet werden. Deshalb: Flug darf ohne endgültige Landegebühr
+erfasst werden (Status „Landegebühr ausstehend", Flug wird dann noch nicht abgerechnet); Preis gilt nach
+**Flugdatum**, nicht nach Erfassungsdatum (`fres_aircraft_rate.valid_from` wird gegen `flight_date` geprüft).
 
 Ausbaustufe „Bordbuch fotografieren": erzeugt `fres_flight` mit `source='foto'`, `status='erfasst'`,
 die Buchhaltung prüft → `geprueft`. Dafür keine weitere Tabelle nötig (Bild als Datei mit Verweis).
@@ -450,7 +455,10 @@ Nicht im Kontostand enthalten: geflogene, aber noch nicht abgerechnete Flüge (S
   eine Zahlung muss keiner Rechnung zugeordnet sein (Vorauszahlung).
 - **Kontoauszug** je Kunde (Datum, Vorgang, Betrag, laufender Saldo) für Buchhaltung und Portal.
 - Zusätzlich angezeigt: „noch nicht abgerechnet: X Flüge, ca. Y €" (Vorschau mit aktuellen Preisen), damit
-  ein Guthaben nicht größer wirkt, als es ist.
+  ein Guthaben nicht größer wirkt, als es ist. **Nur als Schätzung** (Martin 2026-12-15): Flüge werden oft
+  erst **2–3 Monate später** erfasst, weil die Rechnungen der Landegebühren (fremde Plätze) abgewartet
+  werden. Die Schätzung stützt sich deshalb auf vergangene, nicht stornierte **Buchungen** ohne erfassten
+  Flug (Buchungsdauer × Preis) und wird deutlich als „voraussichtlich" gekennzeichnet.
 - Auf der Rechnung: Kontostand vor und nach der Rechnung, „durch Guthaben gedeckt" bzw. Zahlbetrag.
 - Optional später: Warnung beim Buchen, wenn der Kontostand unter einer Grenze liegt.
 
