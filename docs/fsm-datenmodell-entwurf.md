@@ -285,7 +285,7 @@ Umsatzsteuer je Steuersatz wird aus den (unveränderlichen) Positionen berechnet
 | invoice_id | INT FK NULL | zugeordnete Rechnung | OPNR |
 | payment_date | DATE | | Belegdatum |
 | amount | DECIMAL(12,2) | positiv = Eingang | Brutto (+ DK) |
-| method | ENUM('ueberweisung','bar','lastschrift','scheck','verrechnung') | | Art (ZEU, ZEB, ZEL …) |
+| method | ENUM('ueberweisung','bar','lastschrift','scheck','verrechnung','vortrag') | | Art (ZEU, ZEB, ZEL …) |
 | cash_register | VARCHAR(10) NULL | Haupt-/Handkasse | KASSE |
 | text | VARCHAR(80) | | BuText |
 | reference | VARCHAR(40) NULL | Beleg-/Kontoauszugsnr. | BelegNr |
@@ -313,13 +313,14 @@ Dateiordner, der ins Backup kommt.
 
 | # | Frage | Stand |
 |---|---|---|
-| 1 | Eigene Kundentabelle oder Accounts erweitern | **offen** – Für und Wider in Abschnitt 10.1; wegen des Rechnungsportals jetzt Empfehlung: Accounts erweitern |
+| 1 | Eigene Kundentabelle oder Accounts erweitern | **Accounts erweitern** (Martin 2026-12-15) – mit Zugangsart pilot/portal/keiner; doppelte Accounts vorher zusammenführen (10.1) |
 | 2 | Preise mit Gültigkeitsdatum | **ja** – zusätzlich Preishistorie für alle Produkte aus den Altrechnungen (10.2) |
 | 3 | Lehrer im Schulpreis oder getrennt | **getrennt** (vorläufig; Martin klärt mit Petra und Andreas) (10.3) |
 | 4 | Landegebühren | **komplexes Regelmodell**, Ergebnis immer prüfbar (10.4) |
 | 5 | Altdaten | **alle** Flüge und Rechnungen übernehmen |
-| 6 | Verbindung Buchung ↔ Flug nur am Flug | **ja** |
+| 6 | Verbindung Buchung ↔ Flug nur am Flug | **ja** – eine Buchung kann **mehrere Flüge** haben (Zwischenlandungen), ein Flug höchstens eine Buchung oder keine (10.6) |
 | 7 | Rechnungsportal | **neu: ja** – jeder Kunde sieht seine Rechnungen in FlyRes (10.5) |
+| 8 | Kontostand (Saldo/Guthaben) | **neu** – Kundenkonto wie in FSM, Herleitung in 10.7 |
 
 ## 10. Ergänzungen nach Rückmeldung 2026-12-15
 
@@ -416,3 +417,45 @@ aber 10:20–11:35 – oder fliegt ohne Reservierung (heute bei einem Drittel de
 **wo** die Verbindung gespeichert wird: am Flug („dieser Flug gehört zu Buchung 4711") oder zusätzlich an
 der Buchung. Empfehlung: nur am Flug. Die Buchung zeigt trotzdem „geflogen" an, weil FlyRes nachsieht,
 ob es einen Flug zu ihr gibt. Für dich ändert sich dadurch nichts – es ist eine technische Detailfrage.
+
+Ergänzung Martin: Eine Reservierung kann in **mehrere Flüge** zerfallen (Zwischenlandungen), und manche
+fliegen ohne Reservierung. Genau das deckt „Verbindung am Flug" ab: mehrere Flüge zeigen auf dieselbe
+Buchung, ein Flug ohne Buchung zeigt auf keine. Bei der Erfassung schlägt FlyRes die passende Buchung vor
+(gleiches Flugzeug, Zeit überschneidet sich, gleicher Pilot) – zuordnen oder „ohne Buchung" wählen.
+
+### 10.7 Kontostand (Saldo, Guthaben)
+
+**So macht es FSM** (nachgerechnet am Hauptbuch `hptbuch`): Jeder Kunde hat ein **Kundenkonto
+(Kontokorrent)**. Der Kontostand ist kein gespeichertes Feld (`piloten.KONTOSTAND` ist leer), sondern
+ergibt sich aus den Buchungen:
+
+    Kontostand = Saldovortrag 2015 (VDE) + Zahlungseingänge (ZEU Überweisung, ZEB bar)
+                 − Rechnungen (RA1, Stornos/Gutschriften negativ)
+
+Probe an einem Kundenkonto: Das Ergebnis stimmt mit dem in FSM angezeigten Kontostand überein. Auf jeder
+Rechnung druckt FSM „Kontostand alt/neu" (`rechkopf.KONTOALT/KontoNeu`).
+
+Bestand (ASW): 1.246 Kunden mit Buchungen, davon 122 mit Guthaben, 81 mit offenem Betrag, der Rest
+ausgeglichen. Viele Kunden zahlen also **im Voraus** ein, und Rechnungen werden mit dem Guthaben
+verrechnet – Zahlungen sind nur bei gut der Hälfte einer bestimmten Rechnung zugeordnet. Das ist ein
+**Konto-Modell**, kein reines Offene-Posten-Modell.
+
+Nicht im Kontostand enthalten: geflogene, aber noch nicht abgerechnete Flüge (Status offen/blockiert) und
+**vorläufige Rechnungen** (163 Belege mit `@`-Nummer, ohne Summe im Kopf, nicht im Hauptbuch).
+
+**Umsetzung in FlyRes:**
+- Kontostand wird wie in FSM **berechnet**: Saldovortrag + Zahlungen − abgeschlossene Rechnungen
+  (+ Gutschriften/Stornos). Kein gespeichertes Saldofeld, das auseinanderlaufen kann.
+- `fres_payment.method` bekommt zusätzlich `'vortrag'` (Anfangsbestand); `invoice_id` bleibt optional –
+  eine Zahlung muss keiner Rechnung zugeordnet sein (Vorauszahlung).
+- **Kontoauszug** je Kunde (Datum, Vorgang, Betrag, laufender Saldo) für Buchhaltung und Portal.
+- Zusätzlich angezeigt: „noch nicht abgerechnet: X Flüge, ca. Y €" (Vorschau mit aktuellen Preisen), damit
+  ein Guthaben nicht größer wirkt, als es ist.
+- Auf der Rechnung: Kontostand vor und nach der Rechnung, „durch Guthaben gedeckt" bzw. Zahlbetrag.
+- Optional später: Warnung beim Buchen, wenn der Kontostand unter einer Grenze liegt.
+
+**Datenherkunft beim Import:** Rechnungsbuchungen RA1 → `fres_invoice` (Beträge aus `rechkopf`),
+Zahlungsbuchungen ZE* → `fres_payment`, Saldovortrag VDE 2015 → `fres_payment` mit `method='vortrag'`.
+**Abnahmetest:** Für jeden Kunden muss der in FlyRes berechnete Kontostand auf den Cent dem FSM-Stand am
+Stichtag entsprechen. Vorläufige Belege und offene Flüge werden als offene Flüge übernommen, nicht als
+Rechnung.
