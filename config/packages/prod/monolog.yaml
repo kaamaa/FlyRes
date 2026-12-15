@@ -24,10 +24,18 @@ monolog:
             type: stream
             path: "%kernel.logs_dir%/%kernel.environment%.log"
             level: error
+        # Konsole (geplante Aufgaben in Plesk): nur Warnungen/Fehler, egal wie ausfuehrlich Plesk
+        # den Befehl startet. Sonst landen Info-/Debug-Zeilen auf stderr und Plesk meldet
+        # ("Benachrichtigen: Nur Fehler") auch erfolgreiche Laeufe.
         console:
             type: console
             process_psr_3_messages: false
-            channels: ["!event", "!doctrine"]
+            channels: ["!event", "!doctrine", "!audit"]
+            verbosity_levels:
+                VERBOSITY_NORMAL: WARNING
+                VERBOSITY_VERBOSE: WARNING
+                VERBOSITY_VERY_VERBOSE: WARNING
+                VERBOSITY_DEBUG: WARNING
         deprecation:
             type: stream
             path: "%kernel.logs_dir%/%kernel.environment%.deprecations.log"
