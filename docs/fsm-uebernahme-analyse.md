@@ -163,15 +163,27 @@ Offener-Posten-Nr. (= Rechnungsnr.), Belegnummer, Kasse.
 1. ~~Rechnungen in FlyRes?~~ **Entschieden 2026-12-15: Ja, Rechnungen entstehen künftig in FlyRes**
    (siehe Abschnitt 6).
 2. **Steuerberater:** Wie bekommt er heute die Daten (Ausdruck, DATEV, Lexware)? FSM hat Lexware-Felder,
-   die aber leer sind.
-3. **Info-Flugbuch („info"):** Woher kommen seit 2020 die Flüge – Tablet/Kladde am Platz? Das muss FlyRes
-   künftig ersetzen (PWA?) oder anbinden.
+   die aber leer sind. *Stand 2026-12-15: offen, Martin klärt das separat.*
+3. ~~Info-Flugbuch?~~ **Beantwortet 2026-12-15:** Die Buchhaltung der Flugschule tippt die Bordbücher von
+   Hand ab („info" = manuelle Erfassung). FlyRes braucht also zuerst eine **schnelle Erfassungsmaske** für
+   die Buchhaltung. **Später** (nicht jetzt): Bordbuchseite fotografieren, Daten erkennen, mit Buchungen und
+   Stammdaten vervollständigen und als **Vorschlag zur Prüfung** vorlegen – nichts wird ungeprüft übernommen.
 4. **Mahnwesen und offene Posten:** Seit 11/2024 nicht mehr in FSM gepflegt – wo wird das heute gemacht?
 5. **Lehrer:** Bleibt der Lehrer im Schulpreis enthalten (Aufschlag 0,63 €/Min.)? Gibt es Lehrer mit
    eigenem Preis?
-6. **Werkstatt/Shop:** Sollen Werkstatt- und Shopverkäufe (Mechanikerstunden, Kontrollen, Karten) auch
-   über FlyRes laufen?
-7. **Mandanten:** Gilt das nur für die Flugschule Worms (ASW) oder auch für die anderen FlyRes-Mandanten?
+6. ~~Werkstatt/Shop?~~ **Beantwortet 2026-12-15: Ja**, Mechanikerstunden, Kontrollen und Kartenverkauf
+   werden über FlyRes abgerechnet (F6 Artikel + F7 freie Positionen = Muss). Dafür braucht es **Kunden ohne
+   FlyRes-Login**: 2025/26 gab es 124 Rechnungskunden ganz ohne Flug (774 Artikel-, 230 Techniker-,
+   126 Mechaniker-Positionen), davon sind nur 23 in FlyRes – vermutlich Halter eigener Flugzeuge.
+   (Die 25 nicht gefundenen *Flieger* sind dagegen echte Flieger auf Schulflugzeugen, 177 Flüge, alle mit
+   Mail-Adresse – vermutlich nur andere Schreibweise/Mail in FlyRes; zwei davon mit über 60 Flügen.)
+7. ~~Mandanten?~~ **Beantwortet 2026-12-15:** Alles wird **mandantenfähig** gebaut – jeder Mandant kann
+   Flugbuch und Abrechnung nutzen, auch wenn vorerst nur ASW es tut. Folgen:
+   - alle neuen Tabellen mit `clientid`, Mandantentrennung wie heute (Tests in tests/Integration);
+   - **je Mandant einstellbar:** Absender (Name, Anschrift, Steuernummer/USt-IdNr., Bankverbindung),
+     Rechnungsnummernkreis, Rechnungslayout/Logo, Mailtexte, Flugarten, Preise, Artikel, Landegebühren;
+   - Abrechnung je Mandant ein-/ausschaltbar (Mandanten ohne Abrechnung sehen nichts davon);
+   - FSM-Import nur für ASW.
 
 ## 6. Rechnungen in FlyRes – was daraus folgt
 
