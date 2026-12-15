@@ -6,7 +6,7 @@ use App\Service\SettingsStore;
 
 /**
  * Alles zum Backup, gepflegt im System-Bereich (Reiter "Backup"), gespeichert in fres_setting.
- * Ohne Eintrag gilt: Backup an, 02:00 Uhr, 14 Tage aufbewahren, taeglicher Bericht + Fehler sofort –
+ * Ohne Eintrag gilt: Backup an, 02:00 Uhr, 14 Tage aufbewahren (Tage/Monate/Jahre waehlbar), taeglicher Bericht + Fehler sofort –
  * aber keine Mail, solange kein Empfaenger eingetragen ist.
  */
 final class BackupSettings
@@ -18,12 +18,17 @@ final class BackupSettings
         'off'     => 'Kein Bericht',
     ];
     public const DEFAULT_HOUR = 2;
-    public const DEFAULT_KEEP = 14;
-    public const MAX_KEEP = 90;
+    /** Aufbewahrung: Einheit => [Bezeichnung, Hoechstwert] */
+    public const KEEP_UNITS = [
+        'd' => ['Tage', 365],
+        'm' => ['Monate', 60],
+        'y' => ['Jahre', 10],
+    ];
+    public const DEFAULT_KEEP = [14, 'd'];
 
     private const KEY_ENABLED = 'backup.enabled';
     private const KEY_HOUR    = 'backup.hour';
-    private const KEY_KEEP    = 'backup.keep_days';
+    private const KEY_KEEP    = 'backup.keep';   // z. B. "14d", "6m", "1y"
     private const KEY_MAIL    = 'backup.report_mail';
     private const KEY_MODE    = 'backup.report_mode';
     private const KEY_ERRORS  = 'backup.report_errors';
@@ -45,12 +50,25 @@ final class BackupSettings
         return ctype_digit($h) && (int) $h <= 23 ? (int) $h : self::DEFAULT_HOUR;
     }
 
-    /** Wie viele Backup-Tage auf dem Server bleiben. */
-    public function keepDays(): int
+    /** @return array{0:int, 1:string} wie lange Backups auf dem Server bleiben: [Anzahl, Einheit d|m|y] */
+    public function keep(): array
     {
-        $d = $this->store->get(self::KEY_KEEP, (string) self::DEFAULT_KEEP);
+        $v = $this->store->get(self::KEY_KEEP);
 
-        return ctype_digit($d) && (int) $d >= 1 && (int) $d <= self::MAX_KEEP ? (int) $d : self::DEFAULT_KEEP;
+        return preg_match('/^(\d+)([dmy])$/', $v, $m) && self::validKeep((int) $m[1], $m[2]) ? [(int) $m[1], $m[2]] : self::DEFAULT_KEEP;
+    }
+
+    /** z. B. "14 Tage", "1 Jahr" */
+    public static function keepLabel(int $amount, string $unit): string
+    {
+        $one = ['d' => 'Tag', 'm' => 'Monat', 'y' => 'Jahr'][$unit] ?? 'Tag';
+
+        return $amount . ' ' . ($amount === 1 ? $one : self::KEEP_UNITS[$unit][0] ?? 'Tage');
+    }
+
+    private static function validKeep(int $amount, string $unit): bool
+    {
+        return isset(self::KEEP_UNITS[$unit]) && $amount >= 1 && $amount <= self::KEEP_UNITS[$unit][1];
     }
 
     public function reportMail(): string
@@ -80,15 +98,17 @@ final class BackupSettings
      * Prueft und speichert. Gibt Fehlermeldungen zurueck (leer = gespeichert).
      * @return list<string>
      */
-    public function save(bool $enabled, string $hour, string $keep, string $mail, string $mode, bool $errors, ?string $by): array
+    public function save(bool $enabled, string $hour, string $keep, string $keepUnit, string $mail, string $mode, bool $errors, ?string $by): array
     {
         $mail = trim($mail);
         $errs = [];
         if (!ctype_digit($hour) || (int) $hour > 23) {
             $errs[] = 'Bitte eine Uhrzeit auswählen.';
         }
-        if (!ctype_digit(trim($keep)) || (int) $keep < 1 || (int) $keep > self::MAX_KEEP) {
-            $errs[] = 'Aufbewahrung: bitte 1 bis ' . self::MAX_KEEP . ' Tage.';
+        if (!isset(self::KEEP_UNITS[$keepUnit])) {
+            $errs[] = 'Aufbewahrung: bitte Tage, Monate oder Jahre auswählen.';
+        } elseif (!ctype_digit(trim($keep)) || !self::validKeep((int) $keep, $keepUnit)) {
+            $errs[] = 'Aufbewahrung: bitte 1 bis ' . self::KEEP_UNITS[$keepUnit][1] . ' ' . self::KEEP_UNITS[$keepUnit][0] . '.';
         }
         if ($mail !== '' && filter_var($mail, FILTER_VALIDATE_EMAIL) === false) {
             $errs[] = 'Bitte eine gültige E-Mail-Adresse eintragen (eine Adresse).';
@@ -101,7 +121,7 @@ final class BackupSettings
         }
         $this->store->set(self::KEY_ENABLED, $enabled ? '1' : '0', $by);
         $this->store->set(self::KEY_HOUR, (string) (int) $hour, $by);
-        $this->store->set(self::KEY_KEEP, (string) (int) trim($keep), $by);
+        $this->store->set(self::KEY_KEEP, (int) trim($keep) . $keepUnit, $by);
         $this->store->set(self::KEY_MAIL, $mail, $by);
         $this->store->set(self::KEY_MODE, $mode, $by);
         $this->store->set(self::KEY_ERRORS, $errors ? '1' : '0', $by);

@@ -334,15 +334,24 @@
       </select>
     </div></div>
     <div class="fr-frow"><label>Aufbewahren</label><div class="fr-ctrl">
-      <input type="number" name="keep_days" value="{{ backup.keep }}" min="1" max="{{ backup.maxKeep }}" style="width:90px;"> Tage
+      <div style="display:flex;gap:8px;align-items:center;">
+        <input type="number" name="keep" value="{{ backup.keep }}" min="1" max="365" style="width:90px;">
+        <select name="keep_unit" style="width:auto;">
+          {% for k, u in backup.keepUnits %}<option value="{{ k }}" {{ backup.keepUnit == k ? 'selected' }}>{{ u[0] }}</option>{% endfor %}
+        </select>
+      </div>
     </div></div>
     <div class="sys-hint">
       FlyRes legt das Backup auf dem Server ab. Die <b>Plesk-Datensicherung</b> nimmt es von dort mit in deine
       Dropbox (<b>Apps › plesk-backup</b>) – dafür musst du nichts einrichten. Stell die Uhrzeit am besten
       <b>vor</b> die Plesk-Sicherung, dann ist Dropbox immer tagesaktuell. Klappt ein Backup nicht, versucht
       FlyRes es in den folgenden Stunden noch zweimal.<br>
-      Aufbewahrt werden alle Backups der letzten {{ backup.keep }} Tage, an denen eines entstand – fällt das Backup
+      Aufbewahrt werden alle Backups der letzten {{ backup.keepLabel }}, gerechnet ab dem neuesten – fällt das Backup
       einmal aus, verschwinden die alten also nicht.
+      {% set perFile = backup.files ? backup.totalBytes / backup.files|length : 0 %}
+      {% if perFile %}Bei täglich ca. {{ (perFile / 1048576)|number_format(1, ',', '.') }} MB sind das auf dem Server rund
+        <b>{{ (perFile * backup.keepDaysApprox / 1073741824)|number_format(1, ',', '.') }} GB</b> – und so viel nimmt auch
+        jede Plesk-Sicherung mit.{% endif %}
     </div>
   </div>
 

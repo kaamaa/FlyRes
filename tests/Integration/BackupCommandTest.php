@@ -45,10 +45,10 @@ final class BackupCommandTest extends DatabaseTestCase
         }
     }
 
-    private function settings(string $mode, bool $errors = true, string $mail = 'admin@example.com', bool $enabled = true, int $hour = 2, int $keep = 14): void
+    private function settings(string $mode, bool $errors = true, string $mail = 'admin@example.com', bool $enabled = true, int $hour = 2, int $keep = 14, string $unit = 'd'): void
     {
         self::assertSame([], static::getContainer()->get(BackupSettings::class)
-            ->save($enabled, (string) $hour, (string) $keep, $mail, $mode, $errors, 'test'));
+            ->save($enabled, (string) $hour, (string) $keep, $unit, $mail, $mode, $errors, 'test'));
     }
 
     private function state(array $state): void
@@ -250,26 +250,27 @@ final class BackupCommandTest extends DatabaseTestCase
         self::assertSame(200, $this->client->getResponse()->getStatusCode());
         self::assertSelectorExists('input[name=report_mail][value="admin@example.com"]');
         self::assertSelectorExists('select[name=hour] option[value="2"][selected]');
-        self::assertSelectorExists('input[name=keep_days][value="14"]');
+        self::assertSelectorExists('input[name=keep][value="14"]');
+        self::assertSelectorExists('select[name=keep_unit] option[value=d][selected]');
         self::assertSelectorExists('input[name=enabled][checked]');
 
         // speichern
-        $this->client->request('POST', '/web/system/backup-einstellungen', ['enabled' => '1', 'hour' => '1', 'keep_days' => '30',
+        $this->client->request('POST', '/web/system/backup-einstellungen', ['enabled' => '1', 'hour' => '1', 'keep' => '2', 'keep_unit' => 'y',
             'report_mail' => ' chef@example.com ', 'report_mode' => 'monthly'], [], $origin);
         self::assertResponseRedirects('/web/system?tab=backup');
         $s = static::getContainer()->get(BackupSettings::class);
-        self::assertSame([true, 1, 30, 'chef@example.com', 'monthly', false],
-            [$s->enabled(), $s->hour(), $s->keepDays(), $s->reportMail(), $s->reportMode(), $s->reportErrors()]);
+        self::assertSame([true, 1, [2, 'y'], 'chef@example.com', 'monthly', false],
+            [$s->enabled(), $s->hour(), $s->keep(), $s->reportMail(), $s->reportMode(), $s->reportErrors()]);
 
         // ungueltig -> nichts gespeichert
-        $this->client->request('POST', '/web/system/backup-einstellungen', ['hour' => '25', 'keep_days' => '0',
+        $this->client->request('POST', '/web/system/backup-einstellungen', ['hour' => '25', 'keep' => '400', 'keep_unit' => 'd',
             'report_mail' => 'kein-mail', 'report_mode' => 'weekly'], [], $origin);
         $this->client->followRedirect();
         $page = (string) $this->client->getResponse()->getContent();
         self::assertStringContainsString('gültige E-Mail-Adresse', $page);
-        self::assertStringContainsString('1 bis 90 Tage', $page);
+        self::assertStringContainsString('1 bis 365 Tage', $page);
         self::assertTrue($s->enabled(), 'bei Fehler nichts gespeichert');
-        self::assertSame(30, $s->keepDays());
+        self::assertSame([2, 'y'], $s->keep());
 
         // "Backup jetzt erstellen": Datei entsteht, keine Mail, als "von Hand" vermerkt
         $this->client->request('POST', '/web/system/backup/jetzt', [], [], $origin);

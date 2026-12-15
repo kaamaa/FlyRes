@@ -142,13 +142,14 @@ final class BackupRunner
             $lines[] = 'Datei: ' . $name;
 
             // 2. Aufraeumen
-            $keep   = $this->settings->keepDays();
+            [$amount, $unit] = $this->settings->keep();
             $names  = array_column($this->files(), 'name');
-            $delete = RetentionPolicy::toDelete($names, $keep);
+            $delete = RetentionPolicy::toDelete($names, $amount, $unit);
             foreach ($delete as $old) {
                 @unlink($this->dir . '/' . $old);
             }
-            $lines[] = sprintf('Aufbewahrung %d Tage: %d Backups auf dem Server, %d alte geloescht', $keep, count($names) - count($delete), count($delete));
+            $lines[] = sprintf('Aufbewahrung %s: %d Backups auf dem Server, %d alte geloescht',
+                BackupSettings::keepLabel($amount, $unit), count($names) - count($delete), count($delete));
             $lines[] = sprintf('Dauer: %.1f s · Ablage: %s (kommt mit der Plesk-Sicherung nach Dropbox)', microtime(true) - $started, $this->dir);
 
             $this->audit->log('backup.run', ['ok' => true, 'file' => $name, 'bytes' => $bytes, 'trigger' => $trigger], 'app:backup');

@@ -41,7 +41,7 @@ Gespeichert in der Tabelle `fres_setting` (sql/2026-12-einstellungen.sql).
 |---|---|---|
 | Backup | an (Standard) / aus | Aus = der Zeitplan tut nichts; „Backup jetzt erstellen" geht trotzdem. |
 | Uhrzeit | volle Stunde (02:00) | Ab dieser Stunde läuft das tägliche Backup (siehe Zeitplan). |
-| Aufbewahren | 1–90 Tage (14) | Alle Backups der letzten N **Tage mit Backup** bleiben auf dem Server. Fällt das Backup aus, verschwinden die alten nicht. Wie lange Dropbox Stände hat, bestimmt die Plesk-Sicherung. |
+| Aufbewahren | Zahl + Tage (1–365) / Monate (1–60) / Jahre (1–10), Standard 14 Tage | Alle Backups, die höchstens so viel älter sind als das **neueste** Backup, bleiben auf dem Server (gerechnet ab dem neuesten, nicht ab heute: fällt das Backup aus, verschwinden die alten nicht). Die Seite zeigt den ungefähren Platzbedarf. Achtung: Die Plesk-Sicherung nimmt alles mit – lange Fristen machen jede Plesk-Sicherung entsprechend größer. |
 | Empfänger | eine Mail-Adresse | Leer = es gehen **keine** Mails raus (Hinweis auf der Seite). |
 | Bericht | Täglich (Standard), Wöchentlich (montags), Monatlich (am 1.), Kein Bericht | Bericht über alle Läufe seit dem letzten Bericht: Anzahl OK/fehlgeschlagen, Tage **ohne** Backup, letzte Größe. Höchstens einer pro Tag. |
 | Fehler sofort melden | an (Standard) / aus | Fehler-Mail sofort (höchstens eine pro Tag), „wieder OK", sobald es klappt. Aus = nur im Bericht. |

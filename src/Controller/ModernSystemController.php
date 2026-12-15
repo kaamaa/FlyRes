@@ -65,12 +65,13 @@ class ModernSystemController extends AbstractController
         $values = [
             'enabled' => $r->getBoolean('enabled'),
             'hour'    => (string) $r->get('hour', ''),
-            'keep'    => (string) $r->get('keep_days', ''),
+            'keep'    => (string) $r->get('keep', ''),
+            'unit'    => (string) $r->get('keep_unit', ''),
             'mail'    => (string) $r->get('report_mail', ''),
             'mode'    => (string) $r->get('report_mode', ''),
             'errors'  => $r->getBoolean('report_errors'),
         ];
-        $errs = $settings->save($values['enabled'], $values['hour'], $values['keep'], $values['mail'], $values['mode'], $values['errors'],
+        $errs = $settings->save($values['enabled'], $values['hour'], $values['keep'], $values['unit'], $values['mail'], $values['mode'], $values['errors'],
             $this->getUser()?->getUserIdentifier());
 
         if ($errs) {
@@ -129,8 +130,11 @@ class ModernSystemController extends AbstractController
         return [
             'enabled'    => $settings->enabled(),
             'hour'       => $settings->hour(),
-            'keep'       => $settings->keepDays(),
-            'maxKeep'    => \App\Backup\BackupSettings::MAX_KEEP,
+            'keep'       => $settings->keep()[0],
+            'keepUnit'   => $settings->keep()[1],
+            'keepLabel'  => \App\Backup\BackupSettings::keepLabel(...$settings->keep()),
+            'keepUnits'  => \App\Backup\BackupSettings::KEEP_UNITS,
+            'keepDaysApprox' => $settings->keep()[0] * ['d' => 1, 'm' => 30.4, 'y' => 365][$settings->keep()[1]],
             'mail'       => $settings->reportMail(),
             'mode'       => $settings->reportMode(),
             'errors'     => $settings->reportErrors(),
