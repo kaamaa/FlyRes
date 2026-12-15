@@ -328,6 +328,11 @@ modern_system_backup:
     controller: App\Controller\ModernSystemController::backup
     methods: GET
 
+modern_system_backup_settings:
+    path: /web/system/backup-einstellungen
+    controller: App\Controller\ModernSystemController::backupSettingsSave
+    methods: POST
+
 modern_system_pwmigrate:
     path: /web/system/passwoerter-migrieren
     controller: App\Controller\ModernSystemController::passwordMigrate

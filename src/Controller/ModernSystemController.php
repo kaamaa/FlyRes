@@ -23,13 +23,14 @@ use Symfony\Component\Security\Core\User\UserInterface;
 class ModernSystemController extends AbstractController
 {
     /** Diagnose-Uebersicht. */
-    public function system(Request $request, EntityManagerInterface $em, \App\Service\LicenceTypeUsageProvider $lictypeUsage): Response
+    public function system(Request $request, EntityManagerInterface $em, \App\Service\LicenceTypeUsageProvider $lictypeUsage,
+        \App\Backup\BackupSettings $backupSettings, \App\Backup\BackupLog $backupLog): Response
     {
         $controllerStart = microtime(true);   // fuer die Zeitmessung: Zeit bis hierher = Grundlast
         // Die komplette Diagnose ist ausschliesslich fuer Global-System-Admins.
         $this->denyAccessUnlessGranted('ROLE_GLOBAL_ADMIN');
 
-        $allowed = ['system', 'db', 'audit', 'lictype', 'error', 'mail', 'phpinfo'];
+        $allowed = ['system', 'db', 'backup', 'audit', 'lictype', 'error', 'mail', 'phpinfo'];
         $tab = (string) $request->query->get('tab', 'system');
         if (!in_array($tab, $allowed, true)) {
             $tab = 'system';
@@ -48,7 +49,58 @@ class ModernSystemController extends AbstractController
             'audit'        => $tab === 'audit'    ? $this->readAuditLog()        : null,
             'errors'       => $tab === 'error'    ? $this->readErrorLog()        : null,
             'maillog'      => $tab === 'mail'     ? $this->readMailLog()         : null,
+            'backup'       => $tab === 'backup'   ? $this->collectBackup($backupSettings, $backupLog) : null,
         ]);
+    }
+
+    /**
+     * Einstellungen der Backup-Meldungen speichern (Reiter "Backup"). Nur Global-Admin.
+     * POST -> CsrfOriginSubscriber.
+     */
+    public function backupSettingsSave(Request $request, \App\Backup\BackupSettings $settings, \App\Service\AuditLogger $audit): Response
+    {
+        $this->denyAccessUnlessGranted('ROLE_GLOBAL_ADMIN');
+
+        $mail   = (string) $request->request->get('report_mail', '');
+        $mode   = (string) $request->request->get('report_mode', '');
+        $errors = $request->request->getBoolean('report_errors');
+        $errs   = $settings->save($mail, $mode, $errors, $this->getUser()?->getUserIdentifier());
+
+        if ($errs) {
+            foreach ($errs as $e) {
+                $this->addFlash('err', $e);
+            }
+        } else {
+            $audit->log('backup.settings', ['mail' => trim($mail), 'mode' => $mode, 'errors' => $errors]);
+            $this->addFlash('ok', 'Backup-Einstellungen gespeichert.');
+        }
+
+        return $this->redirectToRoute('modern_system', ['tab' => 'backup']);
+    }
+
+    /** Einstellungen, Einrichtungsstand und letzte Laeufe fuer den Reiter "Backup". */
+    private function collectBackup(\App\Backup\BackupSettings $settings, \App\Backup\BackupLog $log): array
+    {
+        $env   = static fn (string $k): bool => trim((string) ($_SERVER[$k] ?? $_ENV[$k] ?? '')) !== '';
+        $state = $log->load();
+        $runs  = array_reverse(array_slice($state['runs'], -14));
+
+        return [
+            'mail'       => $settings->reportMail(),
+            'mode'       => $settings->reportMode(),
+            'errors'     => $settings->reportErrors(),
+            'modes'      => \App\Backup\BackupSettings::REPORT_MODES,
+            'lastChange' => $settings->lastChange(),
+            'setup'      => [
+                'Schlüssel (BACKUP_PUBLIC_KEY)'   => $env('BACKUP_PUBLIC_KEY'),
+                'Dropbox verbunden'               => $env('BACKUP_DROPBOX_APP_KEY') && $env('BACKUP_DROPBOX_APP_SECRET') && $env('BACKUP_DROPBOX_REFRESH_TOKEN'),
+                'PHP-Erweiterung sodium'          => extension_loaded('sodium'),
+                'PHP-Erweiterung zlib'            => extension_loaded('zlib'),
+                'PHP-Erweiterung curl'            => extension_loaded('curl'),
+            ],
+            'runs'       => $runs,
+            'lastReport' => $state['lastReport'] ?? null,
+        ];
     }
 
     /**

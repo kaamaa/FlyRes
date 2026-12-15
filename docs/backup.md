@@ -16,17 +16,24 @@ kennt. Der Quellcode liegt vollständig auf GitHub, hochgeladene Dateien gibt es
    verschlüsselt nach `…/audit/`. Die bleiben alle erhalten.
 3. **Aufräumen:** Es bleiben die letzten 14 Tage, je Woche der neueste Stand der letzten 8 Wochen und je
    Monat der neueste der letzten 12 Monate (src/Backup/RetentionPolicy.php).
-4. **Meldung** an `BACKUP_REPORT_MAIL` – siehe „Benachrichtigungen".
+4. **Meldung** per Mail – siehe „Benachrichtigungen".
 
-## Benachrichtigungen (einstellbar in der Server-`.env`)
+## Benachrichtigungen (System-Bereich → Reiter „Backup")
 
-| Zeile | Werte | Bedeutung |
+Nur für Global-Admins. Gespeichert in der Tabelle `fres_setting` (sql/2026-12-einstellungen.sql).
+
+| Feld | Werte | Bedeutung |
 |---|---|---|
-| `BACKUP_REPORT` | `daily` (Standard), `weekly`, `monthly`, `off` | Bericht über alle Läufe seit dem letzten Bericht: Anzahl OK/fehlgeschlagen, Tage **ganz ohne** Lauf, letzte Backup-Größe. `weekly` kommt mit dem ersten Lauf der Woche (Montag früh), `monthly` mit dem ersten Lauf des Monats. |
-| `BACKUP_REPORT_ERRORS` | `1` (Standard), `0` | `1` = bei einem Fehler **sofort** eine Mail, egal wie der Bericht eingestellt ist – und eine Entwarnung („wieder OK"), sobald es wieder klappt. `0` = Fehler erscheinen nur im nächsten Bericht. |
+| Empfänger | eine Mail-Adresse | Leer = es gehen **keine** Mails raus (Hinweis auf der Seite). |
+| Bericht | Täglich (Standard), Wöchentlich (montags), Monatlich (am 1.), Kein Bericht | Bericht über alle Läufe seit dem letzten Bericht: Anzahl OK/fehlgeschlagen, Tage **ganz ohne** Lauf, letzte Backup-Größe. Kommt mit dem ersten Lauf der Woche bzw. des Monats. |
+| Fehler sofort melden | an (Standard) / aus | An = bei einem Fehler **sofort** eine Mail, egal wie der Bericht eingestellt ist – und eine Entwarnung („wieder OK"), sobald es wieder klappt. Aus = Fehler erscheinen nur im nächsten Bericht. |
 
-Fehlen die Zeilen, gilt: täglicher Bericht + Fehler sofort. Treffen Fehler und Bericht zusammen, kommt
-**eine** Mail. Geht eine Mail nicht raus, wird der Bericht beim nächsten Lauf nachgeholt.
+Treffen Fehler und Bericht zusammen, kommt **eine** Mail. Geht eine Mail nicht raus, wird der Bericht beim
+nächsten Lauf nachgeholt. Ist die Datenbank selbst nicht erreichbar, nimmt das Backup die beim letzten
+Lauf gelesenen Einstellungen (im Laufprotokoll gemerkt).
+
+Der Reiter zeigt außerdem den Einrichtungsstand (Schlüssel, Dropbox, PHP-Erweiterungen) und die letzten
+14 Läufe, und bietet den unverschlüsselten Download.
 
 **Achtung bei `weekly`/`monthly`:** Läuft die Aufgabe gar nicht mehr (in Plesk deaktiviert, Server weg),
 kann FlyRes das selbst nicht melden – das merkst du erst, wenn der Bericht ausbleibt. Darum in der
@@ -98,12 +105,9 @@ BACKUP_PUBLIC_KEY=…
 BACKUP_DROPBOX_APP_KEY=…
 BACKUP_DROPBOX_APP_SECRET=…
 BACKUP_DROPBOX_REFRESH_TOKEN=…
-BACKUP_REPORT_MAIL=deine@adresse.de
-BACKUP_REPORT=weekly
-BACKUP_REPORT_ERRORS=1
 ```
 
-(Die letzten beiden nur, wenn du nicht den täglichen Bericht willst.)
+Danach im System-Bereich, Reiter **Backup**, den Empfänger und den Bericht-Rhythmus einstellen.
 
 Danach `var/cache/prod` leeren. Die beiden Dateien `~/flyres-*.txt` auf dem Mac löschen.
 

@@ -60,13 +60,23 @@
 {{ ph.tabs([
   {label:'System',      icon:'diag',     href: path('modern_system', {tab:'system'}),  active: tab == 'system'},
   {label:'Datenbank',   icon:'building', href: path('modern_system', {tab:'db'}),      active: tab == 'db'},
+  {label:'Backup',      icon:'repeat',   href: path('modern_system', {tab:'backup'}),  active: tab == 'backup'},
   {label:'Audit',       icon:'list',     href: path('modern_system', {tab:'audit'}),   active: tab == 'audit'},
   {label:'Fehler',      icon:'diag',     href: path('modern_system', {tab:'error'}),   active: tab == 'error'},
   {label:'Mail',        icon:'mail',     href: path('modern_system', {tab:'mail'}),    active: tab == 'mail'},
   {label:'Lizenztypen', icon:'award',    href: path('modern_system', {tab:'lictype'}), active: tab == 'lictype'},
   {label:'phpinfo',     icon:'chart',    href: path('modern_system', {tab:'phpinfo'}), active: tab == 'phpinfo'}
 ]) }}
-<div class="fr-panel"><div class="fr-pbody">
+<div class="fr-panel">
+{% if tab == 'backup' %}
+  <div class="fr-pactions">
+    <button type="submit" form="bk_form" class="fr-btn">Einstellungen speichern</button>
+    <a class="fr-btn" href="{{ path('modern_system', {tab:'backup'}) }}">Abbrechen</a>
+    <span class="fr-pgap"></span>
+    <a class="fr-btn" href="{{ path('modern_system_backup') }}">Backup jetzt herunterladen</a>
+  </div>
+{% endif %}
+<div class="fr-pbody">
 
 {% if tab == 'system' %}
 {# ---------- Caching-Status (die Kernfrage) ---------- #}
@@ -302,15 +312,67 @@
 </div>
 {% endif %}
 
-{# ---------- Datenbank-Backup ---------- #}
-{% if tab == 'db' %}
-<div class="sys-sec">Datenbank-Backup</div>
-<div class="sys-card" style="display:flex;align-items:center;justify-content:space-between;gap:16px;flex-wrap:wrap;">
-  <div>
-    <div style="font-weight:700;color:var(--fr-ink);">Vollständiges SQL-Backup herunterladen</div>
-    <div class="sys-hint">Struktur + Daten <b>aller</b> Tabellen als <span class="sys-mono">.sql</span> (wie phpMyAdmin-Export, direkt wieder importierbar). Enthält sämtliche Daten inkl. Zugangsdaten – bitte sicher aufbewahren.</div>
+{# ---------- Backup: Einstellungen, Einrichtung, letzte Laeufe ---------- #}
+{% if tab == 'backup' %}
+{% for type in ['ok', 'err'] %}{% for m in app.flashes(type) %}<div class="fr-msg {{ type }}">{{ m }}</div>{% endfor %}{% endfor %}
+
+<div class="sys-sec">Benachrichtigungen</div>
+<form id="bk_form" class="fr-form" action="{{ path('modern_system_backup_settings') }}" method="post" autocomplete="off">
+  <div class="sys-card">
+    <div class="fr-frow"><label>Empfänger</label><div class="fr-ctrl">
+      <input type="email" name="report_mail" value="{{ backup.mail }}" maxlength="180" placeholder="name@beispiel.de">
+    </div></div>
+    <div class="fr-frow"><label>Bericht</label><div class="fr-ctrl">
+      <select name="report_mode">
+        {% for k, label in backup.modes %}<option value="{{ k }}" {{ backup.mode == k ? 'selected' }}>{{ label }}</option>{% endfor %}
+      </select>
+    </div></div>
+    <div class="fr-frow"><label>Fehler</label><div class="fr-ctrl">
+      <label class="fr-check" style="text-transform:none;"><input type="checkbox" name="report_errors" value="1" {{ backup.errors ? 'checked' }}>
+        Bei einem Fehler sofort melden – und Entwarnung, sobald es wieder klappt</label>
+    </div></div>
+    <div class="sys-hint">
+      Der Bericht fasst alle Läufe seit dem letzten Bericht zusammen: wie viele geklappt haben, welche Fehler es gab
+      und an welchen Tagen gar kein Backup lief. Wöchentlich kommt er mit dem Lauf am Montagmorgen, monatlich mit dem
+      Lauf am 1. des Monats.
+      {% if not backup.mail %}<br><b style="color:var(--fr-amber);">Noch kein Empfänger eingetragen – es gehen keine Mails raus.</b>{% endif %}
+      {% if backup.lastChange %}<br>Zuletzt geändert {{ backup.lastChange.at|date('d.m.Y H:i') }}{% if backup.lastChange.by %} von {{ backup.lastChange.by }}{% endif %}.{% endif %}
+    </div>
   </div>
-  <a class="fr-btn" href="{{ path('modern_system_backup') }}" style="white-space:nowrap;">⬇ Backup herunterladen</a>
+</form>
+
+<div class="sys-sec">Letzte Läufe</div>
+{% if backup.runs %}
+  <table class="sys-table">
+    <tr><th>Zeitpunkt</th><th>Ergebnis</th><th style="text-align:right;">Größe</th><th>Hinweis</th></tr>
+    {% for r in backup.runs %}
+      <tr>
+        <td class="sys-mono">{{ r.at|date('d.m.Y H:i') }}</td>
+        <td>{% if r.ok %}<span class="sys-badge ok">OK</span>{% else %}<span class="sys-badge bad">Fehler</span>{% endif %}</td>
+        <td class="num">{{ r.ok ? (r.bytes / 1048576)|number_format(1, ',', '.') ~ ' MB' : '' }}</td>
+        <td style="color:var(--fr-mut);">{{ r.error }}</td>
+      </tr>
+    {% endfor %}
+  </table>
+  {% if backup.lastReport %}<div class="sys-hint">Letzter Bericht verschickt am {{ backup.lastReport|date('d.m.Y') }}.</div>{% endif %}
+{% else %}
+  <div class="sys-card"><div class="sys-hint" style="margin:0;">Noch kein nächtliches Backup gelaufen.</div></div>
+{% endif %}
+
+<div class="sys-grid" style="margin-top:22px;">
+  <div class="sys-card">
+    <h3>Einrichtung</h3>
+    <table class="sys-kv">
+      {% for label, ok in backup.setup %}
+        <tr><td>{{ label }}</td><td>{% if ok %}<span class="sys-badge ok">vorhanden</span>{% else %}<span class="sys-badge bad">fehlt</span>{% endif %}</td></tr>
+      {% endfor %}
+    </table>
+    <div class="sys-hint">Schlüssel und Dropbox-Zugang stehen aus Sicherheitsgründen in der <span class="sys-mono">.env</span> auf dem Server, nicht in der Datenbank. Anleitung: <span class="sys-mono">docs/backup.md</span></div>
+  </div>
+  <div class="sys-card">
+    <h3>Herunterladen</h3>
+    <div class="sys-hint" style="margin-top:0;">„Backup jetzt herunterladen" liefert Struktur und Daten <b>aller</b> Tabellen als <span class="sys-mono">.sql</span> (direkt wieder importierbar), <b>unverschlüsselt</b> – mit sämtlichen Daten inkl. Zugangsdaten. Bitte sicher aufbewahren.</div>
+  </div>
 </div>
 {% endif %}
 

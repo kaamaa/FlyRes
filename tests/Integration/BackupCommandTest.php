@@ -3,6 +3,7 @@
 namespace App\Tests\Integration;
 
 use App\Backup\BackupCrypto;
+use App\Backup\BackupSettings;
 use App\Backup\BackupStorage;
 use App\Command\BackupCommand;
 use App\Tests\Backup\InMemoryBackupStorage;
@@ -16,15 +17,14 @@ final class BackupCommandTest extends DatabaseTestCase
     private array $keys;
     private string $auditFile;
     private string $stateFile;
-    private const ENV = ['BACKUP_PUBLIC_KEY', 'BACKUP_REPORT_MAIL', 'BACKUP_REPORT', 'BACKUP_REPORT_ERRORS'];
+    private const ENV = ['BACKUP_PUBLIC_KEY'];
 
     protected function setUp(): void
     {
         parent::setUp();
         $this->keys = BackupCrypto::keypair();
-        foreach (['BACKUP_PUBLIC_KEY' => $this->keys['public'], 'BACKUP_REPORT_MAIL' => 'admin@example.com'] as $k => $v) {
-            $_ENV[$k] = $_SERVER[$k] = $v;
-        }
+        $_ENV['BACKUP_PUBLIC_KEY'] = $_SERVER['BACKUP_PUBLIC_KEY'] = $this->keys['public'];
+        $this->settings('daily');
         // Abgeschlossener Audit-Tag (weit in der Vergangenheit, damit nichts Echtes kollidiert)
         $logs = static::getContainer()->getParameter('kernel.logs_dir');
         $this->auditFile = $logs . '/audit-2001-02-03.log';
@@ -33,11 +33,9 @@ final class BackupCommandTest extends DatabaseTestCase
         @unlink($this->stateFile);
     }
 
-    private function env(array $values): void
+    private function settings(string $mode, bool $errors = true, string $mail = 'admin@example.com'): void
     {
-        foreach ($values as $k => $v) {
-            $_ENV[$k] = $_SERVER[$k] = $v;
-        }
+        self::assertSame([], static::getContainer()->get(BackupSettings::class)->save($mail, $mode, $errors, 'test'));
     }
 
     private function state(array $state): void
@@ -153,7 +151,7 @@ final class BackupCommandTest extends DatabaseTestCase
 
     public function testWeeklyModeIsQuietOnOkWhenReportWasSentThisWeek(): void
     {
-        $this->env(['BACKUP_REPORT' => 'weekly']);
+        $this->settings('weekly');
         $this->state(['runs' => [['at' => date('Y-m-d') . ' 00:01', 'ok' => true, 'bytes' => 1, 'error' => null]], 'lastReport' => date('Y-m-d')]);
 
         self::assertSame(0, $this->runBackup()->getStatusCode());
@@ -163,7 +161,7 @@ final class BackupCommandTest extends DatabaseTestCase
 
     public function testWeeklyModeStillAlarmsImmediatelyOnErrorAndSendsRecovery(): void
     {
-        $this->env(['BACKUP_REPORT' => 'weekly']);
+        $this->settings('weekly');
         $this->state(['runs' => [], 'lastReport' => date('Y-m-d')]);
         $this->storage()->failWith = 'Dropbox-Fehler 507';
 
@@ -174,7 +172,7 @@ final class BackupCommandTest extends DatabaseTestCase
         // naechster Lauf klappt wieder -> Entwarnung, obwohl kein Wochenbericht faellig ist
         self::ensureKernelShutdown();
         $this->client = static::createClient();
-        $this->env(['BACKUP_PUBLIC_KEY' => $this->keys['public'], 'BACKUP_REPORT_MAIL' => 'admin@example.com', 'BACKUP_REPORT' => 'weekly']);
+        $this->settings('weekly');
         self::assertSame(0, $this->runBackup()->getStatusCode());
         self::assertEmailCount(1);
         self::assertStringContainsString('wieder OK', (string) self::getMailerMessage()->getSubject());
@@ -182,7 +180,7 @@ final class BackupCommandTest extends DatabaseTestCase
 
     public function testErrorsCanBeLeftToTheReport(): void
     {
-        $this->env(['BACKUP_REPORT' => 'monthly', 'BACKUP_REPORT_ERRORS' => '0']);
+        $this->settings('monthly', false);
         $this->state(['runs' => [], 'lastReport' => date('Y-m-d')]);
         $this->storage()->failWith = 'Dropbox-Fehler 507';
 
@@ -192,7 +190,7 @@ final class BackupCommandTest extends DatabaseTestCase
 
     public function testReportOptionForcesSummaryWithMissedNights(): void
     {
-        $this->env(['BACKUP_REPORT' => 'monthly']);
+        $this->settings('monthly');
         $this->state(['runs' => [
             ['at' => date('Y-m-d', strtotime('-3 days')) . ' 03:00', 'ok' => false, 'bytes' => 0, 'error' => 'Dropbox-Fehler 507'],
         ], 'lastReport' => date('Y-m-d', strtotime('-5 days'))]);
@@ -204,6 +202,56 @@ final class BackupCommandTest extends DatabaseTestCase
         self::assertStringContainsString('2 Laeufe, davon 1 OK und 1 fehlgeschlagen', $body);
         self::assertStringContainsString('an 3 von 5 Tagen lief gar kein Backup', $body);
         self::assertStringContainsString('Dropbox-Fehler 507', $body);
+    }
+
+    public function testCurrentSettingsWinAndAreRememberedForWhenTheDatabaseIsDown(): void
+    {
+        // Aeltere Einstellung im Protokoll; die aktuelle aus der DB gewinnt und wird fuer den Notfall gemerkt
+        $this->state(['runs' => [], 'lastReport' => date('Y-m-d'),
+            'settings' => ['mail' => 'notfall@example.com', 'mode' => 'weekly', 'errors' => true]]);
+        $this->settings('weekly', true, 'admin@example.com');
+        $this->storage()->failWith = 'Dropbox-Fehler 507';
+
+        self::assertSame(1, $this->runBackup()->getStatusCode());
+        self::assertEmailAddressContains(self::getMailerMessage(), 'To', 'admin@example.com', 'aktuelle Einstellung gewinnt');
+        $state = json_decode((string) file_get_contents($this->stateFile), true);
+        self::assertSame('admin@example.com', $state['settings']['mail'], 'fuer den Notfall gemerkt');
+    }
+
+    public function testNoRecipientMeansNoMail(): void
+    {
+        $this->settings('daily', true, '');
+        self::assertSame(0, $this->runBackup()->getStatusCode());
+        self::assertEmailCount(0);
+    }
+
+    public function testBackupTabShowsSettingsAndGlobalAdminCanSave(): void
+    {
+        $t = $this->createTenant('Einstellverein');
+        $this->loginAs($this->createUser($t, 'sys2', ['ROLE_PILOT', 'ROLE_SYSTEM_ADMIN']));
+        $this->client->request('POST', '/web/system/backup-einstellungen', ['report_mail' => 'x@example.com', 'report_mode' => 'off'],
+            [], ['HTTP_ORIGIN' => 'http://localhost']);
+        self::assertSame(403, $this->client->getResponse()->getStatusCode(), 'nur Global-Admin');
+
+        $this->loginAs($this->createUser($t, 'global2', ['ROLE_PILOT', 'ROLE_GLOBAL_ADMIN']));
+        $this->client->request('GET', '/web/system?tab=backup');
+        self::assertSame(200, $this->client->getResponse()->getStatusCode());
+        self::assertSelectorExists('input[name=report_mail][value="admin@example.com"]');
+        self::assertSelectorExists('option[value=daily][selected]');
+
+        $this->client->request('POST', '/web/system/backup-einstellungen',
+            ['report_mail' => ' chef@example.com ', 'report_mode' => 'monthly'], [], ['HTTP_ORIGIN' => 'http://localhost']);
+        self::assertResponseRedirects('/web/system?tab=backup');
+        $s = static::getContainer()->get(BackupSettings::class);
+        self::assertSame('chef@example.com', $s->reportMail());
+        self::assertSame('monthly', $s->reportMode());
+        self::assertFalse($s->reportErrors(), 'Haken nicht gesetzt');
+
+        $this->client->request('POST', '/web/system/backup-einstellungen',
+            ['report_mail' => 'kein-mail', 'report_mode' => 'weekly', 'report_errors' => '1'], [], ['HTTP_ORIGIN' => 'http://localhost']);
+        $this->client->followRedirect();
+        self::assertSelectorTextContains('.fr-msg.err', 'gültige E-Mail-Adresse');
+        self::assertSame('monthly', $s->reportMode(), 'bei Fehler nichts gespeichert');
     }
 
     public function testReportDueRules(): void

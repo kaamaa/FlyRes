@@ -3,6 +3,8 @@
 namespace App\Command;
 
 use App\Backup\BackupCrypto;
+use App\Backup\BackupLog;
+use App\Backup\BackupSettings;
 use App\Backup\BackupStorage;
 use App\Backup\RetentionPolicy;
 use App\Backup\SqlDumper;
@@ -24,13 +26,13 @@ use Symfony\Component\Mime\Email;
  * 1. Datenbank komplett exportieren (SqlDumper), komprimieren, verschluesseln, nach /db hochladen.
  * 2. Audit-Logs (var/log/audit-YYYY-MM-DD.log) abgeschlossener Tage, die noch fehlen, nach /audit.
  * 3. Alte Datenbank-Backups nach RetentionPolicy loeschen (Audit-Logs bleiben alle).
- * 4. Meldung an BACKUP_REPORT_MAIL, einstellbar in .env:
- *      BACKUP_REPORT        = daily | weekly | monthly | off   (Standard: daily)
- *                             Bericht ueber alle Laeufe seit dem letzten Bericht;
- *                             weekly = erster Lauf der Woche (Mo), monthly = erster Lauf des Monats
- *      BACKUP_REPORT_ERRORS = 1 | 0  (Standard: 1) – bei einem Fehler SOFORT eine Mail,
- *                             und eine Entwarnung, sobald es wieder klappt
- *    Jeder Lauf wird in einer kleinen Statusdatei vermerkt (var/backup-tmp/state-<env>.json).
+ * 4. Meldung per Mail, einstellbar im System-Bereich, Reiter "Backup" (BackupSettings):
+ *      Empfaenger; Bericht taeglich | woechentlich | monatlich | aus (Standard: taeglich)
+ *        = Bericht ueber alle Laeufe seit dem letzten Bericht;
+ *          woechentlich = erster Lauf der Woche (Mo), monatlich = erster Lauf des Monats
+ *      Fehler sofort melden (Standard: ja) – bei einem Fehler SOFORT eine Mail,
+ *        und eine Entwarnung, sobald es wieder klappt
+ *    Jeder Lauf wird vermerkt (BackupLog, var/backup-tmp/state-<env>.json).
  * Auf dem Server bleibt nichts liegen: Zwischendateien werden immer geloescht.
  * Details und Wiederherstellung: docs/backup.md
  */
@@ -43,13 +45,11 @@ final class BackupCommand extends Command
         private readonly MailerInterface $mailer,
         private readonly AuditLogger $audit,
         #[Autowire('%env(default::BACKUP_PUBLIC_KEY)%')] private readonly ?string $publicKey,
-        #[Autowire('%env(default::BACKUP_REPORT_MAIL)%')] private readonly ?string $reportMail,
-        #[Autowire('%env(default:backup_report_default:BACKUP_REPORT)%')] private readonly string $reportMode,
-        #[Autowire('%env(bool:default:backup_report_errors_default:BACKUP_REPORT_ERRORS)%')] private readonly bool $reportErrors,
+        private readonly BackupSettings $settings,
+        private readonly BackupLog $log,
         #[Autowire('%mail_from%')] private readonly string $mailFrom,
         #[Autowire('%kernel.logs_dir%')] private readonly string $logsDir,
         #[Autowire('%kernel.project_dir%/var/backup-tmp')] private readonly string $tmpDir,
-        #[Autowire('%kernel.project_dir%/var/backup-tmp/state-%kernel.environment%.json')] private readonly string $stateFile,
     ) {
         parent::__construct();
     }
@@ -138,7 +138,9 @@ final class BackupCommand extends Command
         } catch (\Throwable $e) {
             $msg = $e->getMessage();
             $this->audit->log('backup.run', ['ok' => false, 'error' => $msg], 'app:backup');
-            $output->writeln('<error>Backup FEHLGESCHLAGEN: ' . $msg . '</error>');
+            // auf den Fehlerkanal, damit Plesk ("Benachrichtigen: Nur Fehler") ebenfalls meldet
+            $err = $output instanceof \Symfony\Component\Console\Output\ConsoleOutputInterface ? $output->getErrorOutput() : $output;
+            $err->writeln('<error>Backup FEHLGESCHLAGEN: ' . $msg . '</error>');
             $this->notify($input, $output, false, 0, $msg, $report);
 
             return Command::FAILURE;
@@ -157,22 +159,33 @@ final class BackupCommand extends Command
 
     /**
      * Vermerkt den Lauf und entscheidet, welche Mail rausgeht:
-     *  - Fehler + BACKUP_REPORT_ERRORS  -> sofort Fehler-Mail
-     *  - wieder OK nach Fehler + _ERRORS -> Entwarnung
+     *  - Fehler + "Fehler sofort melden"         -> sofort Fehler-Mail
+     *  - wieder OK nach Fehler + "sofort melden" -> Entwarnung
      *  - Bericht faellig (daily/weekly/monthly) -> Bericht ueber alle Laeufe seit dem letzten Bericht
      * Treffen mehrere zusammen, geht EINE Mail raus.
      */
     private function notify(InputInterface $input, OutputInterface $output, bool $ok, int $bytes, ?string $error, array $details): void
     {
-        $state   = $this->loadState();
+        $state   = $this->log->load();
         $prevOk  = $state['runs'] ? (bool) end($state['runs'])['ok'] : true;
         $state['runs'][] = ['at' => date('Y-m-d H:i'), 'ok' => $ok, 'bytes' => $bytes, 'error' => $error];
         $state['runs']   = array_slice($state['runs'], -100);
 
-        $mode      = in_array($this->reportMode, ['daily', 'weekly', 'monthly', 'off'], true) ? $this->reportMode : 'daily';
+        try {
+            $state['settings'] = [
+                'mail'   => $this->settings->reportMail(),
+                'mode'   => $this->settings->reportMode(),
+                'errors' => $this->settings->reportErrors(),
+            ];
+        } catch (\Throwable) {
+            // Datenbank nicht erreichbar: mit den zuletzt gelesenen Einstellungen trotzdem melden
+            $state['settings'] ??= ['mail' => '', 'mode' => 'daily', 'errors' => true];
+        }
+        ['mail' => $reportMail, 'mode' => $mode, 'errors' => $reportErrors] = $state['settings'];
+        $mode = isset(BackupSettings::REPORT_MODES[$mode]) ? $mode : 'daily';
         $reportDue = $input->getOption('bericht') || self::reportDue($mode, $state['lastReport'] ?? null, new \DateTimeImmutable());
-        $alarm     = !$ok && $this->reportErrors;
-        $recovered = $ok && !$prevOk && $this->reportErrors;
+        $alarm     = !$ok && $reportErrors;
+        $recovered = $ok && !$prevOk && $reportErrors;
 
         $parts = [];
         if (!$ok) {
@@ -195,14 +208,15 @@ final class BackupCommand extends Command
                 $recovered => 'FlyRes-Backup wieder OK – ' . date('d.m.Y'),
                 default    => 'FlyRes-Backup OK – ' . $label . ' ' . date('d.m.Y'),
             };
-            $sent = $this->mail($input, $subject, implode("\n\n----------------------------------------\n\n", $parts)
-                . "\n\n(Einstellung: Bericht " . $mode . ', Fehler sofort melden: ' . ($this->reportErrors ? 'ja' : 'nein') . ')');
-            $output->writeln($sent ? 'Mail verschickt: ' . $subject : 'Mail faellig, aber nicht verschickt (--no-mail oder keine BACKUP_REPORT_MAIL): ' . $subject);
+            $sent = $this->mail($input, $reportMail, $subject, implode("\n\n----------------------------------------\n\n", $parts)
+                . "\n\n(Einstellung im System-Bereich, Reiter Backup: Bericht " . BackupSettings::REPORT_MODES[$mode]
+                . ', Fehler sofort melden: ' . ($reportErrors ? 'ja' : 'nein') . ')');
+            $output->writeln($sent ? 'Mail verschickt: ' . $subject : 'Mail faellig, aber nicht verschickt (--no-mail oder kein Empfaenger eingetragen): ' . $subject);
             if ($sent && $reportDue) {
                 $state['lastReport'] = date('Y-m-d');   // nicht verschickt -> beim naechsten Lauf nachholen
             }
         }
-        $this->saveState($state);
+        $this->log->save($state);
     }
 
     /** Ist der Bericht faellig? weekly = erster Lauf einer neuen Kalenderwoche, monthly = eines neuen Monats. */
@@ -248,28 +262,13 @@ final class BackupCommand extends Command
         return "Zusammenfassung:\n" . implode("\n", $lines);
     }
 
-    private function loadState(): array
+    private function mail(InputInterface $input, string $to, string $subject, string $text): bool
     {
-        $data = is_file($this->stateFile) ? json_decode((string) file_get_contents($this->stateFile), true) : null;
-
-        return is_array($data) ? $data + ['runs' => []] : ['runs' => []];
-    }
-
-    private function saveState(array $state): void
-    {
-        if (!is_dir(dirname($this->stateFile))) {
-            @mkdir(dirname($this->stateFile), 0700, true);
-        }
-        @file_put_contents($this->stateFile, json_encode($state, JSON_PRETTY_PRINT));
-    }
-
-    private function mail(InputInterface $input, string $subject, string $text): bool
-    {
-        if ($input->getOption('no-mail') || !$this->reportMail) {
+        if ($input->getOption('no-mail') || $to === '') {
             return false;
         }
         try {
-            $this->mailer->send((new Email())->from($this->mailFrom)->to($this->reportMail)->subject($subject)->text($text));
+            $this->mailer->send((new Email())->from($this->mailFrom)->to($to)->subject($subject)->text($text));
 
             return true;
         } catch (\Throwable $e) {
