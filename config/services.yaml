@@ -73,3 +73,12 @@ services:
     App\Service\AuditLogger:
         arguments:
             $logger: '@monolog.logger.audit'
+    # Ablage der naechtlichen Backups (app:backup, docs/backup.md)
+    App\Backup\BackupStorage: '@App\Backup\DropboxStorage'
+
+when@test:
+    services:
+        # In Tests nie nach Dropbox: Ablage im Speicher
+        App\Backup\BackupStorage:
+            class: App\Tests\Backup\InMemoryBackupStorage
+            public: true
