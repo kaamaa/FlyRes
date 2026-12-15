@@ -191,8 +191,13 @@ Flugzeit aus dem Bordbuch (Start → Landung), sondern die **Blockzeit**: Flugze
 - **Direkter Weiterflug** (gleicher Pilot, gleiches Flugzeug, Start am Landeplatz des Vorflugs, Pause
   höchstens 5 Min.): meist **kein** Zuschlag vor dem Start, nur +2 Min. (437 Flüge). Nicht ganz einheitlich
   (112 ähnliche Fälle haben doch +3) → FlyRes schlägt es vor, die Buchhaltung kann es ändern.
-- 2026 gibt es zusätzlich 88 Flüge mit +7 Min. (5 vor dem Start) – Ursache mit Martin klären (bestimmte
-  Plätze/Flugzeuge?).
+- 2026 gibt es zusätzlich 88 Flüge mit +7 Min. (5 vor dem Start). Auswertung 2026-12-16: **kein** Muster bei
+  Flugzeug, Pilot, Lehrer, Flugart oder Platz (Verteilung wie bei allen Flügen). Das Muster ist **zeitlich**:
+  **alle** Novemberflüge 2026 (erfasst am 22.11. und 10.12.) haben +5/+2, alle Oktoberflüge (erfasst bis
+  05.11.) noch +3/+2; dazu je ein Einzelfall im Juli und September. → In FSM wurde zwischen 05.11. und
+  22.11.2026 offenbar die Einstellung für den Rollzuschlag geändert. Ob gewollt, klärt Martin mit der
+  Buchhaltung (68 dieser Flüge sind schon abgerechnet). Für FlyRes bestätigt das: Rollzeit-Regel mit
+  „gültig ab".
 - Flugzeug- **und Lehrerminuten** auf der Rechnung = Blockzeit (Briefing zählt nicht).
 
 Umsetzung: `fres_taxi_rule` (clientid, valid_from, minutes_before, minutes_after, optional airport_icao /
