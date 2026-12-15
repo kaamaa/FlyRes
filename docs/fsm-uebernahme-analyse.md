@@ -160,8 +160,8 @@ Offener-Posten-Nr. (= Rechnungsnr.), Belegnummer, Kasse.
 
 ## 5. Offene Fragen an Martin
 
-1. **Rechnungen in FlyRes:** Sollen Rechnungen künftig wirklich in FlyRes entstehen (inkl. GoBD,
-   E-Rechnung) – oder reicht Flugbuch + Export an ein Buchhaltungsprogramm?
+1. ~~Rechnungen in FlyRes?~~ **Entschieden 2026-12-15: Ja, Rechnungen entstehen künftig in FlyRes**
+   (siehe Abschnitt 6).
 2. **Steuerberater:** Wie bekommt er heute die Daten (Ausdruck, DATEV, Lexware)? FSM hat Lexware-Felder,
    die aber leer sind.
 3. **Info-Flugbuch („info"):** Woher kommen seit 2020 die Flüge – Tablet/Kladde am Platz? Das muss FlyRes
@@ -172,6 +172,33 @@ Offener-Posten-Nr. (= Rechnungsnr.), Belegnummer, Kasse.
 6. **Werkstatt/Shop:** Sollen Werkstatt- und Shopverkäufe (Mechanikerstunden, Kontrollen, Karten) auch
    über FlyRes laufen?
 7. **Mandanten:** Gilt das nur für die Flugschule Worms (ASW) oder auch für die anderen FlyRes-Mandanten?
+
+## 6. Rechnungen in FlyRes – was daraus folgt
+
+Entscheidung Martin 2026-12-15: FlyRes erstellt die Rechnungen selbst; FSM wird für die Abrechnung abgelöst.
+Damit gelten für F7–F9 zusätzlich diese Anforderungen (rechtliche Punkte vor dem Bau mit dem Steuerberater
+bestätigen):
+
+- **Rechnungsnummer:** fortlaufend und eindeutig, ohne Lücken; Nummernkreis je Jahr wie in FSM
+  (250001 …). Weiterzählen ab der letzten FSM-Nummer am Umstellungstag.
+- **Unveränderbar (GoBD):** Eine Rechnung wird beim Abschließen festgeschrieben. Danach keine Änderung und
+  kein Löschen – Korrektur nur über Storno (Gegenbeleg) und neue Rechnung bzw. Gutschrift. Jede Änderung an
+  Entwürfen und jeder Abschluss wird protokolliert (Audit-Log ist vorhanden).
+- **Pflichtangaben (§ 14 UStG):** Name/Anschrift Flugschule und Kunde, Steuernummer oder USt-IdNr.,
+  Rechnungsdatum, Leistungsdatum, Menge/Art der Leistung, Netto je Steuersatz, Steuersatz und -betrag,
+  Brutto. Die Kundenanschrift wird **zum Rechnungszeitpunkt kopiert** (spätere Adressänderung ändert alte
+  Rechnungen nicht).
+- **E-Rechnung:** An Firmenkunden muss künftig eine strukturierte E-Rechnung gehen (Pflicht zum Versenden
+  je nach Umsatz ab 2027/2028); an Privatkunden genügt das PDF. FSM erzeugt schon heute ZUGFeRD – FlyRes
+  sollte ZUGFeRD (PDF mit eingebettetem XML) für alle erzeugen, das deckt beides ab.
+- **Archiv:** Das erzeugte PDF/XML wird gespeichert und nie neu erzeugt (Aufbewahrungsfrist für
+  Rechnungen: 8 Jahre, Stand 2025 – mit Steuerberater prüfen). Das tägliche Backup (docs/backup.md)
+  muss das Rechnungsarchiv mit einschließen.
+- **Verfahrensdokumentation:** kurze Beschreibung, wie Rechnungen entstehen, geändert/storniert und
+  archiviert werden – gehört für die GoBD dazu, als `docs/`-Dokument.
+- **Altrechnungen aus FSM:** werden lesend übernommen (Kopf, Positionen, PDF) und bleiben unverändert.
+- **Übergang:** Stichtag festlegen (z. B. Monats- oder Jahresanfang); bis dahin rechnet FSM ab, danach nur
+  noch FlyRes. Offene Flüge und offene Posten zum Stichtag werden übernommen.
 
 ## Anhang: Hinweise
 
