@@ -184,6 +184,22 @@ Landegebühr-Rechnungen fremder Plätze abgewartet werden. Deshalb: Flug darf oh
 erfasst werden (Status „Landegebühr ausstehend", Flug wird dann noch nicht abgerechnet); Preis gilt nach
 **Flugdatum**, nicht nach Erfassungsdatum (`fres_aircraft_rate.valid_from` wird gegen `flight_date` geprüft).
 
+**Rollzeit-Zuschlag / Blockzeit (Martin 2026-12-16, aus FSM nachgerechnet):** Abgerechnet wird nicht die
+Flugzeit aus dem Bordbuch (Start → Landung), sondern die **Blockzeit**: Flugzeit + Rollzeit.
+- FSM rechnet sie aus: **Offblock = Start − 3 Min., Onblock = Landung + 2 Min.** → +5 Min. je Flug (2025/26
+  bei 84 % der Flüge). Bis 2021 waren es +3 Min. – der Zuschlag hat sich also geändert → mit „gültig ab".
+- **Direkter Weiterflug** (gleicher Pilot, gleiches Flugzeug, Start am Landeplatz des Vorflugs, Pause
+  höchstens 5 Min.): meist **kein** Zuschlag vor dem Start, nur +2 Min. (437 Flüge). Nicht ganz einheitlich
+  (112 ähnliche Fälle haben doch +3) → FlyRes schlägt es vor, die Buchhaltung kann es ändern.
+- 2026 gibt es zusätzlich 88 Flüge mit +7 Min. (5 vor dem Start) – Ursache mit Martin klären (bestimmte
+  Plätze/Flugzeuge?).
+- Flugzeug- **und Lehrerminuten** auf der Rechnung = Blockzeit (Briefing zählt nicht).
+
+Umsetzung: `fres_taxi_rule` (clientid, valid_from, minutes_before, minutes_after, optional airport_icao /
+aircraft_id für Ausnahmen); am Flug `continued_without_shutdown` (BOOL, vorgeschlagen, änderbar).
+`offblock_at/onblock_at` werden daraus berechnet, bleiben aber von Hand überschreibbar; `billing_basis` in
+`fres_aircraft_rate` = 'block'.
+
 Ausbaustufe „Bordbuch fotografieren": erzeugt `fres_flight` mit `source='foto'`, `status='erfasst'`,
 die Buchhaltung prüft → `geprueft`. Dafür keine weitere Tabelle nötig (Bild als Datei mit Verweis).
 
