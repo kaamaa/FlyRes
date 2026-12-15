@@ -28,6 +28,14 @@ final class BackupSettings
     private const KEY_DBX_TOKEN = 'backup.dropbox_refresh_token';
     private const KEY_DBX_ACCOUNT = 'backup.dropbox_account';
 
+    /**
+     * Die Dropbox-App "FlyRes-Backup" (App-Ordner, angelegt 2026-12-15 im Dropbox-Konto der Flugschule).
+     * Fest eingebaut wie bei Plesk, damit "Mit Dropbox verbinden" ein Klick ist. Der App key ist
+     * kein Geheimnis (steht in jeder Anmelde-Adresse); ein App secret wird bei PKCE nicht gebraucht.
+     * In der App muss als Weiterleitungs-URI .../web/system/backup/dropbox-verbunden eingetragen sein.
+     */
+    public const DROPBOX_APP_KEY = 'j01y7gatrtk1w1m';
+
     public function __construct(private readonly SettingsStore $store)
     {
     }
@@ -67,7 +75,13 @@ final class BackupSettings
 
     public function dropboxAppKey(): string
     {
-        return $this->store->get(self::KEY_DBX_APP);
+        return $this->store->get(self::KEY_DBX_APP, self::DROPBOX_APP_KEY);
+    }
+
+    /** Verschluesselung aus: Schloss entfernen. Kuenftige Backups gehen unverschluesselt raus. */
+    public function clearPublicKey(): void
+    {
+        $this->store->delete(self::KEY_PUBLIC);
     }
 
     public function dropboxRefreshToken(): string

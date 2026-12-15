@@ -338,6 +338,11 @@ modern_system_backup_key:
     controller: App\Controller\ModernSystemController::backupKeyGenerate
     methods: POST
 
+modern_system_backup_key_off:
+    path: /web/system/backup/schluessel-aus
+    controller: App\Controller\ModernSystemController::backupKeyRemove
+    methods: POST
+
 modern_system_backup_dropbox_connect:
     path: /web/system/backup/dropbox-verbinden
     controller: App\Controller\ModernSystemController::backupDropboxConnect

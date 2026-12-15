@@ -33,7 +33,7 @@ final class BackupSetupTest extends DatabaseTestCase
     {
         $t = $this->createTenant('Backupschule');
         $this->loginAs($this->createUser($t, 'sys', ['ROLE_PILOT', 'ROLE_SYSTEM_ADMIN']));
-        foreach (['schluessel', 'dropbox-verbinden', 'dropbox-trennen'] as $action) {
+        foreach (['schluessel', 'schluessel-aus', 'dropbox-verbinden', 'dropbox-trennen'] as $action) {
             $this->client->request('POST', '/web/system/backup/' . $action, ['app_key' => 'abcdefgh12'], [], self::ORIGIN);
             self::assertSame(403, $this->client->getResponse()->getStatusCode(), $action);
         }
@@ -70,7 +70,7 @@ final class BackupSetupTest extends DatabaseTestCase
         // Tab zeigt "eingerichtet", aber nie den geheimen Schluessel
         $this->client->request('GET', '/web/system?tab=backup');
         self::assertStringNotContainsString($secret, (string) $this->client->getResponse()->getContent());
-        self::assertSelectorTextContains('.sys-card', 'eingerichtet');
+        self::assertStringContainsString('Schlüssel-Kennung', (string) $this->client->getResponse()->getContent());
     }
 
     public function testExistingKeyIsOnlyReplacedWithConfirmation(): void
@@ -105,6 +105,28 @@ final class BackupSetupTest extends DatabaseTestCase
         self::assertNotEmpty($q['state']);
         $public = static::getContainer()->getParameter('app.public_url');
         self::assertSame(rtrim($public, '/') . '/web/system/backup/dropbox-verbunden', $q['redirect_uri'], 'nie der Host-Header');
+    }
+
+    public function testConnectIsOneClickWithBuiltInAppKey(): void
+    {
+        $this->globalAdmin();
+        $this->client->request('GET', '/web/system?tab=backup');
+        self::assertSelectorNotExists('input[name=app_key]');
+
+        $this->client->request('POST', '/web/system/backup/dropbox-verbinden', [], [], self::ORIGIN);
+        parse_str((string) parse_url((string) $this->client->getResponse()->headers->get('Location'), PHP_URL_QUERY), $q);
+        self::assertSame(BackupSettings::DROPBOX_APP_KEY, $q['client_id']);
+    }
+
+    public function testEncryptionCanBeSwitchedOff(): void
+    {
+        $this->globalAdmin();
+        $this->client->request('POST', '/web/system/backup/schluessel', [], [], self::ORIGIN);
+        self::assertNotSame('', $this->settings()->publicKey());
+
+        $this->client->request('POST', '/web/system/backup/schluessel-aus', [], [], self::ORIGIN);
+        self::assertResponseRedirects('/web/system?tab=backup');
+        self::assertSame('', $this->settings()->publicKey());
     }
 
     public function testCallbackStoresConnectionOnlyForMatchingState(): void

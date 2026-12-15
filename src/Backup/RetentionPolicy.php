@@ -7,7 +7,7 @@ namespace App\Backup;
  *  - die letzten 14 Tage (je Tag das neueste),
  *  - je Woche das neueste der letzten 8 Wochen,
  *  - je Monat das neueste der letzten 12 Monate.
- * Alles andere wird geloescht. Dateinamen: flyres-db-YYYY-MM-DD_HHMM.sql.gz.enc
+ * Alles andere wird geloescht. Dateinamen: flyres-db-YYYY-MM-DD_HHMM.sql.gz[.enc]
  */
 final class RetentionPolicy
 {
@@ -23,7 +23,7 @@ final class RetentionPolicy
     {
         $dated = [];
         foreach ($names as $n) {
-            if (preg_match('/^flyres-db-(\d{4}-\d{2}-\d{2})_(\d{4})\.sql\.gz\.enc$/', $n, $m)) {
+            if (preg_match('/^flyres-db-(\d{4}-\d{2}-\d{2})_(\d{4})\.sql\.gz(\.enc)?$/', $n, $m)) {
                 $dated[$n] = new \DateTimeImmutable($m[1] . ' ' . substr($m[2], 0, 2) . ':' . substr($m[2], 2));
             }
         }

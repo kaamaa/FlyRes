@@ -24,7 +24,7 @@
     <a class="fr-btn" href="{{ path('modern_system', {tab:'backup'}) }}" id="bk_done">Ich habe ihn gesichert – fertig</a>
   </div>
   <div class="fr-pbody">
-    <div class="fr-msg ok bk-noprint">Der Schlüssel ist erzeugt{{ replaced ? ' und ersetzt den alten' }}. Ab dem nächsten Lauf werden die Backups damit verschlossen.</div>
+    <div class="fr-msg ok bk-noprint">Die Verschlüsselung ist an{{ replaced ? ', der neue Schlüssel ersetzt den alten' }}. Ab dem nächsten Lauf werden die Backups damit verschlossen.</div>
 
     <p style="font-weight:700;color:var(--fr-ink);margin:16px 0 8px;">Dein geheimer Schlüssel – wird nur dieses eine Mal angezeigt:</p>
     <div class="bk-secret" id="bk_secret">{{ secret }}</div>

@@ -11,9 +11,9 @@ kennt. Der Quellcode liegt vollständig auf GitHub, hochgeladene Dateien gibt es
 ## Was passiert jede Nacht?
 
 1. Die **ganze Datenbank** wird exportiert (wie „Backup herunterladen" im System-Bereich), komprimiert und
-   **verschlüsselt** nach `Dropbox/Apps/<App-Name>/db/flyres-db-JJJJ-MM-TT_HHMM.sql.gz.enc` geladen.
+   nach `Dropbox/Apps/FlyRes-Backup/db/flyres-db-JJJJ-MM-TT_HHMM.sql.gz` geladen (`.sql.gz.enc`, falls verschlüsselt).
 2. **Audit-Logs** abgeschlossener Tage (`var/log/audit-JJJJ-MM-TT.log`), die dort noch fehlen, kommen
-   verschlüsselt nach `…/audit/`. Die bleiben alle erhalten.
+   nach `…/audit/`. Die bleiben alle erhalten.
 3. **Aufräumen:** Es bleiben die letzten 14 Tage, je Woche der neueste Stand der letzten 8 Wochen und je
    Monat der neueste der letzten 12 Monate (src/Backup/RetentionPolicy.php).
 4. **Meldung** per Mail – siehe „Benachrichtigungen".
@@ -43,43 +43,37 @@ Zum Ausprobieren: `php bin/console app:backup --bericht` schickt den Bericht sof
 
 Auf dem Server bleibt nichts liegen (Zwischendateien in `var/backup-tmp` werden immer gelöscht).
 
-## Verschlüsselung
+## Verschlüsselung (optional, ab Werk aus)
 
-- FlyRes speichert nur den **öffentlichen** Schlüssel (das „Schloss", in `fres_setting`). Damit kann der
-  Server verschlüsseln, aber **nichts entschlüsseln** – auch nicht, wenn jemand Server oder Datenbank übernimmt.
-- Der **geheime** Schlüssel wird beim Erzeugen **einmal** angezeigt und nirgends gespeichert (nicht in der
-  Datenbank, nicht in der Sitzung). Er liegt nur bei dir: im Passwort-Manager und ausgedruckt.
-  **Ohne ihn sind die Backups wertlos.**
-- Ein neuer Schlüssel ersetzt nur das Schloss für künftige Backups. Ältere Backups brauchen weiter den
-  alten Schlüssel – den also aufheben.
-- Dropbox sieht nur verschlüsselte Dateien. Die Dropbox-App kommt nur an ihren eigenen Ordner
-  (`Apps/<App-Name>`), nicht an den Rest deiner Dropbox.
+- **Aus (Standard, wie die Plesk-Sicherung):** Die Backups liegen als `.sql.gz` in der Dropbox. Geschützt
+  durch das Dropbox-Konto – dort die Zwei-Faktor-Anmeldung einschalten. Entschieden mit Martin am
+  2026-12-15, weil die Einrichtung mit Schlüssel zu aufwendig war und die Plesk-Sicherung (inkl. `.env`)
+  ohnehin unverschlüsselt in derselben Dropbox liegt.
+- **An:** „Zusätzlich verschlüsseln" → „Schlüssel erzeugen". FlyRes speichert nur den öffentlichen Teil
+  (das „Schloss"); der geheime Schlüssel wird **einmal** angezeigt und nirgends gespeichert. Dateien
+  heißen dann `….sql.gz.enc`. **Ohne den Schlüssel sind diese Backups wertlos.**
+- „Verschlüsselung ausschalten" entfernt nur das Schloss; schon verschlüsselte Backups brauchen weiter
+  den Schlüssel.
 
-## Einrichtung (einmalig, alles in FlyRes)
+## Einrichtung (einmalig, in FlyRes)
 
-FlyRes → **Diagnose → Backup**, Abschnitt „Einrichtung". Kein Terminal, keine `.env`.
+FlyRes → **Diagnose → Backup**.
 
-### 1. Schlüssel erzeugen
+### 1. Dropbox verbinden
 
-„Schlüssel erzeugen" klicken. Der geheime Schlüssel erscheint einmal: kopieren (Passwort-Manager),
-zusätzlich ausdrucken oder als Textdatei speichern, dann „Ich habe ihn gesichert – fertig".
+**„Mit Dropbox verbinden"** → bei Dropbox **Zulassen** → fertig. FlyRes schreibt nur in
+`Dropbox › Apps › FlyRes-Backup`.
 
-### 2. Dropbox verbinden
+Hintergrund: Die Dropbox-App „FlyRes-Backup" (App-Ordner, Berechtigungen `files.metadata.read`,
+`files.content.write`) ist im Dropbox-Konto der Flugschule angelegt; ihr App key steht fest in
+`BackupSettings::DROPBOX_APP_KEY` (wie Plesk seine eigene App mitbringt). Anmeldung per OAuth mit PKCE,
+ohne App secret. In der App muss unter **Einstellungen → OAuth 2 → Weiterleitungs-URIs**
+`https://flyres.flugschule-worms.de/web/system/backup/dropbox-verbunden` stehen, sonst meldet Dropbox
+„Invalid redirect_uri". „Verbindung trennen" widerruft den Zugang; die Backups bleiben liegen.
 
-Einmalig eine Dropbox-App anlegen (die Schritte stehen auch auf der Seite):
+### 2. Verschlüsselung (optional)
 
-1. https://www.dropbox.com/developers/apps → **Create app** → **Scoped access** → **App folder** →
-   Name z. B. `FlyRes-Backup` (muss weltweit eindeutig sein, sonst eine Endung anhängen).
-2. Reiter **Permissions**: `files.metadata.read` und `files.content.write` ankreuzen → **Submit**.
-3. Reiter **Settings** → **Redirect URIs**: die Adresse von der FlyRes-Seite eintragen
-   (`https://flyres.flugschule-worms.de/web/system/backup/dropbox-verbunden`) → **Add**.
-4. Ebenfalls unter Settings: **App key** kopieren. (Das App secret wird nicht gebraucht.)
-
-In FlyRes den App key eintragen → **Mit Dropbox verbinden** → bei Dropbox **Zulassen**. Zurück in FlyRes
-steht „verbunden" mit dem Kontonamen.
-
-Technik: OAuth mit PKCE (wie bei Plesk), Ergebnis ist ein dauerhafter Refresh-Token in `fres_setting`.
-„Verbindung trennen" widerruft ihn bei Dropbox; die Backups bleiben in der Dropbox liegen.
+Siehe oben. Für den Normalbetrieb nicht nötig.
 
 ### 3. Benachrichtigungen
 
@@ -98,21 +92,20 @@ Plesk → Websites & Domains → **Geplante Aufgaben** → Aufgabe hinzufügen:
 - Benachrichtigen: **Nur Fehler** (nicht „Jedes Mal" – die Mails schickt FlyRes selbst)
 
 Einmal mit **Jetzt ausführen** testen → Mail muss kommen, unter Diagnose → Backup steht bei „Letzte
-Läufe" ein OK, und in Dropbox liegt unter `Apps/<App-Name>/db/` eine `.enc`-Datei.
+Läufe" ein OK, und in Dropbox liegt unter `Apps/FlyRes-Backup/db/` eine `.enc`-Datei.
 
 ## Wiederherstellen
 
-1. Gewünschte Datei aus `Dropbox/Apps/<App-Name>/db/` nehmen (liegt dank Dropbox schon auf dem Mac).
-2. Entschlüsseln und entpacken:
-   ```
-   php bin/console app:backup:decrypt -x ~/Dropbox/Apps/<App-Name>/db/flyres-db-2026-12-15_0300.sql.gz.enc
-   ```
-   Der geheime Schlüssel wird unsichtbar abgefragt. Ergebnis: `…sql` daneben.
+1. Gewünschte Datei aus `Dropbox/Apps/FlyRes-Backup/db/` nehmen (liegt dank Dropbox schon auf dem Mac).
+2. Auspacken:
+   - `….sql.gz` (unverschlüsselt): Doppelklick im Finder oder `gunzip -k <Datei>` → `….sql`
+   - `….sql.gz.enc` (verschlüsselt): `php bin/console app:backup:decrypt -x <Datei>` – fragt den geheimen
+     Schlüssel unsichtbar ab, Ergebnis `….sql` daneben.
 3. **Erst in eine leere Test-Datenbank importieren** und prüfen (Anzahl Buchungen, neueste Buchung).
 4. Nur dann in die echte Datenbank: vorher deren aktuellen Stand sichern, dann importieren
    (die Datei enthält `DROP TABLE` + `CREATE TABLE` für jede Tabelle).
 
-Audit-Logs genauso: `app:backup:decrypt -x …/audit/audit-JJJJ-MM-TT.log.gz.enc`.
+Audit-Logs genauso (`…/audit/audit-JJJJ-MM-TT.log.gz[.enc]`).
 
 **Probe-Wiederherstellung etwa vierteljährlich** (Schritte 1–3), damit man im Ernstfall weiß, dass es
 geht und der Schlüssel stimmt.
@@ -121,10 +114,10 @@ geht und der Schlüssel stimmt.
 
 | Meldung in der Mail | Ursache / Abhilfe |
 |---|---|
-| `Noch kein Schluessel erzeugt` / `Dropbox ist noch nicht verbunden` | Einrichtung unter Diagnose → Backup |
+| `Dropbox ist noch nicht verbunden` | Diagnose → Backup → „Mit Dropbox verbinden" |
 | `PHP-Erweiterung "sodium"/"zlib" fehlt` | beim Hoster aktivieren lassen (System-Bereich zeigt die Erweiterungen) |
 | `Dropbox-Fehler 400/401 … invalid_grant` | Zugang widerrufen oder App gelöscht → unter Diagnose → Backup neu verbinden |
-| beim Verbinden: Dropbox meldet „Invalid redirect_uri" | Redirect URI in der Dropbox-App fehlt oder ist falsch geschrieben (Schritt 2.3) |
+| beim Verbinden: Dropbox meldet „Invalid redirect_uri" | Redirect URI in der Dropbox-App fehlt oder ist falsch geschrieben (Abschnitt „1. Dropbox verbinden") |
 | `Dropbox-Fehler 409 … insufficient_space` | Dropbox voll |
 | `Ein anderes Backup läuft gerade noch` | zwei Aufgaben gleichzeitig eingerichtet? |
 | keine Mail | Aufgabe in Plesk prüfen („Jetzt ausführen"), Mailversand prüfen |

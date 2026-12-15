@@ -23,7 +23,8 @@ use Symfony\Component\Mime\Email;
  * Naechtliches Backup (Plesk "Geplante Aufgaben", taeglich ca. 3 Uhr):
  *   php bin/console app:backup --env=prod
  *
- * 1. Datenbank komplett exportieren (SqlDumper), komprimieren, verschluesseln, nach /db hochladen.
+ * 1. Datenbank komplett exportieren (SqlDumper), komprimieren, nach /db hochladen – verschluesselt,
+ *    falls im System-Bereich ein Schluessel erzeugt wurde (optional, ab Werk aus wie bei Plesk).
  * 2. Audit-Logs (var/log/audit-YYYY-MM-DD.log) abgeschlossener Tage, die noch fehlen, nach /audit.
  * 3. Alte Datenbank-Backups nach RetentionPolicy loeschen (Audit-Logs bleiben alle).
  * 4. Meldung per Mail, einstellbar im System-Bereich, Reiter "Backup" (BackupSettings):
@@ -68,15 +69,15 @@ final class BackupCommand extends Command
         $lock    = null;
 
         try {
-            foreach (['sodium', 'zlib', 'curl'] as $ext) {
+            // Verschluesselung ist optional: nur wenn im System-Bereich ein Schluessel erzeugt wurde
+            $publicKey = $this->settings->publicKey();
+            $encrypt   = $publicKey !== '';
+            foreach ($encrypt ? ['sodium', 'zlib', 'curl'] : ['zlib', 'curl'] as $ext) {
                 if (!extension_loaded($ext)) {
                     throw new \RuntimeException("PHP-Erweiterung \"$ext\" fehlt auf dem Server.");
                 }
             }
-            $publicKey = $this->settings->publicKey();
-            if ($publicKey === '') {
-                throw new \RuntimeException('Noch kein Schluessel erzeugt (Diagnose -> Backup -> "Schluessel erzeugen").');
-            }
+            $suffix = $encrypt ? '.enc' : '';
             if (!is_dir($this->tmpDir) && !mkdir($this->tmpDir, 0700, true) && !is_dir($this->tmpDir)) {
                 throw new \RuntimeException('Arbeitsordner ' . $this->tmpDir . ' laesst sich nicht anlegen.');
             }
@@ -87,17 +88,20 @@ final class BackupCommand extends Command
 
             // 1. Datenbank
             $stamp = date('Y-m-d_Hi');
-            $name  = 'flyres-db-' . $stamp . '.sql.gz.enc';
+            $name  = 'flyres-db-' . $stamp . '.sql.gz' . $suffix;
             $gz    = $files[] = $this->tmpDir . '/db-' . $stamp . '.sql.gz';
-            $enc   = $files[] = $this->tmpDir . '/' . $name;
+            $enc   = $encrypt ? ($files[] = $this->tmpDir . '/' . $name) : $gz;
             $raw   = 0;
             $out   = gzopen($gz, 'wb6');
             $stats = SqlDumper::dump($this->conn, static function (string $s) use ($out, &$raw) { $raw += strlen($s); gzwrite($out, $s); });
             gzclose($out);
-            BackupCrypto::encryptFile($gz, $enc, $publicKey);
+            if ($encrypt) {
+                BackupCrypto::encryptFile($gz, $enc, $publicKey);
+            }
             $this->storage->upload($enc, '/db/' . $name);
-            $report[] = sprintf('Datenbank: %d Tabellen, %s Zeilen, %s -> %s verschluesselt',
-                $stats['tables'], number_format($stats['rows'], 0, ',', '.'), self::mb($raw), self::mb(filesize($enc)));
+            $report[] = sprintf('Datenbank: %d Tabellen, %s Zeilen, %s -> %s %s',
+                $stats['tables'], number_format($stats['rows'], 0, ',', '.'), self::mb($raw), self::mb(filesize($enc)),
+                $encrypt ? 'verschluesselt' : 'komprimiert (unverschluesselt)');
             $report[] = 'Datei: /db/' . $name;
 
             // 2. Audit-Logs abgeschlossener Tage, die in Dropbox noch fehlen
@@ -108,14 +112,17 @@ final class BackupCommand extends Command
                 if (!preg_match('/audit-(\d{4}-\d{2}-\d{2})\.log$/', $log, $m) || $m[1] >= $today) {
                     continue;   // heutiger Tag ist noch nicht abgeschlossen -> naechste Nacht
                 }
-                $target = 'audit-' . $m[1] . '.log.gz.enc';
-                if (isset($have[$target])) {
+                $base   = 'audit-' . $m[1] . '.log.gz';
+                $target = $base . $suffix;
+                if (isset($have[$base]) || isset($have[$base . '.enc'])) {
                     continue;
                 }
-                $agz  = $files[] = $this->tmpDir . '/audit-' . $m[1] . '.log.gz';
-                $aenc = $files[] = $this->tmpDir . '/' . $target;
+                $agz  = $files[] = $this->tmpDir . '/' . $base;
+                $aenc = $encrypt ? ($files[] = $this->tmpDir . '/' . $target) : $agz;
                 file_put_contents($agz, gzencode((string) file_get_contents($log), 6));
-                BackupCrypto::encryptFile($agz, $aenc, $publicKey);
+                if ($encrypt) {
+                    BackupCrypto::encryptFile($agz, $aenc, $publicKey);
+                }
                 $this->storage->upload($aenc, '/audit/' . $target);
                 $sent++;
             }

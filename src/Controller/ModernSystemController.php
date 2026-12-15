@@ -109,13 +109,28 @@ class ModernSystemController extends AbstractController
         return $response;
     }
 
-    /** Startet "Mit Dropbox verbinden": App key merken, zur Dropbox-Freigabeseite schicken (PKCE). */
-    public function backupDropboxConnect(Request $request, \App\Backup\DropboxApi $api,
+    /** Verschluesselung ausschalten: Schloss entfernen, kuenftige Backups wieder unverschluesselt. */
+    public function backupKeyRemove(\App\Backup\BackupSettings $settings, \App\Service\AuditLogger $audit): Response
+    {
+        $this->denyAccessUnlessGranted('ROLE_GLOBAL_ADMIN');
+
+        $settings->clearPublicKey();
+        $audit->log('backup.key_removed');
+        $this->addFlash('ok', 'Verschlüsselung ausgeschaltet. Bereits verschlüsselte Backups brauchen weiter deinen Schlüssel.');
+
+        return $this->redirectToRoute('modern_system', ['tab' => 'backup']);
+    }
+
+    /**
+     * Startet "Mit Dropbox verbinden": zur Dropbox-Freigabeseite schicken (PKCE).
+     * App key: fest eingebaute FlyRes-Backup-App (BackupSettings::DROPBOX_APP_KEY), wie bei Plesk.
+     */
+    public function backupDropboxConnect(Request $request, \App\Backup\DropboxApi $api, \App\Backup\BackupSettings $settings,
         #[\Symfony\Component\DependencyInjection\Attribute\Autowire('%app.public_url%')] string $publicUrl): Response
     {
         $this->denyAccessUnlessGranted('ROLE_GLOBAL_ADMIN');
 
-        $appKey = trim((string) $request->request->get('app_key', ''));
+        $appKey = trim((string) $request->request->get('app_key', '')) ?: $settings->dropboxAppKey();
         if (!preg_match('/^[a-z0-9]{8,40}$/', $appKey)) {
             $this->addFlash('err', 'Bitte den „App key" aus der Dropbox-App eintragen (Reiter Settings, Buchstaben und Ziffern).');
 

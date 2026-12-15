@@ -264,12 +264,31 @@ final class BackupCommandTest extends DatabaseTestCase
         self::assertFalse(BackupCommand::reportDue('off', null, $tue));
     }
 
-    public function testMissingKeyIsReported(): void
+    public function testWithoutKeyBackupIsPlainGzipLikePlesk(): void
     {
-        static::getContainer()->get(\App\Service\SettingsStore::class)->delete('backup.public_key');
-        $tester = $this->runBackup();
+        static::getContainer()->get(BackupSettings::class)->clearPublicKey();
+        $this->createTenant('Klartextverein');
 
-        self::assertSame(1, $tester->getStatusCode());
-        self::assertStringContainsString('Noch kein Schluessel erzeugt', $tester->getDisplay());
+        $tester = $this->runBackup();
+        self::assertSame(0, $tester->getStatusCode(), $tester->getDisplay());
+        self::assertStringContainsString('unverschluesselt', $tester->getDisplay());
+
+        $files = $this->storage()->files;
+        $db = array_values(array_filter(array_keys($files), fn ($p) => str_starts_with($p, '/db/flyres-db-')));
+        self::assertCount(1, $db);
+        self::assertStringEndsWith('.sql.gz', $db[0]);
+        self::assertStringContainsString('Klartextverein', (string) gzdecode($files[$db[0]]));
+        self::assertArrayHasKey('/audit/audit-2001-02-03.log.gz', $files);
+    }
+
+    public function testRetentionAlsoCleansUnencryptedBackups(): void
+    {
+        static::getContainer()->get(BackupSettings::class)->clearPublicKey();
+        $storage = $this->storage();
+        for ($i = 20; $i < 60; $i++) {
+            $storage->files['/db/flyres-db-' . date('Y-m-d', strtotime("-$i days")) . '_0300.sql.gz' . ($i % 2 ? '.enc' : '')] = 'alt';
+        }
+        self::assertSame(0, $this->runBackup()->getStatusCode());
+        self::assertLessThan(41, count($storage->listNames('/db')));
     }
 }
