@@ -221,6 +221,13 @@ final class FlightImporter
         if ($write) {
             $this->em->clear();
         }
+        foreach ($cmp['special'] ?? [] as $list) {
+            foreach ($list as [$why, $delta, $ex]) {
+                self::collect($cmp['price'], true, count($list) >= self::SPECIAL_MIN
+                    ? 'erklärt: Sonderpreis für diesen Piloten (gleicher Preis auf dem Flugzeug, mehrfach)' : $why, $delta, $ex);
+            }
+        }
+        unset($cmp['special']);
 
         return ['stats' => $st, 'discounts' => ['konten' => count($discounts), 'zeitraeume' => array_sum(array_map('count', $discounts))],
                 'feeRules' => self::feeRuleSummary($feeRules), 'skip' => $skip, 'unknown' => $unknown, 'instructors' => $instrReport, 'aliases' => $aliases, 'compare' => $cmp,
@@ -247,8 +254,15 @@ final class FlightImporter
             $legacy = round(($pos['F1'] ?? 0) + ($pos['FT'] ?? 0), 2);
             $base   = ($c['aircraft']['net'] ?? 0) + ($c['instructor']['net'] ?? 0);   // FlyRes ohne Rabatt
             $why    = self::priceCause($c, $pos, $legacy, $base, $it['flight']->getBlockMinutes(), $kinds[$it['flight']->getFlightTypeId()] ?? 'none');
-            self::collect($cmp['price'], abs($fly - $legacy) > 0.02, $why, $fly - $legacy, $ex + ['flyres' => $fly, 'legacy' => $legacy,
-                'note' => sprintf('%s/Min. gegen %s/Min.', number_format($it['flight']->getBlockMinutes() ? $base / $it['flight']->getBlockMinutes() : 0, 5, ',', ''), number_format($pos['ep'] ?? 0, 5, ',', ''))]);
+            $exP = $ex + ['flyres' => $fly, 'legacy' => $legacy,
+                'note' => sprintf('%s/Min. gegen %s/Min.', number_format($it['flight']->getBlockMinutes() ? $base / $it['flight']->getBlockMinutes() : 0, 5, ',', ''), number_format($pos['ep'] ?? 0, 5, ',', ''))];
+            if (abs($fly - $legacy) > 0.02 && str_starts_with($why, 'Minutenpreis abweichend')) {
+                // erst am Ende zuordnen: gleicher Pilot, gleiches Flugzeug, gleicher Altsystem-Preis mehrfach = Sonderpreis
+                $key = $it['flight']->getPilotAccountId() . '|' . $it['flight']->getAircraftId() . '|' . number_format((float) ($pos['ep'] ?? 0), 4, '.', '');
+                $cmp['special'][$key][] = [$why, $fly - $legacy, $exP];
+            } else {
+                self::collect($cmp['price'], abs($fly - $legacy) > 0.02, $why, $fly - $legacy, $exP);
+            }
 
             $legFee = round($pos['LD'] ?? 0, 2);
             $flyFee = $it['fee'];
@@ -390,6 +404,9 @@ final class FlightImporter
     }
 
     // ------------------------------------------------------------------ Rabatt-Geschichte
+
+    /** Ab so vielen Flügen eines Piloten auf einem Flugzeug zum selben abweichenden Preis gilt das als Sonderpreis. */
+    private const SPECIAL_MIN = 5;
 
     /** Bemerkung der aus dem Altsystem abgeleiteten Rabatt-Zeiträume (nur diese ersetzt ein weiterer Lauf). */
     public const DISCOUNT_REMARK = 'aus den Altsystem-Rechnungen ermittelt';
