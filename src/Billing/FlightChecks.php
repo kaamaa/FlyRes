@@ -2,9 +2,7 @@
 
 namespace App\Billing;
 
-use App\Entity\Billing\AircraftRate;
 use App\Entity\Billing\Flight;
-use App\Entity\Billing\InstructorRate;
 use Doctrine\ORM\EntityManagerInterface;
 
 /**
@@ -21,7 +19,7 @@ final class FlightChecks
     public const BOOKING_SLACK_MINUTES = 60;
 
     /** Bekommt die Datenbank. */
-    public function __construct(private readonly EntityManagerInterface $em)
+    public function __construct(private readonly EntityManagerInterface $em, private readonly FlightCost $cost)
     {
     }
 
@@ -42,8 +40,7 @@ final class FlightChecks
         usort($flights, static fn (Flight $a, Flight $b) => [$a->getAircraftId(), $a->getTakeoffUtc()] <=> [$b->getAircraftId(), $b->getTakeoffUtc()]);
 
         $bookings  = $this->bookingTimes($cid, array_values(array_unique(array_filter(array_map(static fn (Flight $f) => $f->getBookingId(), $flights)))));
-        $rates     = $this->aircraftRates($cid);
-        $instRates = $this->instructorRates($cid);
+        $costs     = $this->cost->forFlights($cid, $flights, $typeKinds);
         $medicals  = $this->medicals($cid, array_values(array_unique(array_map(static fn (Flight $f) => $f->getPilotAccountId(), $flights))));
 
         $out  = [];
@@ -76,16 +73,10 @@ final class FlightChecks
                 }
             }
 
-            // Preise am Flugtag
-            $kind = $typeKinds[$f->getFlightTypeId()] ?? 'none';
-            $day  = $f->getFlightDate()->format('Y-m-d');
-            if ($kind !== 'none' && !self::hasRateFrom($rates[$f->getAircraftId() . '|' . $kind] ?? [], $day)) {
-                $w[] = sprintf('Kein Flugzeugpreis (%s) am %s – bitte unter Stammdaten → Preise ergänzen.',
-                    $kind === 'school' ? 'Schulung' : 'Charter', $f->getFlightDate()->format('d.m.Y'));
-            }
+            // Preise am Flugtag (gleiche Regeln wie die Kostenvorschau)
             $inst = $f->getInstructorAccountId();
-            if ($inst && !self::hasRateFrom(array_merge($instRates[0] ?? [], $instRates[$inst] ?? []), $day)) {
-                $w[] = sprintf('Kein Lehrerpreis am %s.', $f->getFlightDate()->format('d.m.Y'));
+            foreach ($costs[(int) $f->getId()]['missing'] ?? [] as $m) {
+                $w[] = $m;
             }
 
             // Medical nur bei Flügen ohne Lehrer, und nur wenn für den Piloten überhaupt eins eingetragen ist
@@ -106,18 +97,6 @@ final class FlightChecks
 
     // ------------------------------------------------------------------ intern
 
-    /** Liefert, ob einer der Gültig-ab-Termine (Y-m-d) am Tag schon erreicht ist. */
-    private static function hasRateFrom(array $validFrom, string $day): bool
-    {
-        foreach ($validFrom as $from) {
-            if ($from <= $day) {
-                return true;
-            }
-        }
-
-        return false;
-    }
-
     /** Reservierungsbeginn/-ende (Ortszeit) je Reservierungs-ID. */
     private function bookingTimes(int $cid, array $ids): array
     {
@@ -129,28 +108,6 @@ final class FlightChecks
             [$cid, $ids], [\Doctrine\DBAL\ParameterType::INTEGER, \Doctrine\DBAL\ArrayParameterType::INTEGER])->fetchAllAssociative();
         foreach ($rows as $r) {
             $out[(int) $r['id']] = [new \DateTimeImmutable($r['itemstart']), new \DateTimeImmutable($r['itemstop'])];
-        }
-
-        return $out;
-    }
-
-    /** Gültig-ab-Termine der Flugzeugpreise je „Flugzeug|Preisart". */
-    private function aircraftRates(int $cid): array
-    {
-        $out = [];
-        foreach ($this->em->getRepository(AircraftRate::class)->findBy(['clientid' => $cid]) as $r) {
-            $out[$r->getAircraftId() . '|' . $r->getRateKind()][] = $r->getValidFrom()->format('Y-m-d');
-        }
-
-        return $out;
-    }
-
-    /** Gültig-ab-Termine der Lehrerpreise je Lehrer-ID (0 = für alle Lehrer). */
-    private function instructorRates(int $cid): array
-    {
-        $out = [];
-        foreach ($this->em->getRepository(InstructorRate::class)->findBy(['clientid' => $cid]) as $r) {
-            $out[$r->getInstructorAccountId() ?? 0][] = $r->getValidFrom()->format('Y-m-d');
         }
 
         return $out;

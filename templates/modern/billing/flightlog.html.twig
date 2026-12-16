@@ -84,11 +84,12 @@
       {%- elseif r.fee is not null %}{{ r.fee|number_format(2, ',', '.') }} €{% if r.feeState == 'manuell' %} <span class="fr-hint">manuell</span>{% endif %}
       {%- endif -%}
     </td>
+    <td class="num fl-cost" {% if r.costText %}title="{{ r.costText }}"{% endif %}>{% if r.cost %}{{ r.cost.gross|number_format(2, ',', '.') }} €{% endif %}</td>
     <td class="act"><button type="button" class="fr-iconbtn fl-addleg" title="Abschnitt darunter einfügen (Taste +)" aria-label="Abschnitt einfügen" tabindex="-1" {{ dis }}>{{ icon.ic('plus') }}</button>
       <button type="button" class="fr-iconbtn fl-dettoggle" title="Details: Datum, Flugart, Pilot, Lehrer …" aria-label="Details" tabindex="-1">{{ icon.ic('edit') }}</button></td>
   </tr>
   <tr class="fl-det" {% if not (err or (b and r.pilot == '' and not r.locked)) %}hidden{% endif %}>
-    <td colspan="10">
+    <td colspan="11">
       <div class="fl-detbox">
         {% if not inl %}
         <label>Datum (UTC){{ dateInput }}</label>
@@ -104,8 +105,8 @@
       </div>
     </td>
   </tr>
-  {% if err %}<tr class="fl-errmsg"><td colspan="10">{{ err }}</td></tr>{% endif %}
-  {% if r.warn|default([]) %}<tr class="fl-warnmsg"><td colspan="10">{% for w in r.warn %}<div><b>Hinweis:</b> {{ w }}</div>{% endfor %}</td></tr>{% endif %}
+  {% if err %}<tr class="fl-errmsg"><td colspan="11">{{ err }}</td></tr>{% endif %}
+  {% if r.warn|default([]) %}<tr class="fl-warnmsg"><td colspan="11">{% for w in r.warn %}<div><b>Hinweis:</b> {{ w }}</div>{% endfor %}</td></tr>{% endif %}
 {% endmacro %}
 
 {% block title %}Flugbuch – FlyRes{% endblock %}
@@ -117,13 +118,13 @@
 
   <style>
     .fl-wrap{overflow-x:auto;}
-    .fl-table{min-width:1050px;}
-    .fl-table td{padding:6px 8px;}
+    .fl-table{min-width:1000px;}
+    .fl-table td,.fl-table th{padding:6px 5px;}
     .fl-table input,.fl-table select{font:inherit;font-size:13px;padding:5px 7px;border:1px solid var(--fr-line);border-radius:6px;background:#fff;}
     .fl-table input:disabled,.fl-table select:disabled{background:#f4f6f8;color:var(--fr-mut);}
     .fl-table input.fl-times{width:118px;font:600 14px ui-monospace,Menlo,monospace;letter-spacing:.3px;}
     .fl-times:focus{outline:2px solid var(--fr-blue);outline-offset:0;border-color:var(--fr-blue);}
-    .fl-icao{width:58px;text-transform:uppercase;} .fl-num{width:40px;text-align:center;}
+    .fl-icao{width:52px;text-transform:uppercase;} .fl-num{width:40px;text-align:center;}
     .fl-when{white-space:nowrap;font-variant-numeric:tabular-nums;} .fl-who{max-width:240px;}
     .fl-pill{display:inline-block;font-size:11px;font-weight:700;border-radius:20px;padding:3px 9px;white-space:nowrap;}
     .fl-pill.green{background:#e3f6ea;color:#17733f;} .fl-pill.blue{background:#dbe9f7;color:#155189;}
@@ -135,13 +136,13 @@
     .fl-detbox{display:flex;flex-wrap:wrap;gap:10px 14px;align-items:flex-end;}
     .fl-detbox label{display:flex;flex-direction:column;gap:3px;font-size:11px;font-weight:700;color:var(--fr-mut);text-transform:uppercase;letter-spacing:.3px;}
     .fl-detbox label.fl-chk{flex-direction:row;align-items:center;gap:6px;text-transform:none;font-size:13px;font-weight:500;color:var(--fr-ink);padding-bottom:6px;}
-    .fl-detbox .fl-acc,.fl-detbox .fl-instructor{width:190px;} .fl-who .fl-acc{width:138px;}
-    .fl-inlwho{display:flex;gap:6px;} .fl-inlwho .fl-instructor{width:120px;}
-    .fl-inltype{margin-top:4px;} .fl-inltype .fl-type{width:104px;font-size:12px;padding:3px 5px;}
+    .fl-detbox .fl-acc,.fl-detbox .fl-instructor{width:190px;} .fl-who .fl-acc{width:124px;}
+    .fl-inlwho{display:flex;gap:6px;} .fl-inlwho .fl-instructor{width:108px;}
+    .fl-inltype{margin-top:4px;} .fl-inltype .fl-type{width:96px;font-size:12px;padding:3px 5px;}
     .fl-when .fl-day{width:86px;}
     tr.fl-loose td.fl-who{max-width:none;}
     .fl-day.bad{border-color:var(--fr-red);background:#fff5f5;}
-    td.act{white-space:nowrap;}
+    td.act{white-space:nowrap;} td.fl-cost{white-space:nowrap;cursor:help;}
     .fl-acc.bad{border-color:var(--fr-red);background:#fff5f5;}
     .fl-ac{position:absolute;z-index:50;background:#fff;border:1px solid #c9d3e0;border-radius:8px;box-shadow:0 6px 20px rgba(20,40,70,.15);max-height:260px;overflow:auto;min-width:220px;font-size:13px;}
     .fl-ac div{padding:6px 10px;cursor:pointer;white-space:nowrap;}
@@ -221,7 +222,7 @@
           <table class="fr-dtable fl-table" id="fl_table">
             <thead><tr>
               <th>Status</th><th>Reservierung (Ortszeit)</th><th>Pilot · Lehrer</th><th>Zeiten UTC (Start Landung)</th>
-              <th>von</th><th>nach</th><th>Ldg.</th><th class="num">Block</th><th class="num">Landegeb.</th><th></th>
+              <th>von</th><th>nach</th><th>Ldg.</th><th class="num">Block</th><th class="num">Landegeb.</th><th class="num" title="Vorschau brutto: Flugzeug, Lehrer, Landegebühr – Maus drauf für die Aufstellung">Kosten</th><th></th>
             </tr></thead>
             {% set n = 0 %}
             {% for it in items %}
@@ -235,7 +236,7 @@
                     <td><span class="fl-pill grey">nicht geflogen</span></td>
                     <td class="fl-when">{{ m.when(b) }}</td>
                     <td>{{ accounts[b.pilot]|default('–') }}{% if b.instructor %} · {{ accounts[b.instructor]|default('?') }}{% endif %}</td>
-                    <td colspan="6">
+                    <td colspan="7">
                       Grund: <select name="noflight[{{ b.id }}]" class="fl-nf" aria-label="Grund">
                         <option value="">– geflogen –</option>
                         {% for rs in reasons %}<option value="{{ rs }}" {{ it.noFlight == rs ? 'selected' : '' }}>{{ rs }}</option>{% endfor %}
@@ -253,7 +254,7 @@
                 {% endfor %}
               </tbody>
             {% else %}
-              <tbody><tr><td colspan="10" class="fr-empty">Keine Reservierungen und Flüge in diesem Monat – mit „Flug ohne Reservierung“ kannst du trotzdem erfassen.</td></tr></tbody>
+              <tbody><tr><td colspan="11" class="fr-empty">Keine Reservierungen und Flüge in diesem Monat – mit „Flug ohne Reservierung“ kannst du trotzdem erfassen.</td></tr></tbody>
             {% endfor %}
           </table>
           </div>

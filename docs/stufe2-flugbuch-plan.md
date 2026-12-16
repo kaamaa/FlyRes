@@ -73,7 +73,7 @@ Reservierung zeigen wir später nur lesend „2 Flüge erfasst".
 | **2a** | Tabelle `fres_flight`, Felder an der Reservierung, Entity, Berechnung Block-/Lehrerzeit (Rollzeit-Regel, Weiterflug), Unit-Tests | Grundlage |
 | **2b** | Arbeitsliste je Flugzeug/Monat: Zeilen aus Reservierungen, Abschnitte, „kein Flug", Flug ohne Reservierung, Speichern aller Zeilen | Buchhaltung kann erfassen – **lokal erledigt 2026-12-16** (Menü Abrechnung → Flugbuch, `/web/abrechnung/flugbuch`) |
 | **2c** | Prüfungen (Überschneidung, Landung vor Start, > 6 h, weit außerhalb der Reservierung, kein Preis, Lizenz) als Warnung; Status erfasst/geprüft/gesperrt; Liste „Flugbuch" mit Filtern | Kontrolle – **lokal erledigt 2026-12-16**, siehe „Umsetzung 2c“ |
-| **2d** | Kostenvorschau je Flug (Flugzeug, Lehrer, Landegebühr – Landegebühr-Regeln mit Ortszeit des Landeplatzes) | Vergleich mit dem Altsystem möglich |
+| **2d** | Kostenvorschau je Flug (Flugzeug, Lehrer, Landegebühr – Landegebühr-Regeln mit Ortszeit des Landeplatzes) | Vergleich mit dem Altsystem möglich – **lokal erledigt 2026-12-16**, siehe „Umsetzung 2d“ |
 | **2e** | Import der Altsystem-Flüge (alle seit 2013, `source='altsystem'`, mit Verweis auf die Reservierung, wo eindeutig) + Abgleich Zeiten/Beträge | Historie vollständig |
 
 Jeder Schritt: Tests, Vergleich alt/neu, Upload-Liste; SQL vor Code.
@@ -164,3 +164,17 @@ Martin hat **A** gewählt. Umsetzung in derselben Seite:
 - **Reiter „Flüge & Prüfung"** (`/web/abrechnung/fluege`): Monatsstand je Flugzeug (offene Reservierungen, erfasst,
   geprüft, Klärung, Landegebühr offen, Hinweise, Stand) und Flugliste mit Filtern Monat, Flugzeug, Status, „nur mit
   Hinweis", Suche (Pilot, Lehrer, Platz, Bemerkung), Summen Block und Landegebühr.
+
+## Umsetzung 2d – Details (2026-12-16)
+
+- `src/Billing/FlightCost.php`: Flugzeug = Preis am Flugtag (Flugzeug + Preisart der Flugart + Preisgruppe des
+  Rechnungsempfängers, sonst Standard) × Block- bzw. Flugminuten (`billing_basis`); Kundenrabatt nur aufs Flugzeug;
+  Lehrer = Lehrerpreis (eigener vor „alle") × Lehrerminuten; Landegebühr = am Flug gespeichert, MwSt der Regel.
+  Je Position netto auf Cent, brutto mit ihrem Satz. Hinweise „kein Preis" nutzen dieselbe Preisermittlung.
+- **Schulung = Charterpreis + Lehrer.** Befund Altsystem 2026: der Schulungs-Flugzeugpreis ist genau Charterpreis +
+  0,63025 €/Min. (= Lehrerpreis, z. B. D-EASH 2,75917 = 2,12883 + 0,63034), die Lehrerzeile stand mit 0 € auf der
+  Rechnung. FlyRes weist den Lehrer separat aus (entschieden 2026-12-16); gibt es keinen eigenen Schulungspreis, nimmt
+  FlyRes den Charterpreis. Summe gleich, Abweichung durch getrennte Rundung höchstens 1 Cent je Flug.
+- Anzeige: Spalte „Kosten" (brutto, Maus drauf = Aufstellung) in der Arbeitsliste; in „Flüge & Prüfung" Spalten
+  Flugzeug, Lehrer, Landegebühr, netto, brutto mit Summen und „Kosten brutto" je Flugzeug.
+- Vorschau – die Rechnung (Stufe 3) rechnet beim Abschließen mit `bcmath`/Cent und speichert die Beträge.

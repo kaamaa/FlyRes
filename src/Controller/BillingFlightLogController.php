@@ -3,6 +3,7 @@
 namespace App\Controller;
 
 use App\Billing\FlightChecks;
+use App\Billing\FlightCost;
 use App\Billing\FlightLog;
 use App\Entity\Billing\Flight;
 use App\Billing\MasterData;
@@ -26,6 +27,7 @@ final class BillingFlightLogController extends AbstractController
         private readonly AuditLogger $audit,
         private readonly BillingVoter $voter,
         private readonly FlightChecks $checks,
+        private readonly FlightCost $cost,
     ) {
     }
 
@@ -130,7 +132,8 @@ final class BillingFlightLogController extends AbstractController
                 $all[] = $f;
             }
         }
-        $warn = $this->checks->warnings($cid, $all, FlightLog::typeKinds($types));
+        $warn  = $this->checks->warnings($cid, $all, FlightLog::typeKinds($types));
+        $costs = $this->cost->forFlights($cid, $all, FlightLog::typeKinds($types));
 
         // Übersicht je Flugzeug (immer über alle Flüge des Monats)
         $open    = $this->log->openBookingsByAircraft($cid, $month);
@@ -138,7 +141,7 @@ final class BillingFlightLogController extends AbstractController
         foreach ($aircraft as $a) {
             $summary[(int) $a->getId()] = ['plane' => $a, 'open' => $open[(int) $a->getId()] ?? 0, 'flights' => 0, 'block' => 0,
                 Flight::STATUS_CAPTURED => 0, Flight::STATUS_CHECKED => 0, Flight::STATUS_BLOCKED => 0, Flight::STATUS_BILLED => 0,
-                'pendingFee' => 0, 'warn' => 0];
+                'pendingFee' => 0, 'warn' => 0, 'gross' => 0.0];
         }
         foreach ($all as $f) {
             $sm = &$summary[$f->getAircraftId()];
@@ -147,6 +150,7 @@ final class BillingFlightLogController extends AbstractController
             $sm[$f->getStatus()]++;
             $sm['pendingFee'] += $f->getLandingFeeState() === Flight::FEE_PENDING ? 1 : 0;
             $sm['warn'] += isset($warn[(int) $f->getId()]) ? 1 : 0;
+            $sm['gross'] += $costs[(int) $f->getId()]['gross'] ?? 0;
             unset($sm);
         }
         $summary = array_filter($summary, static fn ($sm) => $sm['flights'] || $sm['open']);
@@ -176,9 +180,29 @@ final class BillingFlightLogController extends AbstractController
             'enabled' => $this->voter->isEnabled($cid), 'month' => $month, 'prev' => $month->modify('-1 month'), 'next' => $month->modify('+1 month'),
             'aircraft' => $aircraft, 'planes' => $planes, 'planeId' => $planeId, 'status' => $status, 'onlyWarn' => $onlyWarn, 'search' => $search,
             'summary' => $summary, 'list' => $list, 'warn' => $warn, 'types' => $types, 'accounts' => $accounts,
+            'costs' => $costs, 'costText' => array_map(FlightCost::describe(...), $costs),
+            'sum' => self::sumCosts($list, $costs),
             'sumBlock' => array_sum(array_map(static fn (Flight $f) => $f->getBlockMinutes(), $list)),
-            'sumFee' => array_sum(array_map(static fn (Flight $f) => (float) $f->getLandingFee(), $list)),
         ]);
+    }
+
+    /** Summen der Kostenvorschau (Flugzeug inkl. Rabatt, Lehrer, Landegebühr, netto, brutto) über die gelisteten Flüge. */
+    private static function sumCosts(array $list, array $costs): array
+    {
+        $sum = ['aircraft' => 0.0, 'instructor' => 0.0, 'fee' => 0.0, 'net' => 0.0, 'gross' => 0.0];
+        foreach ($list as $f) {
+            $c = $costs[(int) $f->getId()] ?? null;
+            if (!$c) {
+                continue;
+            }
+            $sum['aircraft']   += ($c['aircraft']['net'] ?? 0) + ($c['discount']['net'] ?? 0);
+            $sum['instructor'] += $c['instructor']['net'] ?? 0;
+            $sum['fee']        += $c['fee']['net'] ?? 0;
+            $sum['net']        += $c['net'];
+            $sum['gross']      += $c['gross'];
+        }
+
+        return $sum;
     }
 
     /**

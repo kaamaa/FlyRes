@@ -25,6 +25,7 @@ final class FlightLog
         private readonly EntityManagerInterface $em,
         private readonly MasterData $data,
         private readonly FlightChecks $checks,
+        private readonly FlightCost $cost,
     ) {
     }
 
@@ -41,17 +42,18 @@ final class FlightLog
         $flights  = $this->flights($cid, (int) $plane->getId(), $from, $to, array_keys($bookings));
 
         $warn      = $this->checks->warnings($cid, $flights, self::typeKinds($types));
+        $costs     = $this->cost->forFlights($cid, $flights, self::typeKinds($types));
         $byBooking = [];
         $items     = [];
         foreach ($flights as $f) {
             if ($f->getBookingId() && isset($bookings[$f->getBookingId()])) {
                 $byBooking[$f->getBookingId()][] = $f;
             } else {
-                $items[] = ['sort' => $f->getTakeoffUtc()->getTimestamp(), 'booking' => null, 'noFlight' => null, 'rows' => [self::rowFromFlight($f, $warn)]];
+                $items[] = ['sort' => $f->getTakeoffUtc()->getTimestamp(), 'booking' => null, 'noFlight' => null, 'rows' => [self::rowFromFlight($f, $warn, $costs)]];
             }
         }
         foreach ($bookings as $id => $b) {
-            $rows  = array_map(static fn (Flight $f) => self::rowFromFlight($f, $warn), $byBooking[$id] ?? []);
+            $rows  = array_map(static fn (Flight $f) => self::rowFromFlight($f, $warn, $costs), $byBooking[$id] ?? []);
             $proto = $this->rowFromBooking($b, $home, $types);
             if (!$rows && !$b['noFlight']) {
                 $rows[] = $proto;
@@ -285,7 +287,7 @@ final class FlightLog
         return ['id' => '', 'booking' => '', 'date' => $date, 'times' => '', 'takeoff' => '', 'landing' => '', 'dep' => $dep, 'arr' => $dep,
                 'landings' => '1', 'type' => '', 'pilot' => '', 'instructor' => '', 'invoice' => '', 'continued' => '',
                 'remark' => '', 'delete' => '', 'block' => null, 'fee' => null, 'feeState' => null, 'locked' => false,
-                'status' => '', 'hold' => '', 'warn' => []];
+                'status' => '', 'hold' => '', 'warn' => [], 'cost' => null, 'costText' => ''];
     }
 
     /** Liefert Flugart-ID => Preisart (school/charter/none) für die Preisprüfung. */
@@ -577,7 +579,7 @@ final class FlightLog
     }
 
     /** Zeile aus einem gespeicherten Flug (Formularwerte als Text, dazu Blockminuten, Landegebühr, Status und Hinweise). */
-    private static function rowFromFlight(Flight $f, array $warn = []): array
+    private static function rowFromFlight(Flight $f, array $warn = [], array $costs = []): array
     {
         return ['id' => (string) $f->getId(), 'booking' => (string) ($f->getBookingId() ?? ''),
                 'date' => $f->getTakeoffUtc()->format('Y-m-d'),
@@ -590,6 +592,8 @@ final class FlightLog
                 'remark' => (string) $f->getRemark(), 'delete' => '', 'block' => $f->getBlockMinutes(),
                 'fee' => $f->getLandingFee(), 'feeState' => $f->getLandingFeeState(), 'locked' => !$f->isOpenForCapture(),
                 'status' => $f->getStatus(), 'hold' => $f->getStatus() === Flight::STATUS_BLOCKED ? '1' : '',
-                'warn' => $warn[(int) $f->getId()] ?? []];
+                'warn' => $warn[(int) $f->getId()] ?? [],
+                'cost' => $costs[(int) $f->getId()] ?? null,
+                'costText' => isset($costs[(int) $f->getId()]) ? FlightCost::describe($costs[(int) $f->getId()]) : ''];
     }
 }

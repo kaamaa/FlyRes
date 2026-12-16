@@ -2,12 +2,14 @@
 
 namespace App\Tests\Integration\Billing;
 
+use App\Entity\Billing\AccountBilling;
 use App\Entity\Billing\AircraftRate;
 use App\Entity\Billing\ClientBilling;
 use App\Entity\Billing\Flight;
 use App\Entity\Billing\FlightType;
 use App\Entity\Billing\InstructorRate;
 use App\Entity\Billing\LandingFeeRule;
+use App\Entity\Billing\PriceGroup;
 use App\Entity\Billing\TaxiRule;
 use App\Entity\FresAccounts;
 use App\Entity\FresAircraft;
@@ -302,6 +304,40 @@ final class FlightLogPagesTest extends DatabaseTestCase
         $this->loginAs($this->pilot);
         self::assertSame(403, $this->get('/web/abrechnung/fluege'));
         self::assertSame(403, $this->post('/web/abrechnung/flugbuch/pruefen', ['flugzeug' => $this->plane->getId(), 'monat' => '2026-11']));
+    }
+
+    /**
+     * Kostenvorschau: Schulung ohne Schulungspreis nimmt den Charterpreis, Lehrer separat, Rabatt nur aufs Flugzeug,
+     * Landegebühr mit MwSt; Preisgruppe des Piloten geht vor Standard; Preis nach Flugtag.
+     */
+    public function testCosts(): void
+    {
+        $cid = $this->tenant->getId();
+        $this->em->persist((new AircraftRate($cid, $this->plane->getId(), null, 'charter', new \DateTimeImmutable('2026-01-01'), '2.00000'))->touchBy('test'));
+        $this->em->persist((new AircraftRate($cid, $this->plane->getId(), null, 'charter', new \DateTimeImmutable('2026-12-01'), '9.00000'))->touchBy('test'));
+        $this->em->persist((new InstructorRate($cid, null, new \DateTimeImmutable('2026-01-01'), '0.50000'))->touchBy('test'));
+        $this->em->persist((new AccountBilling($this->pilot->getId(), $cid))->setDiscountPct('10.00'));
+        $this->em->flush();
+
+        // A: 50 Min. Block → Flugzeug 100,00 − 10 % = 90,00; Lehrer 50 × 0,5 = 25,00; Landegebühr 3 × 10 = 30,00 → netto 145,00, brutto 172,55
+        $this->save([$this->row(['takeoff' => '0905', 'landing' => '0950', 'landings' => '3'])]);
+        $this->get($this->url());
+        self::assertStringContainsString('172,55 €', $this->content());
+        self::assertStringContainsString('Flugzeug 50 Min. × 2,00000 = 100,00 € (Charterpreis) · Rabatt 10 % = -10,00 € · Lehrer 50 Min. × 0,50000 = 25,00 € · Landegebühr 30,00 € · netto 145,00 €, brutto 172,55 €', $this->content());
+        self::assertStringNotContainsString('Kein Flugzeugpreis', $this->content(), 'Schulung fällt auf Charter zurück');
+
+        $this->get('/web/abrechnung/fluege?monat=2026-11');
+        self::assertMatchesRegularExpression('/Summe \(€\).*?90,00.*?25,00.*?30,00.*?145,00.*?172,55/s', $this->content());
+
+        // Preisgruppe des Piloten geht vor
+        $group = (new PriceGroup($cid, 'Fluglehrer'))->touchBy('test');
+        $this->em->persist($group);
+        $this->em->persist((new AircraftRate($cid, $this->plane->getId(), $group, 'charter', new \DateTimeImmutable('2026-01-01'), '1.00000'))->touchBy('test'));
+        $this->em->flush();
+        $this->em->getRepository(AccountBilling::class)->findOneBy(['accountId' => $this->pilot->getId()])->setPriceGroup($group)->setDiscountPct('0.00');
+        $this->em->flush();
+        $this->get($this->url());
+        self::assertStringContainsString('Flugzeug 50 Min. × 1,00000 = 50,00 € (Charterpreis) [Fluglehrer]', $this->content());
     }
 
     // ------------------------------------------------------------------ Helfer
