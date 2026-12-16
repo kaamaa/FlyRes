@@ -46,6 +46,7 @@ class Flight
         'gutschein' => 'Gutschein/bar (Rundflug, Pilot für 1 Tag)',
         'werkstatt' => 'Werkstattflug',
         'verein'    => 'Vereinskonto',
+        'lehrer'    => 'Fluglehrerflug',
         'demo'      => 'Demo-/Sonderflug',
         'sonstiges' => 'Sonstiges (siehe Bemerkung)',
     ];

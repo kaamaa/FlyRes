@@ -64,6 +64,8 @@ final class FlightImporter
             $types[strtoupper($t->getCode())] = $t;
         }
         [$instructors, $instrReport] = $this->instructorIds($cid, $src->instructors(), $customers, $fixedInstructors);
+        $fiAccounts     = $this->fiAccounts($cid);
+        $legacyTeachers = array_flip(array_filter(array_values($instructors)));
         $existing   = $this->existing($cid);
         $captured   = $this->captured($cid);
         $bookings   = $this->bookings($cid);
@@ -161,7 +163,8 @@ final class FlightImporter
             if ($r['state'] === 'gedruckt') {
                 $f->setStatus(Flight::STATUS_BILLED)->setLegacyInvoiceNo(substr(ltrim($r['invoice'], 'R'), 0, 12) ?: null);
                 $st['abgerechnet']++;
-            } elseif ($reason = self::noChargeReason($r, $type->getCode())) {
+            } elseif ($reason = self::noChargeReason($r, $type->getCode(),
+                isset($fiAccounts[$pilot]) || (isset($legacyTeachers[$pilot]) && $instr === null))) {
                 $f->setLegacyInvoiceNo(null)->setNoCharge($reason);
                 if (!$f->getRemark()) {
                     $f->setRemark('im Altsystem blockiert');
@@ -327,13 +330,14 @@ final class FlightImporter
     /**
      * Einordnung blockierter Altflüge (abgestimmt mit Martin 2026-12-16): bis 2025 Rundflug und „Pilot für 1 Tag" →
      * Gutschein/bar, Werkstattflug → Werkstatt, Bemerkung „ASW…" → Vereinskonto; der Rest bis 2022 → Sonstiges
-     * (verjährt). 2026: Rundflüge → Gutschein. Sonst null (bleibt Klärung).
+     * (verjährt). 2026: Rundflüge → Gutschein. Ab 2023 fliegt ein Fluglehrer selbst ($pilotIsFi: FI-Recht, oder früherer
+     * Lehrer allein) → Fluglehrerflug. Sonst null (bleibt Klärung).
      */
-    private static function noChargeReason(array $r, string $typeCode): ?string
+    private static function noChargeReason(array $r, string $typeCode, bool $pilotIsFi = false): ?string
     {
         $code = strtoupper($typeCode);
         if ($r['date'] >= '2026-01-01') {
-            return $code === 'R' ? 'gutschein' : null;
+            return $code === 'R' ? 'gutschein' : ($pilotIsFi ? 'lehrer' : null);
         }
 
         return match (true) {
@@ -341,8 +345,17 @@ final class FlightImporter
             $code === 'W'                                     => 'werkstatt',
             (bool) preg_match('/^\s*ASW\b/i', $r['remark'])    => 'verein',
             $r['date'] < '2023-01-01'                         => 'sonstiges',
+            $pilotIsFi                                        => 'lehrer',
             default                                           => null,
         };
+    }
+
+    /** Liefert die Konten mit Fluglehrer-Recht (ROLE_FI) des Mandanten als Schlüssel. */
+    private function fiAccounts(int $cid): array
+    {
+        return array_flip(array_map('intval', $this->em->getConnection()->fetchFirstColumn(
+            "SELECT DISTINCT af.userid FROM FRes_user2Functions af JOIN FRes_function f ON f.id = af.functionid
+              JOIN FRes_accounts a ON a.id = af.userid WHERE a.clientid = ? AND f.role = 'ROLE_FI'", [$cid])));
     }
 
     // ------------------------------------------------------------------ Zuordnungen
