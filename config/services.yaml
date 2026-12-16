@@ -46,6 +46,8 @@ services:
             - '../src/LogonType.php'
             - '../src/SessionData.php'
             - '../src/TimeFunctions.php'
+            - '../src/Billing/FormInput.php'      # Werteobjekt je Formular, kein Dienst
+            - '../src/Billing/PriceTimeline.php'  # nur statische Funktionen
             - '../src/ViewHelper.php'
 
     # CORS fuer die vertrauenswuerdigen Fremd-Origins (Cross-Site-iframe/Joomla)

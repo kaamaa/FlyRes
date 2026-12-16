@@ -363,3 +363,58 @@ mobile_slash_redirect:
         path: /mobile/
         permanent: true
     methods: GET
+
+# --- Abrechnung: Stammdaten (Stufe 1b, src/Controller/BillingMasterDataController.php) ---
+modern_billing:
+    path: /web/abrechnung/stammdaten/{tab}
+    controller: App\Controller\BillingMasterDataController::index
+    methods: GET
+    defaults:
+        tab: einstellungen
+    requirements:
+        tab: 'einstellungen|preisgruppen|flugarten|flugzeuge|lehrer|rollzeit'
+
+modern_billing_settings_save:
+    path: /web/abrechnung/einstellungen/speichern
+    controller: App\Controller\BillingMasterDataController::settingsSave
+    methods: POST
+
+modern_billing_group_save:
+    path: /web/abrechnung/preisgruppe/speichern
+    controller: App\Controller\BillingMasterDataController::priceGroupSave
+    methods: POST
+
+modern_billing_flighttype_save:
+    path: /web/abrechnung/flugart/speichern
+    controller: App\Controller\BillingMasterDataController::flightTypeSave
+    methods: POST
+
+modern_billing_aircraftrate_save:
+    path: /web/abrechnung/flugzeugpreis/speichern
+    controller: App\Controller\BillingMasterDataController::aircraftRateSave
+    methods: POST
+
+modern_billing_aircraftdata_save:
+    path: /web/abrechnung/flugzeug/{id}/daten
+    controller: App\Controller\BillingMasterDataController::aircraftDataSave
+    methods: POST
+    requirements:
+        id: '\d+'
+
+modern_billing_instructorrate_save:
+    path: /web/abrechnung/lehrerpreis/speichern
+    controller: App\Controller\BillingMasterDataController::instructorRateSave
+    methods: POST
+
+modern_billing_taxirule_save:
+    path: /web/abrechnung/rollzeit/speichern
+    controller: App\Controller\BillingMasterDataController::taxiRuleSave
+    methods: POST
+
+modern_billing_delete:
+    path: /web/abrechnung/loeschen/{kind}/{id}
+    controller: App\Controller\BillingMasterDataController::entryDelete
+    methods: POST
+    requirements:
+        kind: 'flugzeugpreis|lehrerpreis|rollzeit'
+        id: '\d+'

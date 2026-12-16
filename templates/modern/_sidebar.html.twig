@@ -17,6 +17,7 @@
   'building':'<rect x="4" y="2" width="16" height="20" rx="2"/><path d="M9 22v-4h6v4"/><path d="M8 6h.01M16 6h.01M8 10h.01M16 10h.01M8 14h.01M16 14h.01"/>',
   'help':    '<circle cx="12" cy="12" r="10"/><path d="M9.1 9a3 3 0 0 1 5.8 1c0 2-3 3-3 3"/><line x1="12" y1="17" x2="12.01" y2="17"/>',
   'diag':    '<polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/>',
+  'euro':    '<path d="M18 7a7 7 0 1 0 0 10"/><line x1="4" y1="10" x2="13" y2="10"/><line x1="4" y1="14" x2="13" y2="14"/>',
   'logout':  '<path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/>'
 } -%}
 <span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">{{ p[name]|raw }}</svg></span>
@@ -47,6 +48,11 @@
   <a class="fr-nav {{ route starts with 'modern_wb' ? 'on' : '' }}" href="{{ path('modern_wb') }}">{{ ui.ic('chart') }} Weight &amp; Balance</a>
   <a class="fr-nav {{ route starts with 'modern_flightplan' ? 'on' : '' }}" href="{{ path('modern_flightplan') }}">{{ ui.ic('plane') }} Flugplanung</a>
   <a class="fr-nav {{ route starts with 'modern_sunrise' ? 'on' : '' }}" href="{{ path('modern_sunrise') }}">{{ ui.ic('clock') }} Sonnenaufgang / Untergang</a>
+
+  {% if is_granted('BILLING_SETUP') %}
+  <div class="fr-navsec">Abrechnung</div>
+    <a class="fr-nav {{ route starts with 'modern_billing' ? 'on' : '' }}" href="{{ path('modern_billing', {tab: is_granted('BILLING') ? 'flugzeuge' : 'einstellungen'}) }}">{{ ui.ic('euro') }} Stammdaten</a>
+  {% endif %}
 
   {% if is_granted('ROLE_SYSTEM_ADMIN') %}
   <div class="fr-navsec">Administration</div>
