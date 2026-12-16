@@ -157,7 +157,7 @@ final class LegacyFlightCommand extends Command
                 foreach ($b['diff'] as $why => $d) {
                     $ex = array_map(static fn ($e) => sprintf('%d %s %s %s: %s / %s%s', $e['no'], $e['date'], $e['aircraft'], $e['type'],
                         $k === 'block' ? $e['flyres'] : $eur($e['flyres']), $k === 'block' ? $e['legacy'] : $eur($e['legacy']),
-                        isset($e['arr']) ? " ({$e['arr']}, {$e['landings']} Ldg.)" : ''), $d['examples']);
+                        isset($e['arr']) ? " ({$e['arr']}, {$e['landings']} Ldg.)" : (isset($e['note']) ? " ({$e['note']})" : '')), $d['examples']);
                     $sum = $k === 'block' ? sprintf('%+d Min.', $d['sum']) : $eur($d['sum']);
                     $md .= "| {$why} | {$d['n']} | {$sum} | " . implode('<br>', $ex) . " |\n";
                 }

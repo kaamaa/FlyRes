@@ -56,12 +56,12 @@ final class FlightSource
      * Rechnungspositionen mit Flugbezug, summiert je Flugnummer und Art (netto): F1 Flugzeug (mit Minuten und Rabatt),
      * FT Lehrer, LD Landungen. Nur Positionen mit Leistungsdatum ab $from.
      *
-     * @return array<int, array{F1?: float, FT?: float, LD?: float, minutes?: float, discount?: float}>
+     * @return array<int, array{F1?: float, FT?: float, LD?: float, minutes?: float, discount?: float, ep?: float}>
      */
     public function positions(string $from = '0000-00-00'): array
     {
         $out = [];
-        foreach ((new DbfReader($this->dir . '/daten/rechposi.DBF'))->rows(['FLUGNR', 'PA', 'MENGE', 'GP', 'RABATT', 'LEISTUNGSDATUM', 'DATUM']) as $p) {
+        foreach ((new DbfReader($this->dir . '/daten/rechposi.DBF'))->rows(['FLUGNR', 'PA', 'MENGE', 'EP', 'GP', 'RABATT', 'LEISTUNGSDATUM', 'DATUM']) as $p) {
             $no = (int) $p['FLUGNR'];
             $pa = trim((string) $p['PA']);
             if (!$no || !in_array($pa, ['F1', 'FT', 'LD'], true) || self::date((string) ($p['LEISTUNGSDATUM'] ?: $p['DATUM'])) < $from) {
@@ -71,6 +71,7 @@ final class FlightSource
             if ($pa === 'F1') {
                 $out[$no]['minutes']  = ($out[$no]['minutes'] ?? 0) + (float) $p['MENGE'];
                 $out[$no]['discount'] = max($out[$no]['discount'] ?? 0, (float) $p['RABATT']);
+                $out[$no]['ep']       = max($out[$no]['ep'] ?? 0, (float) $p['EP']);
             }
         }
 

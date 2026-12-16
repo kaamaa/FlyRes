@@ -207,3 +207,20 @@ Martin hat **A** gewählt. Umsetzung in derselben Seite:
 - Server-Reihenfolge: Code hochladen → DB-Sicherung → SQL Flugzeuge → Kunden-Vorschlag mit `--archiv` (gegen Prod) und
   übernehmen → Flüge mit den Lehrer-Vorgaben übernehmen.
 - Mögliche Doppelkonten (Martin prüfen): Hans Biedert #429 / Hans-Joachim #1038 (Lehrer HB/BI → #429).
+
+## Abgleich aller Rechnungen seit 2013 (2026-12-16, lokal)
+
+- Preisgeschichte: `app:altsystem:preise 1 --quelle=…` (Bericht `var/altsystem-import/preise-1.md`, `--uebernehmen` legt nur
+  ältere, fehlende Stufen an). Code `src/Legacy/PriceHistory.php`.
+  - Charter je Flugzeug (alle, auch inaktive) aus den F1-Positionen.
+  - Lehrerpreis = Schul- minus Charterpreis, ganze Euro brutto/Std.: 30 € (2013), 35 € (2021), 38 € (03/2024), 45 € (03/2026).
+  - Eigener Schulpreis nur für Flugzeuge mit anderem Aufschlag (ESAW, EVBS, MADS, MAQS, MASN, MASR, MBEH, MCOH, MTGN, MZIX).
+- Altflüge mit Flugart „mit Lehrer“ ohne Kürzel bekommen Lehrerminuten; FlightCost nimmt dann den Lehrerpreis für alle.
+- Abgleich `app:altsystem:fluege … --vergleich-ab=2013-01-01` (Probelauf) gliedert jede Abweichung nach Ursache,
+  „erklärt: …“ = bekannte Besonderheit des Altsystems. Stand lokal (rund 33.800 abgerechnete Flüge):
+  - Flugzeug + Lehrer: 28.352 auf den Cent gleich; rund 4.900 erklärt (Kundenrabatt damals anders 2.655, 0-€-Flüge 978,
+    Rabatt auch auf Lehreranteil 845, Minuten von Hand 306, Charter mit Lehrer ohne Lehrerpreis 139 …); unerklärt rund 530.
+  - Blockzeit: 30.480 gleich, 3.164 Weiterflüge (Altsystem ohne Rollzeit vor dem Start), rund 250 von Hand geändert.
+  - Landegebühr: Altflüge tragen den Rechnungsbetrag; Regel-Historie je Platz ist nicht abgeleitet (Vorschlag an Martin).
+- Offene Fragen an Martin: Rabatt-Historie je Kunde? Charterflug mit Lehrer künftig ohne Lehrerpreis? Landegebühr-Regeln
+  rückwirkend nötig?

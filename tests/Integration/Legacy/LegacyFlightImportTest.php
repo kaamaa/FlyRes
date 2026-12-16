@@ -75,6 +75,7 @@ final class LegacyFlightImportTest extends DatabaseTestCase
             $row(['FLUGNR' => '106', 'DATUM' => '20261116', 'LEHRER' => 'OL']),
             $row(['FLUGNR' => '107', 'DATUM' => '20261117', 'KUNDENNR' => '5678']),
             $row(['FLUGNR' => '108', 'DATUM' => '20261118', 'LEHRER' => 'TT']),
+            $row(['FLUGNR' => '109', 'DATUM' => '20261119', 'LEHRER' => '']),   // Schulflug ohne Lehrer-Kürzel
         ]);
         // 5678 = zweite Kundennummer derselben Person wie 1234 (gleicher Name) → wird über den Namen zugeordnet
         DbfWriter::write($this->dir . '/daten/piloten.DBF', ['KUNDENNR', 'NAME', 'VORNAME'], [
@@ -87,10 +88,10 @@ final class LegacyFlightImportTest extends DatabaseTestCase
             // früherer Lehrer: nur noch als gelöschter Satz, Name im Format „Nachname, Vorname"
             ['LEHRER' => 'OL', 'NAME' => 'Test, Lehrer', 'VORNAME' => '', 'KNR' => '', '_deleted' => '1'],
         ]);
-        DbfWriter::write($this->dir . '/daten/rechposi.DBF', ['FLUGNR', 'PA', 'MENGE', 'GP', 'RABATT', 'LEISTUNGSDATUM', 'DATUM'], [
-            ['FLUGNR' => '100', 'PA' => 'F1', 'MENGE' => '50', 'GP' => '125.00', 'RABATT' => '0', 'LEISTUNGSDATUM' => '20261110', 'DATUM' => '20261130'],
-            ['FLUGNR' => '100', 'PA' => 'FT', 'MENGE' => '50', 'GP' => '0.00', 'RABATT' => '0', 'LEISTUNGSDATUM' => '20261110', 'DATUM' => '20261130'],
-            ['FLUGNR' => '100', 'PA' => 'LD', 'MENGE' => '3', 'GP' => '30.00', 'RABATT' => '0', 'LEISTUNGSDATUM' => '20261110', 'DATUM' => '20261130'],
+        DbfWriter::write($this->dir . '/daten/rechposi.DBF', ['FLUGNR', 'PA', 'MENGE', 'EP', 'GP', 'RABATT', 'LEISTUNGSDATUM', 'DATUM'], [
+            ['FLUGNR' => '100', 'PA' => 'F1', 'MENGE' => '50', 'EP' => '2.50000', 'GP' => '125.00', 'RABATT' => '0', 'LEISTUNGSDATUM' => '20261110', 'DATUM' => '20261130'],
+            ['FLUGNR' => '100', 'PA' => 'FT', 'MENGE' => '50', 'EP' => '0.00000', 'GP' => '0.00', 'RABATT' => '0', 'LEISTUNGSDATUM' => '20261110', 'DATUM' => '20261130'],
+            ['FLUGNR' => '100', 'PA' => 'LD', 'MENGE' => '3', 'EP' => '10.00000', 'GP' => '30.00', 'RABATT' => '0', 'LEISTUNGSDATUM' => '20261110', 'DATUM' => '20261130'],
         ]);
     }
 
@@ -107,15 +108,20 @@ final class LegacyFlightImportTest extends DatabaseTestCase
     public function testImport(): void
     {
         $res = $this->run_(true);
-        self::assertSame(['gelesen' => 8, 'neu' => 6, 'aktualisiert' => 0, 'mit Reservierung' => 1, 'abgerechnet' => 5, 'Klärung (blockiert)' => 1], $res['stats']);
+        self::assertSame(['gelesen' => 9, 'neu' => 7, 'aktualisiert' => 0, 'mit Reservierung' => 1, 'abgerechnet' => 6, 'Klärung (blockiert)' => 1], $res['stats']);
         self::assertSame(1, $res['skip']['im Altsystem noch offen/vorläufig (kommt später)']);
         self::assertSame(1, $res['unknown']['Kunde']);
         self::assertSame(1, $res['aliases']);
         self::assertSame(['XX' => 1], $res['unknown']['Lehrer']);
 
         $f = $this->flights();
-        self::assertCount(6, $f);
-        [$a, $b, $c, $d, $e, $g] = $f;
+        self::assertCount(7, $f);
+        [$a, $b, $c, $d, $e, $g, $h] = $f;
+        // Schulflug ohne Kürzel: Lehrerminuten wie im Altsystem (Schulpreis), berechnet zum Lehrerpreis für alle
+        self::assertSame([null, 50], [$h->getInstructorAccountId(), $h->getInstructorMinutes()]);
+        $kinds = \App\Billing\FlightLog::typeKinds(self::getContainer()->get(\App\Billing\FlightLog::class)->typesById($this->tenant->getId()));
+        $cost  = self::getContainer()->get(\App\Billing\FlightCost::class)->forFlights($this->tenant->getId(), [$h], $kinds)[$h->getId()];
+        self::assertSame([100.0, 25.0], [$cost['aircraft']['net'], $cost['instructor']['net']]);
         self::assertSame($this->fi->getId(), $g->getInstructorAccountId(), 'Vorgabe TT wie TL');
         self::assertSame($this->pilot->getId(), $e->getPilotAccountId(), 'zweite Kundennummer → gleiches Konto');
         self::assertSame($this->fi->getId(), $d->getInstructorAccountId(), 'gelöschter Lehrer-Satz zählt mit');
@@ -136,15 +142,15 @@ final class LegacyFlightImportTest extends DatabaseTestCase
 
         // Zweiter Lauf: aktualisiert, keine Doppel
         $res = $this->run_(true);
-        self::assertSame([0, 6], [$res['stats']['neu'], $res['stats']['aktualisiert']]);
-        self::assertCount(6, $this->flights());
+        self::assertSame([0, 7], [$res['stats']['neu'], $res['stats']['aktualisiert']]);
+        self::assertCount(7, $this->flights());
     }
 
     /** Probelauf schreibt nichts; ein in FlyRes erfasster Flug zur gleichen Zeit wird verglichen statt übernommen. */
     public function testDryRunAndCapturedFlight(): void
     {
         $res = $this->run_(false);
-        self::assertSame(6, $res['stats']['neu']);
+        self::assertSame(7, $res['stats']['neu']);
         self::assertCount(0, $this->flights());
 
         $this->em->getConnection()->insert('fres_flight', ['clientid' => $this->tenant->getId(), 'aircraft_id' => $this->plane->getId(),
@@ -153,7 +159,7 @@ final class LegacyFlightImportTest extends DatabaseTestCase
             'offblock_utc' => '2026-11-14 14:02:00', 'onblock_utc' => '2026-11-14 14:37:00', 'flight_minutes' => 30, 'block_minutes' => 35,
             'dep_icao' => 'EDFV', 'arr_icao' => 'EDFV', 'landings' => 1, 'status' => 'erfasst', 'source' => 'erfasst', 'created_at' => '2026-11-20 10:00:00']);
         $res = $this->run_(true);
-        self::assertSame(5, $res['stats']['neu']);
+        self::assertSame(6, $res['stats']['neu']);
         self::assertCount(1, $res['compare']['both']);
         self::assertSame(104, $res['compare']['both'][0]['no']);
     }

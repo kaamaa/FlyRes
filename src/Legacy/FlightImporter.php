@@ -120,7 +120,7 @@ final class FlightImporter
                 }
             }
             $times = new FlightTimesResult($times['date'], $times['takeoff'], $times['landing'], $times['off'], $times['on'],
-                $times['flight'], $times['block'], $instr ? $times['block'] : 0, 0, 0, false);
+                $times['flight'], $times['block'], ($instr || $type->isWithInstructor()) ? $times['block'] : 0, 0, 0, false);
 
             // In FlyRes erfasster Flug zur gleichen Zeit? Dann nicht übernehmen, sondern vergleichen.
             $clash = $this->clash($captured[$aid] ?? [], $times->takeoffUtc, $times->landingUtc);
@@ -169,7 +169,7 @@ final class FlightImporter
             if ($r['date'] >= $compareFrom && $r['state'] === 'gedruckt' && isset($positions[$r['no']])) {
                 $fee = $this->ruleFee($cid, $f, $type, $aid, $planes[$aid] ?? ['mtow' => null, 'noise' => null]);
                 $calc = FlightTimes::calculate($times->takeoffUtc, $times->landingUtc, $taxiRules, $f->getDepIcao(), $aid, false, $instr !== null);
-                $cmpFlights[] = ['flight' => $f, 'r' => $r, 'pos' => $positions[$r['no']], 'fee' => $fee, 'block' => $calc->blockMinutes];
+                $cmpFlights[] = ['flight' => $f, 'r' => $r, 'pos' => $positions[$r['no']], 'fee' => $fee, 'block' => $calc->blockMinutes, 'before' => $calc->minutesBefore];
             }
 
             if ($write) {
@@ -214,11 +214,10 @@ final class FlightImporter
 
             $fly    = round(($c['aircraft']['net'] ?? 0) + ($c['discount']['net'] ?? 0) + ($c['instructor']['net'] ?? 0), 2);
             $legacy = round(($pos['F1'] ?? 0) + ($pos['FT'] ?? 0), 2);
-            $why    = $c['missing'] ? 'kein Preis in FlyRes' : (($pos['discount'] ?? 0) > 0 ? 'mit Kundenrabatt' : 'Preis/Minuten');
-            if (($pos['minutes'] ?? null) !== null && (int) round($pos['minutes']) !== $it['flight']->getBlockMinutes() && !$c['missing']) {
-                $why = 'Minuten auf der Rechnung ≠ Blockzeit';
-            }
-            self::collect($cmp['price'], abs($fly - $legacy) > 0.02, $why, $fly - $legacy, $ex + ['flyres' => $fly, 'legacy' => $legacy]);
+            $base   = ($c['aircraft']['net'] ?? 0) + ($c['instructor']['net'] ?? 0);   // FlyRes ohne Rabatt
+            $why    = self::priceCause($c, $pos, $legacy, $base, $it['flight']->getBlockMinutes(), $kinds[$it['flight']->getFlightTypeId()] ?? 'none');
+            self::collect($cmp['price'], abs($fly - $legacy) > 0.02, $why, $fly - $legacy, $ex + ['flyres' => $fly, 'legacy' => $legacy,
+                'note' => sprintf('%s/Min. gegen %s/Min.', number_format($it['flight']->getBlockMinutes() ? $base / $it['flight']->getBlockMinutes() : 0, 5, ',', ''), number_format($pos['ep'] ?? 0, 5, ',', ''))]);
 
             $legFee = round($pos['LD'] ?? 0, 2);
             $flyFee = $it['fee'];
@@ -228,11 +227,59 @@ final class FlightImporter
                 $ex + ['flyres' => $flyFee, 'legacy' => $legFee, 'arr' => $r['arr'], 'landings' => $r['landings']]);
 
             $lb = $it['flight']->getBlockMinutes();
-            self::collect($cmp['block'], $it['block'] !== $lb, sprintf('FlyRes %+d Min.', $it['block'] - $lb), $it['block'] - $lb,
+            // Weiterflug: das Altsystem rechnete bei einem Abschnitt direkt nach einer Landung keine Rollzeit vor dem Start
+            $whyBlock = $it['block'] - $lb === $it['before'] && $it['before'] > 0
+                ? 'erklärt: Weiterflug – Altsystem ohne Rollzeit vor dem Start' : sprintf('FlyRes %+d Min.', $it['block'] - $lb);
+            self::collect($cmp['block'], $it['block'] !== $lb, $whyBlock, $it['block'] - $lb,
                 $ex + ['flyres' => $it['block'], 'legacy' => $lb]);
         }
 
         return [];
+    }
+
+    /**
+     * Ursache einer Preisabweichung. „erklärt: …" = bekannte Besonderheit des Altsystems, kein Preisfehler:
+     * Flug ohne Berechnung (0 €), Charterflug mit Lehrer (Altsystem: Lehrer 0 €), nur die Minuten von Hand geändert
+     * (Minutenpreis gleich), Rabatt anders (damals anderer Satz bzw. auch auf den Lehreranteil; Betrag vor Rabatt gleich).
+     */
+    private static function priceCause(array $c, array $pos, float $legacy, float $base, int $block, string $kind): string
+    {
+        $tol = 0.02 + $block * 0.0002;
+        if ($legacy == 0.0 && $base > 0) {
+            return 'erklärt: im Altsystem ohne Berechnung (0 €)';
+        }
+        if ($c['missing']) {
+            return 'kein Preis in FlyRes';
+        }
+        // Minutenpreis des Altsystems gegen die FlyRes-Preise des Tages (Flugzeug bzw. Flugzeug + Lehrer)
+        $r     = (float) ($pos['discount'] ?? 0);
+        $ep    = (float) ($pos['ep'] ?? 0);
+        $air   = (float) ($c['aircraft']['perMin'] ?? 0);
+        $instr = (float) ($c['instructor']['perMin'] ?? 0);
+        if ($ep == 0.0 && (float) ($pos['FT'] ?? 0) > 0) {
+            return 'erklärt: Flugzeug im Altsystem 0 €, nur Lehrer berechnet';
+        }
+        if ($instr > 0 && (float) ($pos['FT'] ?? 0) == 0.0 && abs($ep - $air) < 0.0005) {
+            return $kind === 'charter' ? 'erklärt: Charterflug mit Lehrer – Altsystem ohne Lehrerpreis'
+                : 'erklärt: Schul-/Soloflug zum Charterpreis (Altsystem ohne Lehreranteil)';
+        }
+        if ($instr == 0.0 && $ep > $air + 0.3) {
+            return 'erklärt: Altsystem berechnete den Schulpreis (Flug ohne Lehrer)';
+        }
+        $legBase  = $r > 0 && $r < 100 ? $legacy / (1 - $r / 100) : $legacy;
+        $minutes  = (int) round((float) ($pos['minutes'] ?? $block));
+        if ($minutes !== $block) {
+            return $minutes > 0 && $block > 0 && abs($legBase / $minutes - $base / $block) < 0.0005
+                ? 'erklärt: nur Minuten von Hand geändert (Minutenpreis gleich)' : 'Minuten von Hand geändert und Preis abweichend';
+        }
+        if (abs($legBase - $base) <= $tol) {
+            $flyPct = (float) ($c['discount']['pct'] ?? 0);
+
+            return abs($flyPct - $r) > 0.001 ? 'erklärt: Kundenrabatt damals anders (FlyRes kennt nur den heutigen Satz)'
+                : ($r > 0 ? 'erklärt: Rabatt auch auf den Lehreranteil (Altsystem)' : 'erklärt: Rundung');
+        }
+
+        return $r > 0 ? 'Minutenpreis abweichend (mit Rabatt)' : 'Minutenpreis abweichend';
     }
 
     /** Zählt eine Abweichung je Ursache (Anzahl, Summe, bis zu 8 Beispiele) bzw. einen Treffer. */
