@@ -48,9 +48,13 @@
       {%- else %}<span class="fl-pill amber">Vorschlag</span>{% endif -%}
     </td>
     <td class="fl-when">{% if b and first %}{{ m.when(b) }}{% endif %}</td>
+    {% if not b and not r.locked %}
+    <td class="fl-who">{{ m.accountSearch('rows[' ~ n ~ '][pilot]', r.pilot, accounts, 'Pilot: Name tippen …', 'fl-pilot') }}</td>
+    {% else %}
     <td class="fl-who" {% if b and first and b.description %}title="{{ b.description }}"{% endif %}>
       {{- accounts[r.pilot]|default(r.pilot ? '?' : '– Pilot wählen –') }}{% if r.instructor %} · {{ accounts[r.instructor]|default('?') }}{% endif -%}
     </td>
+    {% endif %}
     <td>
       <input type="hidden" name="rows[{{ n }}][id]" value="{{ r.id }}" {{ dis }}>
       <input type="hidden" name="rows[{{ n }}][booking]" value="{{ r.booking }}" class="fl-booking" {{ dis }}>
@@ -66,9 +70,10 @@
       {%- elseif r.fee is not null %}{{ r.fee|number_format(2, ',', '.') }} €{% if r.feeState == 'manuell' %} <span class="fr-hint">manuell</span>{% endif %}
       {%- endif -%}
     </td>
-    <td class="act"><button type="button" class="fr-iconbtn fl-dettoggle" title="Details: Datum, Flugart, Pilot, Lehrer …" aria-label="Details" tabindex="-1">{{ icon.ic('edit') }}</button></td>
+    <td class="act"><button type="button" class="fr-iconbtn fl-addleg" title="Abschnitt darunter einfügen (Taste +)" aria-label="Abschnitt einfügen" tabindex="-1" {{ dis }}>{{ icon.ic('plus') }}</button>
+      <button type="button" class="fr-iconbtn fl-dettoggle" title="Details: Datum, Flugart, Pilot, Lehrer …" aria-label="Details" tabindex="-1">{{ icon.ic('edit') }}</button></td>
   </tr>
-  <tr class="fl-det" {% if not (err or (not b and not r.id) or (r.pilot == '' and not r.locked)) %}hidden{% endif %}>
+  <tr class="fl-det" {% if not (err or (b and r.pilot == '' and not r.locked)) %}hidden{% endif %}>
     <td colspan="10">
       <div class="fl-detbox">
         <label>Datum (UTC)<input type="date" name="rows[{{ n }}][date]" value="{{ r.date }}" class="fl-date" {{ dis }}></label>
@@ -76,9 +81,9 @@
           <option value="">–</option>
           {% for t in types %}{% if t.active or r.type == t.id ~ '' %}<option value="{{ t.id }}" {{ r.type == t.id ~ '' ? 'selected' : '' }}>{{ t.code }} {{ t.name }}</option>{% endif %}{% endfor %}
         </select></label>
-        <label>Pilot{{ m.accountSearch('rows[' ~ n ~ '][pilot]', r.pilot, accounts, 'Name tippen …', 'fl-pilot') }}</label>
+        {% if b or r.locked %}<label>Pilot{{ m.accountSearch('rows[' ~ n ~ '][pilot]', r.pilot, accounts, 'Name tippen …', 'fl-pilot') }}</label>{% endif %}
         <label>Lehrer{{ m.account('rows[' ~ n ~ '][instructor]', r.instructor, instructors, accounts, '– ohne –', 'fl-instructor') }}</label>
-        <label class="fl-chk"><input type="checkbox" name="rows[{{ n }}][continued]" value="1" {{ r.continued ? 'checked' : '' }} {{ dis }}> Weiterflug ohne Abstellen</label>
+        <label class="fl-chk"><input type="checkbox" name="rows[{{ n }}][continued]" value="1" {{ r.continued ? 'checked' : '' }} {{ dis }} title="Zwischenlandung, bei der der Motor weiterlief: vor diesem Start wird keine Rollzeit zugeschlagen"> Motor lief durch (keine Rollzeit vor dem Start)</label>
         <label>Bemerkung<input name="rows[{{ n }}][remark]" value="{{ r.remark }}" class="fl-remark" maxlength="255" {{ dis }}></label>
         {% if r.locked %}
         {% elseif r.id %}<label class="fl-chk fl-delete"><input type="checkbox" name="rows[{{ n }}][delete]" value="1"> {{ icon.ic('trash') }} Flug löschen</label>
@@ -115,7 +120,8 @@
     .fl-detbox{display:flex;flex-wrap:wrap;gap:10px 14px;align-items:flex-end;}
     .fl-detbox label{display:flex;flex-direction:column;gap:3px;font-size:11px;font-weight:700;color:var(--fr-mut);text-transform:uppercase;letter-spacing:.3px;}
     .fl-detbox label.fl-chk{flex-direction:row;align-items:center;gap:6px;text-transform:none;font-size:13px;font-weight:500;color:var(--fr-ink);padding-bottom:6px;}
-    .fl-detbox .fl-acc,.fl-detbox .fl-instructor{width:190px;}
+    .fl-detbox .fl-acc,.fl-detbox .fl-instructor{width:190px;} .fl-who .fl-acc{width:200px;}
+    td.act{white-space:nowrap;}
     .fl-acc.bad{border-color:var(--fr-red);background:#fff5f5;}
     .fl-ac{position:absolute;z-index:50;background:#fff;border:1px solid #c9d3e0;border-radius:8px;box-shadow:0 6px 20px rgba(20,40,70,.15);max-height:260px;overflow:auto;min-width:220px;font-size:13px;}
     .fl-ac div{padding:6px 10px;cursor:pointer;white-space:nowrap;}
@@ -220,10 +226,11 @@
         </form>
 
         <template id="fl_tpl">{{ m.row('__N__', emptyRow|merge({pilot: '_'}), types, accounts, {id: 0}, false, instructors) }}</template>
+        <template id="fl_tpl_loose">{{ m.row('__N__', emptyRow|merge({type: looseType}), types, accounts, null, false, instructors) }}</template>
         <script>
           /* Bestätigungsliste: Tastenkürzel, Abschnitte/Flüge anfügen, „nicht geflogen", Status-Anzeige. */
           (function () {
-            var table = document.getElementById('fl_table'), tpl = document.getElementById('fl_tpl');
+            var table = document.getElementById('fl_table'), tpl = document.getElementById('fl_tpl'), tplLoose = document.getElementById('fl_tpl_loose');
             var next = {{ n }};
             var accountList = {{ accountList|json_encode|raw }};   /* [[id, "Nachname, Vorname"], …] */
             var names = {};
@@ -233,14 +240,16 @@
             var ac = document.createElement('div'); ac.className = 'fl-ac'; ac.hidden = true; ac.setAttribute('role', 'listbox');
             document.body.appendChild(ac);
             var acInput = null, acHits = [], acOn = 0;
-            /* Kleinschreibung ohne Akzente/Umlaut-Punkte, damit „baue" auch „Bäuerle" findet. */
-            function norm(s) { return s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase(); }
-            /* Treffer: jedes getippte Wort ist Anfang eines Namensteils (Nachname oder Vorname). */
+            /* Zwei Schreibweisen für den Vergleich: Umlaute ausgeschrieben („bäuerle" → „baeuerle") und ohne Punkte („bauerle"). */
+            function spell(s) { return s.toLowerCase().replace(/ä/g, 'ae').replace(/ö/g, 'oe').replace(/ü/g, 'ue').replace(/ß/g, 'ss').normalize('NFD').replace(/[\u0300-\u036f]/g, ''); }
+            function plain(s) { return s.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/ß/g, 'ss'); }
+            accountList.forEach(function (a) { a[2] = (spell(a[1]) + ' ' + plain(a[1])).split(/[\s,\-]+/); });
+            /* Treffer: jedes getippte Wort ist Anfang eines Namensteils (Nachname oder Vorname); „bau", „bäu" und „baeu" finden „Bäuerle". */
             function search(q) {
-              var tokens = norm(q).split(/[\s,]+/).filter(Boolean);
+              var tokens = spell(q).split(/[\s,]+/).filter(Boolean);
               if (!tokens.length) return [];
               return accountList.filter(function (a) {
-                var words = norm(a[1]).split(/[\s,\-]+/);
+                var words = a[2];
                 return tokens.every(function (t) { return words.some(function (w) { return w.indexOf(t) === 0; }); });
               }).slice(0, 12);
             }
@@ -259,7 +268,7 @@
             function acMark(i) { acOn = (i + acHits.length) % acHits.length; Array.prototype.forEach.call(ac.children, function (c, k) { c.classList.toggle('on', k === acOn); }); ac.children[acOn].scrollIntoView({block: 'nearest'}); }
             /* Konto übernehmen: ID ins versteckte Feld, Name ins Suchfeld. */
             function acPick(input, id) {
-              var row = input.closest('tr.fl-det').previousElementSibling;
+              var row = rowOf(input);
               field(row, input.dataset.target).value = id || '';
               input.value = id ? names[id] : '';
               input.classList.remove('bad');
@@ -267,7 +276,7 @@
             }
             /* Beim Verlassen: eindeutiger Treffer wird übernommen, leer = kein Konto, sonst rot markieren. */
             function acLeave(input) {
-              var v = input.value.trim(), row = input.closest('tr.fl-det').previousElementSibling, hidden = field(row, input.dataset.target);
+              var v = input.value.trim(), row = rowOf(input), hidden = field(row, input.dataset.target);
               if (v === '') { acPick(input, ''); return; }
               if (hidden.value && names[hidden.value] === v) { input.classList.remove('bad'); return; }
               var hits = search(v);
@@ -280,15 +289,18 @@
             table.addEventListener('focusout', function (e) {
               if (e.target.classList && e.target.classList.contains('fl-acc')) { acLeave(e.target); acHide(); }
             });
+            /* Hauptzeile zu einem Element (aus Haupt- oder Detailzeile). */
+            function rowOf(el) { return el.closest('tr.fl-row') || el.closest('tr.fl-det').previousElementSibling; }
             /* Suchfelder einer Zeile aus den versteckten IDs füllen. */
             function syncNames(row) {
-              Array.prototype.forEach.call(row.nextElementSibling.querySelectorAll('.fl-acc'), function (i) {
+              Array.prototype.forEach.call(row.querySelectorAll('.fl-acc').length ? row.querySelectorAll('.fl-acc') : row.nextElementSibling.querySelectorAll('.fl-acc'), function (i) {
                 var id = field(row, i.dataset.target).value; i.value = id ? (names[id] || '') : ''; i.classList.remove('bad');
               });
             }
             /* Spalte „Pilot · Lehrer" der Hauptzeile nachführen. */
             function updateWho(row) {
               var p = field(row, 'fl-pilot').value, l = field(row, 'fl-instructor').value;
+              if (row.querySelector('.fl-who .fl-acc')) return;   // Pilot wird hier direkt gesucht
               row.querySelector('.fl-who').textContent = (p ? names[p] || '?' : '– Pilot wählen –') + (l ? ' · ' + (names[l] || '?') : '');
             }
 
@@ -309,7 +321,7 @@
                aus den Reservierungsdaten des tbody („booking") oder als Flug ohne Reservierung („loose"). */
             function newRow(tbody, prev, mode) {
               var holder = document.createElement('tbody');
-              holder.innerHTML = tpl.innerHTML.replace(/__N__/g, String(next++));
+              holder.innerHTML = (mode === 'loose' ? tplLoose : tpl).innerHTML.replace(/__N__/g, String(next++));
               var row = holder.querySelector('tr.fl-row'), det = holder.querySelector('tr.fl-det');
               var set = function (cls, v) { field(row, cls).value = v || ''; };
               var d = tbody.dataset, status = row.querySelector('.fl-status'), who = row.querySelector('.fl-who');
@@ -317,26 +329,24 @@
               if (prev) {
                 ['fl-date', 'fl-type', 'fl-pilot', 'fl-instructor'].forEach(function (c) { set(c, field(prev, c).value); });
                 set('fl-dep', field(prev, 'fl-arr').value); set('fl-arr', field(prev, 'fl-dep').value);
-                who.textContent = prev.querySelector('.fl-who').textContent;
               } else if (mode === 'booking') {
                 set('fl-date', d.date); set('fl-type', d.type); set('fl-pilot', d.pilot); set('fl-instructor', d.instructor);
                 set('fl-dep', d.dep); set('fl-arr', d.dep);
-                who.textContent = d.who; row.querySelector('.fl-when').textContent = d.when;
+                row.querySelector('.fl-when').textContent = d.when;
               } else {
                 var last = Array.prototype.slice.call(table.querySelectorAll('tr.fl-row')).pop();
                 if (last) { set('fl-date', field(last, 'fl-date').value); set('fl-dep', field(last, 'fl-arr').value); set('fl-arr', field(last, 'fl-arr').value); }
-                who.textContent = '– Pilot in den Details wählen –';
               }
-              syncNames(row);
+              syncNames(row); updateWho(row);
               row.querySelector('.fl-booking').value = mode === 'loose' ? '' : (d.booking || '');
-              if (mode === 'loose') { status.innerHTML = '<span class="fl-pill red">ohne Reserv.</span>'; det.hidden = false; }
+              if (mode === 'loose') { det.hidden = true; }
               else if (mode === 'booking') { status.innerHTML = '<span class="fl-pill amber">Vorschlag</span>'; det.hidden = true; }
               else { det.hidden = true; }
               var after = prev ? tail(prev) : null;
               [row, det].forEach(function (el) {
                 if (after) { after.after(el); after = el; } else { tbody.appendChild(el); }
               });
-              row.querySelector('.fl-times').focus();
+              (row.querySelector('.fl-who .fl-acc') || row.querySelector('.fl-times')).focus();
               return row;
             }
 
@@ -364,8 +374,13 @@
                 var open = !ac.hidden && acHits.length && acInput === t;
                 if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); if (!open) acShow(t); else acMark(acOn + (e.key === 'ArrowDown' ? 1 : -1)); return; }
                 if (e.key === 'Escape') { acHide(); return; }
-                if ((e.key === 'Enter' || e.key === 'Tab') && open) { if (e.key === 'Enter') e.preventDefault(); acPick(t, acHits[acOn][0]); return; }
-                if (e.key === 'Enter') { e.preventDefault(); acLeave(t); return; }
+                if ((e.key === 'Enter' || e.key === 'Tab') && open) {
+                  if (e.key === 'Enter') e.preventDefault();
+                  acPick(t, acHits[acOn][0]);
+                  if (e.key === 'Enter' && t.closest('tr.fl-row')) rowOf(t).querySelector('.fl-times').focus();
+                  return;
+                }
+                if (e.key === 'Enter') { e.preventDefault(); acLeave(t); if (t.closest('tr.fl-row')) rowOf(t).querySelector('.fl-times').focus(); return; }
                 return;
               }
               if (t.tagName === 'INPUT' && e.key === 'Enter') {
@@ -397,11 +412,12 @@
             });
             table.addEventListener('change', function (e) {
               if (e.target.classList.contains('fl-nf')) setNoFlight(e.target.closest('tbody'), e.target.value);
-              if (e.target.classList.contains('fl-instructor')) updateWho(e.target.closest('tr.fl-det').previousElementSibling);
+              if (e.target.classList.contains('fl-instructor')) updateWho(rowOf(e.target));
             });
             table.addEventListener('click', function (e) {
               var b = e.target.closest('button');
               if (!b) return;
+              if (b.classList.contains('fl-addleg') && b.closest('tr.fl-row')) { var src = b.closest('tr.fl-row'); newRow(src.closest('tbody'), src, 'leg'); return; }
               if (b.classList.contains('fl-dettoggle')) { var d = b.closest('tr').nextElementSibling; d.hidden = !d.hidden; }
               if (b.classList.contains('fl-undo')) setNoFlight(b.closest('tbody'), '');
               if (b.classList.contains('fl-remove')) {

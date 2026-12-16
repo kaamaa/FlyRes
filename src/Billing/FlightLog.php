@@ -251,6 +251,23 @@ final class FlightLog
         return $r;
     }
 
+    /** Flugart für einen Flug ohne Reservierung: erste aktive Charter-Flugart ohne Lehrer, sonst erste aktive ohne Lehrer. */
+    public static function defaultLooseType(array $types): string
+    {
+        $fallback = '';
+        foreach ($types as $t) {
+            if (!$t->isActive() || $t->isWithInstructor()) {
+                continue;
+            }
+            if ($t->getRateKind() === 'charter') {
+                return (string) $t->getId();
+            }
+            $fallback = $fallback ?: (string) $t->getId();
+        }
+
+        return $fallback;
+    }
+
     /** Liefert ersten und letzten Tag (exklusiv) eines Monats. */
     public static function monthRange(\DateTimeImmutable $month): array
     {
