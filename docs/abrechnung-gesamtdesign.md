@@ -316,7 +316,7 @@ während FSM weiter abrechnet, und wir vergleichen Flugzeiten/Beträge.
 | B | Je Flug nur **Start, Landung, Landeplatz, Landungen** eintippen, Rest aus Reservierung/Regeln | ja |
 | C | „**kein Flug**" an der Reservierung vermerken (nur für die Arbeitsliste, keine Kosten) | ja |
 | D | Neues Recht **Buchhaltung** statt „alle Admins" | ja |
-| E | Schulflug nach Trennung: Flugzeug zum **Charterpreis** + Lehrerposition (oder eigener Schulpreis fürs Flugzeug?) | Charterpreis + Lehrer – Gesamtpreis bleibt gleich, wenn Lehrerpreis = 0,63 €/Min. netto |
+| E | Schulflug nach Trennung: Flugzeug zum **Charterpreis** + Lehrerposition | **entschieden 2026-12-16 (Martin):** keine Schulpreise fürs Flugzeug; Lehrer 45 € brutto/Std. ab 01.03.2026 (= bisherige Differenz Schul-/Charterpreis bei allen Flugzeugen). **Offen:** Soloflüge in der Ausbildung zahlten in FSM den Schulpreis (Aufschlag ohne Lehrer) – künftig nur Flugzeug oder eigener Aufschlag? |
 | F | Lehrerpreis **einheitlich** (mit Ausnahmen je Lehrer möglich) | ja |
 | G | Sammelrechnung **monatlich** per Abrechnungslauf (heute: unregelmäßig) | Lauf frei wählbar, Empfehlung monatlich |
 | H | Rechnung im Portal + Mail mit Link; **Anhang nur, wo heute „Rechnung per Mail"** gesetzt ist | ja |

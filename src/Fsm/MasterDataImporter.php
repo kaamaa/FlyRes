@@ -158,7 +158,7 @@ final class MasterDataImporter
                 continue;
             }
             $this->em->persist((new InstructorRate($cid, null, $from, $r['pricePerMin']))
-                ->setRemark(self::REMARK . ' – im Schulpreis enthalten')->touchBy($user));
+                ->setRemark(self::REMARK . ' (Differenz Schul- zu Charterpreis)')->touchBy($user));
             $new++;
         }
         $this->em->flush();

@@ -15,6 +15,9 @@ final class MasterDataProposal
     /** FSM-Kennzeichen "SCHULCHART" der Flugart → FlyRes-Preisart. */
     private const KIND = ['S' => 'school', 'C' => 'charter'];
 
+    /** Je Flugzeug die Preisstufen [school => [...], charter => [...]] (für die Lehrerpreis-Ableitung). */
+    private array $schoolCharter = [];
+
     /** Datum, ab dem nur aktuelle FSM-Preise (ohne Rechnungsbeleg) gelten sollen. */
     private string $today;
 
@@ -113,14 +116,16 @@ final class MasterDataProposal
     // ------------------------------------------------------------------ Flugzeuge, Lehrer
 
     /**
-     * Flugzeugpreise je Flugzeug × Schule/Charter: Preisstufen aus den Flugzeug-Positionen (F1) der
-     * Rechnungen, Schule/Charter über die Flugart des Fluges. Weicht der aktuelle FSM-Preis von der
+     * Flugzeugpreise je Flugzeug (nur Charter – der Lehrer wird getrennt berechnet, entschieden 2026-12-16):
+     * Preisstufen aus den Flugzeug-Positionen (F1) der Rechnungen, Schule/Charter über die Flugart des Fluges.
+     * Die Schulpreise werden nur gemerkt, um daraus den Lehrerpreis abzuleiten. Weicht der aktuelle FSM-Preis von der
      * letzten Stufe ab, kommt er als weitere Stufe ab heute dazu. Dazu MTOW, wo in FlyRes noch leer.
      *
      * @return array{0: list<array>, 1: list<array>, 2: list<string>}
      */
     private function aircraftRates(): array
     {
+        $this->schoolCharter = [];
         $kindOf = [];
         foreach ($this->read($this->fsmDir . '/flugart.DBF', ['FLUGART', 'SCHULCHART']) as $r) {
             $kindOf[strtoupper($r['FLUGART'])] = self::KIND[$r['SCHULCHART']] ?? null;
@@ -163,15 +168,24 @@ final class MasterDataProposal
                     continue;
                 }
                 $steps = PriceSteps::derive($items[$k][$kind] ?? []);
+                $found = [];
                 foreach ($steps as $s) {
-                    $rates[] = ['kennung' => $k, 'aircraftId' => $id, 'rateKind' => $kind, 'validFrom' => $s['validFrom'],
+                    $found[] = ['kennung' => $k, 'aircraftId' => $id, 'rateKind' => $kind, 'validFrom' => $s['validFrom'],
                         'pricePerMin' => $s['price'], 'quelle' => 'Rechnungen', 'positionen' => $s['count'], 'abweichungen' => $s['deviations']];
                 }
                 $current = (float) $r[$field] > 0 ? number_format((float) $r[$field], 5, '.', '') : null;
                 $last = $steps ? end($steps)['price'] : null;
                 if ($current !== null && $last === null) {
-                    $rates[] = ['kennung' => $k, 'aircraftId' => $id, 'rateKind' => $kind, 'validFrom' => '2000-01-01',
+                    $found[] = ['kennung' => $k, 'aircraftId' => $id, 'rateKind' => $kind, 'validFrom' => '2000-01-01',
                         'pricePerMin' => $current, 'quelle' => 'FSM aktuell', 'positionen' => 0, 'abweichungen' => 0];
+                }
+                // Schulpreis = Charterpreis + Lehrer: übernommen wird nur Charter, Schule dient der Lehrerpreis-Ableitung
+                $this->schoolCharter[$k][$kind] = $found;
+                if ($kind === 'charter') {
+                    array_push($rates, ...$found);
+                }
+                if ($current !== null && $last === null) {
+                    // schon oben als Stufe übernommen
                 } elseif ($current !== null && abs((float) $current - (float) $last) >= 0.0001) {
                     $warn[] = "D-{$k} " . ($kind === 'school' ? 'Schule' : 'Charter') . ": FSM-Stammpreis {$current} weicht von der letzten Rechnungsstufe {$last} ab – übernommen wird der Rechnungsstand.";
                 }
@@ -197,30 +211,55 @@ final class MasterDataProposal
     }
 
     /**
-     * Lehrerpreis: In FSM steht die Lehrerzeit fast immer mit 0 € auf der Rechnung (im Schulpreis enthalten).
-     * Vorschlag: eine Regel 0 €/Min für alle Lehrer; Positionen mit Preis werden gezählt und gemeldet.
+     * Lehrerpreis: In FSM steckt der Lehrer im Schulpreis des Flugzeugs (Lehrer-Positionen meist 0 €).
+     * Abgeleitet wird er als Differenz letzter Schulpreis − dann gültiger Charterpreis je Flugzeug, in
+     * € brutto/Std. auf ganze Euro gerundet; übernommen wird der häufigste Wert ab dem frühesten Datum,
+     * an dem er gilt. Muss nach aircraftRates() laufen.
      *
      * @return array{0: list<array>, 1: list<string>}
      */
     private function instructorRates(): array
     {
-        $zero = $paid = 0;
-        $first = null;
-        $invoiceDate = $this->invoiceDates();
-        foreach ($this->read($this->daten('rechposi'), ['NR', 'PA', 'EP', 'LEISTUNGSDATUM']) as $r) {
-            if ($r['PA'] !== 'FT') {
+        $diffs = [];
+        foreach ($this->schoolCharter as $k => $kinds) {
+            $school = $kinds['school'] ?? [];
+            if (!$school || empty($kinds['charter'])) {
                 continue;
             }
-            (float) $r['EP'] > 0 ? $paid++ : $zero++;
-            $d = self::date($r['LEISTUNGSDATUM']) ?? ($invoiceDate[$r['NR']] ?? null);
-            if ($d !== null && ($first === null || $d < $first)) {
-                $first = $d;
+            $s = end($school);
+            $c = null;
+            foreach ($kinds['charter'] as $step) {
+                if ($c === null || $step['validFrom'] <= $s['validFrom']) {
+                    $c = $step;
+                }
+            }
+            $gross = (int) round(((float) $s['pricePerMin'] - (float) $c['pricePerMin']) * 60 * 1.19);
+            $diffs[$k] = ['gross' => $gross, 'from' => max($s['validFrom'], $c['validFrom'])];
+        }
+
+        $paid = $zero = 0;
+        foreach ($this->read($this->daten('rechposi'), ['PA', 'EP']) as $r) {
+            if ($r['PA'] === 'FT') {
+                (float) $r['EP'] > 0 ? $paid++ : $zero++;
             }
         }
-        $warn = $paid ? ["Lehrerzeit: {$paid} von " . ($paid + $zero) . ' Positionen hatten einen Preis (meist 0,42–0,50 €/Min) – Einzelfälle, nicht übernommen.'] : [];
+        $warn = $paid ? ["Lehrerzeit: {$paid} von " . ($paid + $zero) . ' Positionen hatten einen eigenen Preis – Einzelfälle, nicht übernommen.'] : [];
+        if (!$diffs) {
+            return [[], array_merge($warn, ['Kein Lehrerpreis ableitbar (keine Schul- und Charterpreise) – bitte von Hand anlegen.'])];
+        }
 
-        return [[['validFrom' => $first ?? '2000-01-01', 'pricePerMin' => '0.00000', 'positionen' => $zero,
-            'hinweis' => 'Lehrerzeit wird ausgewiesen, ist aber im Schulpreis enthalten (wie in FSM).']], $warn];
+        $count = array_count_values(array_column($diffs, 'gross'));
+        arsort($count);
+        $gross = (int) array_key_first($count);
+        $with  = array_filter($diffs, static fn ($d) => $d['gross'] === $gross);
+        $other = array_diff_key($diffs, $with);
+        if ($other) {
+            $warn[] = 'Lehrer-Aufschlag weicht ab bei ' . implode(', ', array_map(static fn ($k, $d) => "D-{$k} ({$d['gross']} €/Std.)", array_keys($other), $other))
+                . " – übernommen wird {$gross} €/Std. brutto.";
+        }
+
+        return [[['validFrom' => min(array_column($with, 'from')), 'pricePerMin' => number_format($gross / 1.19 / 60, 5, '.', ''),
+            'positionen' => count($with), 'hinweis' => "{$gross} € brutto/Std. – Differenz Schul- zu Charterpreis bei " . count($with) . ' Flugzeug(en); wird getrennt berechnet.']], $warn];
     }
 
     // ------------------------------------------------------------------ Artikel

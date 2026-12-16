@@ -97,20 +97,19 @@ final class MasterDataProposalTest extends TestCase
             array_map(static fn ($t) => [$t['validFrom'], $t['before'], $t['after']], $this->p['taxiRules']));
     }
 
-    /** Preisstufen aus Rechnungen, Charter ohne Rechnung aus dem FSM-Stamm, MTOW nur wo leer. */
+    /** Nur Charterpreise (ohne Rechnung aus dem FSM-Stamm), Lehrerpreis aus der Differenz, MTOW nur wo leer. */
     public function testAircraftRatesAndMtow(): void
     {
         $r = array_map(static fn ($x) => [$x['kennung'], $x['rateKind'], $x['validFrom'], $x['pricePerMin'], $x['quelle']], $this->p['aircraftRates']);
-        self::assertSame([
-            ['EREC', 'school', '2026-01-10', '2.50000', 'Rechnungen'],
-            ['EREC', 'school', '2026-04-01', '2.90000', 'Rechnungen'],
-            ['EREC', 'charter', '2000-01-01', '2.20000', 'FSM aktuell'],
-        ], $r);
+        self::assertSame([['EREC', 'charter', '2000-01-01', '2.20000', 'FSM aktuell']], $r, 'nur Charter, Schule = Charter + Lehrer');
+        // Lehrer = letzter Schulpreis 2,90 − Charter 2,20 = 0,70 €/Min = 49,98 → 50 € brutto/Std.
+        self::assertSame([['2026-04-01', '0.70028']], array_map(static fn ($x) => [$x['validFrom'], $x['pricePerMin']], $this->p['instructorRates']));
         self::assertSame([['kennung' => 'EREC', 'aircraftId' => 1, 'mtowKg' => 730]], $this->p['aircraft']);
         $w = implode("\n", $this->p['warnings']);
         self::assertStringContainsString('inaktiv, deshalb ohne Preise übernommen: D-OLDX', $w);
         self::assertStringContainsString('nicht in FlyRes (übersprungen): GONE', $w);
         self::assertStringContainsString('Lehrerzeit: 1 von 4', $w);
+        self::assertStringContainsString('50 € brutto/Std.', $this->p['instructorRates'][0]['hinweis']);
     }
 
     /** Artikel: Verlauf aus Rechnungen, unverkaufte mit Stammpreis und inaktiv, leere Zeilen weg. */
