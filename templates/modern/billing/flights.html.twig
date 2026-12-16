@@ -16,6 +16,7 @@
     .fp-pill{display:inline-block;font-size:11px;font-weight:700;border-radius:20px;padding:2px 8px;}
     .fp-pill.erfasst{background:#dbe9f7;color:#155189;} .fp-pill.geprueft{background:#e3f6ea;color:#17733f;}
     .fp-pill.gesperrt{background:#fde7e7;color:#b42323;} .fp-pill.abgerechnet{background:#eef1f4;color:#566270;}
+    .fp-pill.ohnerechnung{background:#f3eefc;color:#5b3d99;}
     .fp-warn{color:#7a5d00;font-size:12.5px;} .fp-warn div{margin:1px 0;}
     .fp-h{margin:4px 0 8px;font-size:13px;font-weight:700;color:var(--fr-mut);text-transform:uppercase;letter-spacing:.3px;}
     .fp-sum td{font-weight:700;border-top:2px solid var(--fr-line);}
@@ -36,7 +37,7 @@
       <label class="fr-fl">Status
         <select name="status" onchange="this.form.submit()">
           <option value="">alle</option>
-          {% for k, l in {erfasst: 'erfasst', geprueft: 'geprüft', gesperrt: 'Klärung', abgerechnet: 'abgerechnet'} %}<option value="{{ k }}" {{ status == k ? 'selected' : '' }}>{{ l }}</option>{% endfor %}
+          {% for k, l in {erfasst: 'erfasst', geprueft: 'geprüft', gesperrt: 'Klärung', abgerechnet: 'abgerechnet', ohnerechnung: 'ohne Rechnung'} %}<option value="{{ k }}" {{ status == k ? 'selected' : '' }}>{{ l }}</option>{% endfor %}
         </select>
       </label>
       <label class="fr-fl">Hinweise
@@ -119,9 +120,10 @@
             </td>
             <td class="num">{{ c ? c.net|number_format(2, ',', '.') : '' }}</td>
             <td class="num" {% if c %}title="{{ costText[f.id] }}"{% endif %}><b>{{ c ? c.gross|number_format(2, ',', '.') : '' }}</b></td>
-            <td><span class="fp-pill {{ f.status }}">{{ {erfasst: 'erfasst', geprueft: 'geprüft', gesperrt: 'Klärung', abgerechnet: 'abgerechnet'}[f.status] }}</span></td>
+            <td><span class="fp-pill {{ f.status }}">{{ {erfasst: 'erfasst', geprueft: 'geprüft', gesperrt: 'Klärung', abgerechnet: 'abgerechnet', ohnerechnung: 'ohne Rechnung'}[f.status] }}</span></td>
             <td class="wrap">
               {% if w %}<div class="fp-warn">{% for x in w %}<div>{{ x }}</div>{% endfor %}</div>{% endif %}
+              {% if f.noChargeReason %}<div>Ohne Rechnung: {{ noChargeReasons[f.noChargeReason] ?? f.noChargeReason }}</div>{% endif %}
               {% if f.remark %}<div>{{ f.remark }}</div>{% endif %}
             </td>
           </tr>

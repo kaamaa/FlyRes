@@ -35,6 +35,7 @@
 {# Ein Flug: Hauptzeile + Detailzeile (+ Fehlerzeile). first = erste Zeile einer Reservierung, b = Reservierung oder null #}
 {% macro row(n, r, types, accounts, b, first, instructors) %}
   {% import _self as m %}
+  {% set noChargeReasons = constant('App\\Entity\\Billing\\Flight::NO_CHARGE_REASONS') %}
   {% import 'modern/_icons.html.twig' as icon %}
   {% set dis = r.locked ? 'disabled' : '' %}
   {% set err = r.err|default(false) %}
@@ -51,9 +52,10 @@
   {% set instrSelect %}{{ m.account('rows[' ~ n ~ '][instructor]', r.instructor, instructors, accounts, '– ohne Lehrer –', 'fl-instructor') }}{% endset %}
   <tr class="fl-row{{ inl ? ' fl-loose' : '' }}{{ err ? ' fl-err' : '' }}{{ r.locked ? ' off' : '' }}" data-n="{{ n }}" data-saved="{{ r.id ? 1 : 0 }}">
     <td class="fl-status">
-      {%- if r.id and r.status in ['abgerechnet', 'geprueft', 'gesperrt'] %}{% if b and not first %}<span class="fl-leg">↳</span> {% endif -%}
+      {%- if r.id and r.status in ['abgerechnet', 'geprueft', 'gesperrt', 'ohnerechnung'] %}{% if b and not first %}<span class="fl-leg">↳</span> {% endif -%}
         {%- if r.status == 'abgerechnet' %}<span class="fl-pill grey">abgerechnet</span>
         {%- elseif r.status == 'geprueft' %}<span class="fl-pill grey" title="Geprüft – zum Ändern oben „Prüfung aufheben“">geprüft</span>
+        {%- elseif r.status == 'ohnerechnung' %}<span class="fl-pill grey" title="{{ noChargeReasons[r.noCharge] ?? '' }}">ohne Rechnung</span>
         {%- else %}<span class="fl-pill red" title="Wird nicht abgerechnet, bis die Klärung erledigt ist">Klärung</span>{% endif %}
       {%- elseif not b %}<span class="fl-pill red">ohne Reserv.</span><div class="fl-inltype">{{ typeSelect }}</div>
       {%- elseif not first %}<span class="fl-leg">↳ Abschnitt</span>
@@ -98,7 +100,11 @@
         <label>Lehrer{{ instrSelect }}</label>
         {% endif %}
         <label>Bemerkung<input name="rows[{{ n }}][remark]" value="{{ r.remark }}" class="fl-remark" maxlength="255" {{ dis }}></label>
-        {% if not r.locked %}<label class="fl-chk" title="Der Flug wird nicht abgerechnet, bis du den Haken wieder entfernst. Schreib den Grund in die Bemerkung."><input type="checkbox" name="rows[{{ n }}][hold]" value="1" {{ r.hold ? 'checked' : '' }}> Zur Klärung zurückhalten</label>{% endif %}
+        {% if not r.locked %}<label class="fl-chk" title="Der Flug wird nicht abgerechnet, bis du den Haken wieder entfernst. Schreib den Grund in die Bemerkung."><input type="checkbox" name="rows[{{ n }}][hold]" value="1" {{ r.hold ? 'checked' : '' }}> Zur Klärung zurückhalten</label>
+        <label title="Der Flug wird bewusst nicht berechnet. Zum Zurücknehmen „wird abgerechnet“ wählen.">Rechnung<select name="rows[{{ n }}][noCharge]" class="fl-nocharge">
+          <option value="">wird abgerechnet</option>
+          {% for k, l in noChargeReasons %}<option value="{{ k }}" {{ r.noCharge == k ? 'selected' : '' }}>ohne Rechnung: {{ l }}</option>{% endfor %}
+        </select></label>{% endif %}
         {% if r.locked %}
         {% elseif r.id %}<label class="fl-chk fl-delete"><input type="checkbox" name="rows[{{ n }}][delete]" value="1"> {{ icon.ic('trash') }} Flug löschen</label>
         {% else %}<button type="button" class="fr-btn del fl-remove">{{ icon.ic('x') }} Zeile entfernen</button>{% endif %}

@@ -38,7 +38,17 @@ class Flight
     public const STATUS_CHECKED  = 'geprueft';
     public const STATUS_BLOCKED  = 'gesperrt';
     public const STATUS_BILLED   = 'abgerechnet';
-    public const STATUSES        = [self::STATUS_CAPTURED, self::STATUS_CHECKED, self::STATUS_BLOCKED, self::STATUS_BILLED];
+    /** Bewusst nicht berechnet (Grund in no_charge_reason), z. B. Rundflug mit Gutschein, Werkstattflug. */
+    public const STATUS_NO_CHARGE = 'ohnerechnung';
+    public const STATUSES        = [self::STATUS_CAPTURED, self::STATUS_CHECKED, self::STATUS_BLOCKED, self::STATUS_BILLED, self::STATUS_NO_CHARGE];
+    /** Gründe für „ohne Rechnung" => Anzeige. */
+    public const NO_CHARGE_REASONS = [
+        'gutschein' => 'Gutschein/bar (Rundflug, Pilot für 1 Tag)',
+        'werkstatt' => 'Werkstattflug',
+        'verein'    => 'Vereinskonto',
+        'demo'      => 'Demo-/Sonderflug',
+        'sonstiges' => 'Sonstiges (siehe Bemerkung)',
+    ];
 
     public const FEE_RULE    = 'regel';
     public const FEE_MANUAL  = 'manuell';
@@ -126,6 +136,9 @@ class Flight
 
     #[ORM\Column(name: 'status', type: 'string', length: 12, options: ['default' => 'erfasst'])]
     private string $status = self::STATUS_CAPTURED;
+
+    #[ORM\Column(name: 'no_charge_reason', type: 'string', length: 20, nullable: true)]
+    private ?string $noChargeReason = null;
 
     #[ORM\Column(name: 'source', type: 'string', length: 10, options: ['default' => 'erfasst'])]
     private string $source = self::SOURCE_CAPTURED;
@@ -253,16 +266,36 @@ class Flight
             throw new \InvalidArgumentException("Unbekannter Status: {$v}");
         }
         $this->status = $v;
+        if ($v !== self::STATUS_NO_CHARGE) {
+            $this->noChargeReason = null;
+        }
+
+        return $this;
+    }
+    /** Liefert den Grund für „ohne Rechnung" (oder null). */
+    public function getNoChargeReason(): ?string { return $this->noChargeReason; }
+    /** Setzt den Flug auf „ohne Rechnung" mit Grund bzw. nimmt das zurück (null → erfasst). */
+    public function setNoCharge(?string $reason): static
+    {
+        if ($reason !== null && !isset(self::NO_CHARGE_REASONS[$reason])) {
+            throw new \InvalidArgumentException("Unbekannter Grund: {$reason}");
+        }
+        $this->noChargeReason = $reason;
+        if ($reason !== null) {
+            $this->status = self::STATUS_NO_CHARGE;
+        } elseif ($this->status === self::STATUS_NO_CHARGE) {
+            $this->status = self::STATUS_CAPTURED;
+        }
 
         return $this;
     }
     /** Liefert, ob der Flug noch geändert werden darf. */
     public function isEditable(): bool { return $this->status !== self::STATUS_BILLED && !$this->isDeleted(); }
 
-    /** Liefert, ob der Flug in der Arbeitsliste bearbeitet werden kann (erfasst oder zur Klärung; geprüfte sind gesperrt). */
+    /** Liefert, ob der Flug in der Arbeitsliste bearbeitet werden kann (erfasst, Klärung, ohne Rechnung; geprüfte sind gesperrt). */
     public function isOpenForCapture(): bool
     {
-        return in_array($this->status, [self::STATUS_CAPTURED, self::STATUS_BLOCKED], true) && !$this->isDeleted();
+        return in_array($this->status, [self::STATUS_CAPTURED, self::STATUS_BLOCKED, self::STATUS_NO_CHARGE], true) && !$this->isDeleted();
     }
     /** Liefert die Herkunft (erfasst/altsystem). */
     public function getSource(): string { return $this->source; }

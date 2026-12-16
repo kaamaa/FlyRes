@@ -75,7 +75,7 @@ final class FlightImporter
             $planes[(int) $p->getId()] = ['mtow' => $p->getMtowKg(), 'noise' => $p->getNoiseClass()];
         }
 
-        $st = ['gelesen' => 0, 'neu' => 0, 'aktualisiert' => 0, 'mit Reservierung' => 0, 'abgerechnet' => 0, 'Klärung (blockiert)' => 0];
+        $st = ['gelesen' => 0, 'neu' => 0, 'aktualisiert' => 0, 'mit Reservierung' => 0, 'abgerechnet' => 0, 'ohne Rechnung (blockiert, eingeordnet)' => 0, 'Klärung (blockiert)' => 0];
         $skip = [];
         $unknown = ['Flugzeug' => [], 'Kunde' => 0, 'Flugart' => [], 'Lehrer' => []];
         $cmp  = ['n' => 0, 'price' => [], 'fee' => [], 'block' => [], 'both' => []];
@@ -136,6 +136,12 @@ final class FlightImporter
                 $skip['in FlyRes gelöscht'] = ($skip['in FlyRes gelöscht'] ?? 0) + 1;
                 continue;
             }
+            // Blockierter Altflug, über den in FlyRes schon entschieden wurde (nicht mehr Klärung): bleibt, wie er ist
+            if ($old && $r['state'] === 'blockiert' && $old->getStatus() !== Flight::STATUS_BLOCKED
+                && !($old->getStatus() === Flight::STATUS_NO_CHARGE && ($old->getUpdatedBy() ?? $old->getCreatedBy()) === $user)) {
+                $skip['in FlyRes schon entschieden (unverändert)'] = ($skip['in FlyRes schon entschieden (unverändert)'] ?? 0) + 1;
+                continue;
+            }
             $f = $old ?? new Flight($cid, $aid, $type->getId(), $pilot, $r['dep'] ?: 'XXXX', $r['arr'] ?: 'XXXX');
             $f->setAircraftId($aid)->setFlightTypeId($type->getId())->setPilotAccountId($pilot)->setInstructorAccountId($instr)
               ->setDepIcao(substr($r['dep'] ?: 'XXXX', 0, 4))->setArrIcao(substr($r['arr'] ?: 'XXXX', 0, 4))
@@ -155,6 +161,9 @@ final class FlightImporter
             if ($r['state'] === 'gedruckt') {
                 $f->setStatus(Flight::STATUS_BILLED)->setLegacyInvoiceNo(substr(ltrim($r['invoice'], 'R'), 0, 12) ?: null);
                 $st['abgerechnet']++;
+            } elseif ($reason = self::noChargeReason($r, $type->getCode())) {
+                $f->setLegacyInvoiceNo(null)->setNoCharge($reason);
+                $st['ohne Rechnung (blockiert, eingeordnet)']++;
             } else {
                 $f->setStatus(Flight::STATUS_BLOCKED)->setLegacyInvoiceNo(null);
                 if (!$f->getRemark()) {
@@ -310,6 +319,25 @@ final class FlightImporter
         $res = LandingFeeCalculator::calculate($rules[$key], FlightTimes::toLocal($f->getLandingUtc()), $type->getRateKind(), $aid, $plane['mtow'], $plane['noise']);
 
         return $res['rule'] ? round((float) $res['netExact'] * $f->getLandings(), 2) : null;
+    }
+
+    /**
+     * Einordnung blockierter Altflüge bis 2025 (abgestimmt mit Martin 2026-12-16): Rundflug und „Pilot für 1 Tag" →
+     * Gutschein/bar, Werkstattflug → Werkstatt, Bemerkung „ASW…" → Vereinskonto. Sonst null (bleibt Klärung); 2026 bleibt
+     * immer Klärung, weil dort vielleicht noch eine Rechnung fällig ist.
+     */
+    private static function noChargeReason(array $r, string $typeCode): ?string
+    {
+        if ($r['date'] >= '2026-01-01') {
+            return null;
+        }
+
+        return match (true) {
+            in_array(strtoupper($typeCode), ['R', 'P'], true) => 'gutschein',
+            strtoupper($typeCode) === 'W'                     => 'werkstatt',
+            (bool) preg_match('/^\s*ASW\b/i', $r['remark'])     => 'verein',
+            default                                            => null,
+        };
     }
 
     // ------------------------------------------------------------------ Zuordnungen

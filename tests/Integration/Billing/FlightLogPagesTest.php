@@ -255,6 +255,27 @@ final class FlightLogPagesTest extends DatabaseTestCase
         self::assertSame(Flight::STATUS_CAPTURED, $this->flights()[0]->getStatus());
     }
 
+    /** „Ohne Rechnung" mit Grund: Klärung und ohne Rechnung schließen sich aus, Sonstiges braucht Bemerkung, Rücknahme geht. */
+    public function testNoCharge(): void
+    {
+        self::assertSame(200, $this->save([$this->row(['takeoff' => '0905', 'landing' => '0950', 'hold' => '1', 'remark' => 'x', 'noCharge' => 'werkstatt'])]));
+        self::assertStringContainsString('entweder zur Klärung oder ohne Rechnung', $this->content());
+        self::assertSame(200, $this->save([$this->row(['takeoff' => '0905', 'landing' => '0950', 'noCharge' => 'sonstiges'])]));
+        self::assertStringContainsString('warum der Flug ohne Rechnung bleibt', $this->content());
+
+        self::assertSame(302, $this->save([$this->row(['takeoff' => '0905', 'landing' => '0950', 'noCharge' => 'werkstatt'])]));
+        $f = $this->flights()[0];
+        self::assertSame([Flight::STATUS_NO_CHARGE, 'werkstatt'], [$f->getStatus(), $f->getNoChargeReason()]);
+        $this->get($this->url());
+        self::assertStringContainsString('>ohne Rechnung</span>', $this->content());
+        $this->get('/web/abrechnung/fluege?monat=2026-11&status=ohnerechnung');
+        self::assertStringContainsString('Ohne Rechnung: Werkstattflug', $this->content());
+
+        self::assertSame(302, $this->save([$this->row(['id' => $f->getId(), 'takeoff' => '0905', 'landing' => '0950'])]));
+        $f = $this->flights()[0];
+        self::assertSame([Flight::STATUS_CAPTURED, null], [$f->getStatus(), $f->getNoChargeReason()], 'zurückgenommen');
+    }
+
     /** Monat prüfen: nicht bei offener Reservierung; danach geprüft und gesperrt (Speichern ändert nichts), aufheben geht. */
     public function testMonthCheck(): void
     {

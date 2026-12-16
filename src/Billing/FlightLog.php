@@ -182,6 +182,9 @@ final class FlightLog
               ->setInvoiceAccountId($d['invoice'])->setInstructorAccountId($d['instructor'])
               ->setLandings($d['landings'])->setRemark($d['remark'])->applyTimes($d['times'])
               ->setStatus($d['hold'] ? Flight::STATUS_BLOCKED : Flight::STATUS_CAPTURED);
+            if ($d['noCharge']) {
+                $f->setNoCharge($d['noCharge']);
+            }
             $this->applyLandingFee($cid, $plane, $f, $d['type']);
             $f->touchBy($username);
             $this->em->persist($f);
@@ -287,7 +290,7 @@ final class FlightLog
         return ['id' => '', 'booking' => '', 'date' => $date, 'times' => '', 'takeoff' => '', 'landing' => '', 'dep' => $dep, 'arr' => $dep,
                 'landings' => '1', 'type' => '', 'pilot' => '', 'instructor' => '', 'invoice' => '', 'continued' => '',
                 'remark' => '', 'delete' => '', 'block' => null, 'fee' => null, 'feeState' => null, 'locked' => false,
-                'status' => '', 'hold' => '', 'warn' => [], 'cost' => null, 'costText' => ''];
+                'status' => '', 'hold' => '', 'noCharge' => '', 'warn' => [], 'cost' => null, 'costText' => ''];
     }
 
     /** Liefert Flugart-ID => Preisart (school/charter/none) für die Preisprüfung. */
@@ -425,6 +428,16 @@ final class FlightLog
         if (($instructor && !isset($accounts[$instructor])) || ($invoice && !isset($accounts[$invoice]))) {
             return 'Lehrer oder „Rechnung an" ist unbekannt.';
         }
+        $noCharge = (string) ($r['noCharge'] ?? '');
+        if ($noCharge !== '' && !isset(Flight::NO_CHARGE_REASONS[$noCharge])) {
+            return 'Unbekannter Grund für „ohne Rechnung".';
+        }
+        if ($noCharge !== '' && !empty($r['hold'])) {
+            return 'Ein Flug ist entweder zur Klärung oder ohne Rechnung – bitte nur eins wählen.';
+        }
+        if ($noCharge === 'sonstiges' && trim((string) ($r['remark'] ?? '')) === '') {
+            return 'Bitte schreib in die Bemerkung, warum der Flug ohne Rechnung bleibt.';
+        }
         if (!empty($r['hold']) && trim((string) ($r['remark'] ?? '')) === '') {
             return 'Bitte schreib in die Bemerkung, was geklärt werden muss.';
         }
@@ -445,7 +458,8 @@ final class FlightLog
 
         return ['type' => $type, 'pilot' => $pilot, 'instructor' => $instructor, 'invoice' => $invoice, 'dep' => $dep, 'arr' => $arr,
                 'landings' => (int) $landings, 'booking' => $booking, 'times' => $times,
-                'remark' => mb_substr(trim((string) ($r['remark'] ?? '')), 0, 255), 'hold' => !empty($r['hold'])];
+                'remark' => mb_substr(trim((string) ($r['remark'] ?? '')), 0, 255), 'hold' => !empty($r['hold']),
+                'noCharge' => $noCharge !== '' ? $noCharge : null];
     }
 
     /** Rechnet die Landegebühr (Regel am Landeplatz zur Ortszeit der Landung × Landungen); manuelle bleiben. */
@@ -592,6 +606,7 @@ final class FlightLog
                 'remark' => (string) $f->getRemark(), 'delete' => '', 'block' => $f->getBlockMinutes(),
                 'fee' => $f->getLandingFee(), 'feeState' => $f->getLandingFeeState(), 'locked' => !$f->isOpenForCapture(),
                 'status' => $f->getStatus(), 'hold' => $f->getStatus() === Flight::STATUS_BLOCKED ? '1' : '',
+                'noCharge' => (string) $f->getNoChargeReason(),
                 'warn' => $warn[(int) $f->getId()] ?? [],
                 'cost' => $costs[(int) $f->getId()] ?? null,
                 'costText' => isset($costs[(int) $f->getId()]) ? FlightCost::describe($costs[(int) $f->getId()]) : ''];

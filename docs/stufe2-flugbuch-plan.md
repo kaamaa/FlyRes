@@ -224,3 +224,13 @@ Martin hat **A** gewählt. Umsetzung in derselben Seite:
   - Landegebühr: Altflüge tragen den Rechnungsbetrag; Regel-Historie je Platz ist nicht abgeleitet (Vorschlag an Martin).
 - Offene Fragen an Martin: Rabatt-Historie je Kunde? Charterflug mit Lehrer künftig ohne Lehrerpreis? Landegebühr-Regeln
   rückwirkend nötig?
+
+## Status „ohne Rechnung“ (2026-12-16, mit Martin abgestimmt)
+
+- Neuer Flug-Status `ohnerechnung` mit Grund (`fres_flight.no_charge_reason`, SQL `sql/2026-12-flug-ohne-rechnung.sql`):
+  Gutschein/bar, Werkstattflug, Vereinskonto, Demo-/Sonderflug, Sonstiges (braucht Bemerkung).
+- Im Flugbuch in der Detailzeile wählbar („Rechnung: wird abgerechnet / ohne Rechnung: …“), schließt „Klärung“ aus,
+  bleibt bearbeitbar und lässt sich zurücknehmen. Zählt nicht in die Kostensummen, keine Hinweise.
+- Altflüge: blockierte Flüge bis 2025 ordnet die Übernahme ein – Rundflug/Pilot für 1 Tag → Gutschein, Werkstattflug →
+  Werkstatt, Bemerkung „ASW…“ → Vereinskonto. 2026 und der Rest bleiben Klärung (einzeln mit Martin prüfen).
+  Was in FlyRes schon entschieden wurde, lässt ein weiterer Lauf unverändert.

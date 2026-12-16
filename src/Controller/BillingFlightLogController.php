@@ -140,7 +140,7 @@ final class BillingFlightLogController extends AbstractController
         $summary = [];
         foreach ($aircraft as $a) {
             $summary[(int) $a->getId()] = ['plane' => $a, 'open' => $open[(int) $a->getId()] ?? 0, 'flights' => 0, 'block' => 0,
-                Flight::STATUS_CAPTURED => 0, Flight::STATUS_CHECKED => 0, Flight::STATUS_BLOCKED => 0, Flight::STATUS_BILLED => 0,
+                Flight::STATUS_CAPTURED => 0, Flight::STATUS_CHECKED => 0, Flight::STATUS_BLOCKED => 0, Flight::STATUS_BILLED => 0, Flight::STATUS_NO_CHARGE => 0,
                 'pendingFee' => 0, 'warn' => 0, 'gross' => 0.0];
         }
         foreach ($all as $f) {
@@ -150,7 +150,7 @@ final class BillingFlightLogController extends AbstractController
             $sm[$f->getStatus()]++;
             $sm['pendingFee'] += $f->getLandingFeeState() === Flight::FEE_PENDING ? 1 : 0;
             $sm['warn'] += isset($warn[(int) $f->getId()]) ? 1 : 0;
-            $sm['gross'] += $costs[(int) $f->getId()]['gross'] ?? 0;
+            $sm['gross'] += $f->getStatus() === Flight::STATUS_NO_CHARGE ? 0 : ($costs[(int) $f->getId()]['gross'] ?? 0);
             unset($sm);
         }
         $summary = array_filter($summary, static fn ($sm) => $sm['flights'] || $sm['open']);
@@ -178,7 +178,7 @@ final class BillingFlightLogController extends AbstractController
 
         return $this->render('modern/billing/flights.html.twig', [
             'enabled' => $this->voter->isEnabled($cid), 'month' => $month, 'prev' => $month->modify('-1 month'), 'next' => $month->modify('+1 month'),
-            'aircraft' => $aircraft, 'planes' => $planes, 'planeId' => $planeId, 'status' => $status, 'onlyWarn' => $onlyWarn, 'search' => $search,
+            'aircraft' => $aircraft, 'planes' => $planes, 'planeId' => $planeId, 'status' => $status, 'onlyWarn' => $onlyWarn, 'search' => $search, 'noChargeReasons' => Flight::NO_CHARGE_REASONS,
             'summary' => $summary, 'list' => $list, 'warn' => $warn, 'types' => $types, 'accounts' => $accounts,
             'costs' => $costs, 'costText' => array_map(FlightCost::describe(...), $costs),
             'sum' => self::sumCosts($list, $costs),
@@ -192,7 +192,7 @@ final class BillingFlightLogController extends AbstractController
         $sum = ['aircraft' => 0.0, 'instructor' => 0.0, 'fee' => 0.0, 'net' => 0.0, 'gross' => 0.0];
         foreach ($list as $f) {
             $c = $costs[(int) $f->getId()] ?? null;
-            if (!$c) {
+            if (!$c || $f->getStatus() === Flight::STATUS_NO_CHARGE) {   // „ohne Rechnung" zählt nicht in die Summe
                 continue;
             }
             $sum['aircraft']   += ($c['aircraft']['net'] ?? 0) + ($c['discount']['net'] ?? 0);
@@ -221,7 +221,7 @@ final class BillingFlightLogController extends AbstractController
         $block   = 0;
         $open    = 0;
         $booked  = 0;
-        $count   = ['erfasst' => 0, 'geprueft' => 0, 'gesperrt' => 0, 'abgerechnet' => 0, 'warn' => 0, 'pendingFee' => 0];
+        $count   = ['erfasst' => 0, 'geprueft' => 0, 'gesperrt' => 0, 'abgerechnet' => 0, 'ohnerechnung' => 0, 'warn' => 0, 'pendingFee' => 0];
         foreach ($items as $it) {
             $booked += $it['booking'] ? 1 : 0;
             foreach ($it['rows'] as $r) {
