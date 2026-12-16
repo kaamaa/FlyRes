@@ -116,3 +116,13 @@ wurden (3, 4, 5 Plätze). Die Bearbeitung muss das effizient abbilden – Idee: 
 Zeile. Vorschlag zum Prüfen in Stufe 2: Reservierung aufklappen → Leg-Tabelle, Enter in der letzten
 Zelle legt das nächste Leg an (Pilot/Lehrer/Flugart übernommen, Startplatz = letzter Landeplatz,
 Startzeit-Vorschlag = letzte Landung). Wird vor der Umsetzung als klickbarer Entwurf abgestimmt.
+
+## Nachtrag 2026-12-16: Samstagsregel Landegebühren
+
+Laut Entgeltordnungen (recherchiert 2026-12-16): Worms – Schultarif Mo–Sa 13:00 (normale Flüge Sa schon Wochenende);
+Speyer – Wochenende ab Sa 13:00 für alle Flüge; Mannheim – ab Sa 14:00; Schwäbisch Hall – teurer ab Sa 13:00.
+Mainz-Finthen/Aschaffenburg: Samstag ganztags ohne Schulrabatt; Mainbullau unklar („nur an Werktagen“).
+Befehl `app:abrechnung:samstagsregeln <mandant> --platz=EDFV:13:school --platz=EDRY:13 --platz=EDFM:14 --platz=EDTY:13
+[--uebernehmen]` legt je Flugzeug × Schule/Charter eine Regel „nur Samstag bis HH Uhr“ zum Werktagspreis an, nur wo der
+günstiger ist (Mannheim: 3 Fälle mit werktags teurer in den FSM-Daten übersprungen). Wiederholbar. Gehört nach dem
+FSM-Stammdaten-Import auch auf Prod. Offen: FSM-Preise gegen die Ordnungen 2026 prüfen.
