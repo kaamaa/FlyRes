@@ -1,5 +1,5 @@
 {#
-  Abrechnung → Stammdaten (Stufe 1b). Ein Reiter je Bereich, Inhalt je nach "tab".
+  Abrechnung → Stammdaten (Stufe 1b/1c). Ein Reiter je Bereich, Inhalt je nach "tab".
   Daten: src/Controller/BillingMasterDataController.php::renderTab().
   Preise/Regeln werden nie geändert, nur neu ab einem Datum angelegt (falsch erfasste lassen sich löschen).
   "posted" enthält die Eingaben eines fehlgeschlagenen Speicherns, damit nichts neu getippt werden muss.
@@ -447,6 +447,264 @@
         </table>
       {% else %}
         <div class="fr-empty">Noch keine Rollzeit-Regel. Ohne Regel ist die Blockzeit gleich der Flugzeit.</div>
+      {% endif %}
+    </div>
+  {# ================================================================ Landegebühren #}
+  {% elseif tab == 'landegebuehren' %}
+    {% set acNames = {} %}
+    {% for a in aircraftList %}{% set acNames = acNames|merge({('a' ~ a.id): a.kennung}) %}{% endfor %}
+    {% set kinds = {'': 'Schule und Charter', school: 'nur Schule', charter: 'nur Charter'} %}
+    <div class="fr-phead">
+      <label class="fr-fl">Flugplatz
+        <select onchange="location.href=this.value">
+          <option value="{{ path('modern_billing', {tab: tab}) }}">Alle Plätze</option>
+          {% for ap in airports %}<option value="{{ path('modern_billing', {tab: tab, platz: ap}) }}" {{ platz == ap ? 'selected' : '' }}>{{ ap }}</option>{% endfor %}
+        </select>
+      </label>
+      <span class="fr-phspring"></span>
+      <span class="fr-fl">{{ rules|length }} {{ rules|length == 1 ? 'Regel' : 'Regeln' }}</span>
+    </div>
+    <div class="fr-pactions">
+      {% if neu %}
+        <button type="submit" form="bill_ldg" class="fr-btn">Regel speichern</button>
+        <a class="fr-btn" href="{{ path('modern_billing', {tab: tab, platz: platz ?: null}) }}">Abbrechen</a>
+      {% else %}
+        <a class="fr-btn" href="{{ path('modern_billing', {tab: tab, neu: 1, platz: platz ?: null}) }}">{{ icon.ic('plus') }} Neue Regel</a>
+      {% endif %}
+    </div>
+    <div class="fr-pbody">
+      {% include 'modern/billing/_messages.html.twig' %}
+      {% set p = posted %}
+      {% if neu %}
+        {% set pd = p.weekdays is defined ? p.weekdays : ['1','2','3','4','5','6','7'] %}
+        <form id="bill_ldg" class="fr-form wide" method="post" action="{{ path('modern_billing_landingfee_save') }}" style="margin-bottom:18px;">
+          <div class="fr-formsec">Neue Landegebühr-Regel</div>
+          <div class="fr-card">
+            <div class="fr-f4">
+              <div class="fr-frow"><label>Flugplatz (ICAO)</label><div class="fr-ctrl"><input type="text" name="airport_icao" maxlength="4" required value="{{ p.airport_icao|default(platz) }}" placeholder="z. B. EDFZ"></div></div>
+              <div class="fr-frow"><label>Gebühr je Landung (€)</label><div class="fr-ctrl"><input type="text" name="price" value="{{ p.price|default('') }}" placeholder="z. B. 12,50"></div></div>
+              <div class="fr-frow"><label>Betrag ist</label><div class="fr-ctrl"><select name="price_basis">
+                <option value="netto" {{ p.price_basis|default('netto') == 'netto' ? 'selected' : '' }}>netto</option>
+                <option value="brutto" {{ p.price_basis|default('') == 'brutto' ? 'selected' : '' }}>brutto</option>
+              </select></div></div>
+              <div class="fr-frow"><label>MwSt (%)</label><div class="fr-ctrl"><input type="text" name="vat_rate" value="{{ p.vat_rate|default(settings.defaultVatRate|number_format(2, ',', '')) }}"></div></div>
+            </div>
+            <div class="fr-f4">
+              <div class="fr-frow"><label>Gültig ab</label><div class="fr-ctrl"><input type="date" name="valid_from" value="{{ p.valid_from|default(today|date('Y-m-d')) }}"></div></div>
+              <div class="fr-frow"><label>Gültig bis (optional)</label><div class="fr-ctrl"><input type="date" name="valid_to" value="{{ p.valid_to|default('') }}"></div></div>
+              <div class="fr-frow"><label>Schule / Charter</label><div class="fr-ctrl"><select name="rate_kind">
+                {% for k, l in kinds %}<option value="{{ k }}" {{ p.rate_kind|default('') == k ? 'selected' : '' }}>{{ l }}</option>{% endfor %}
+              </select></div></div>
+              <div class="fr-frow"><label>Bemerkung</label><div class="fr-ctrl"><input type="text" name="remark" maxlength="255" value="{{ p.remark|default('') }}"></div></div>
+            </div>
+            <div class="fr-formsec" style="margin-top:6px;">Nur wenn … (leer = gilt immer)</div>
+            <div class="fr-f4">
+              <div class="fr-frow"><label>Flugzeug</label><div class="fr-ctrl"><select name="aircraft_id">
+                <option value="0">alle Flugzeuge</option>
+                {% for a in aircraftList %}<option value="{{ a.id }}" {{ p.aircraft_id|default(0) == a.id ? 'selected' : '' }}>{{ a.kennung }}</option>{% endfor %}
+              </select></div></div>
+              <div class="fr-frow"><label>oder MTOW von / bis (kg)</label><div style="display:flex;gap:6px;">
+                <div class="fr-ctrl"><input type="number" name="mtow_from" min="0" max="100000" value="{{ p.mtow_from|default('') }}" placeholder="von"></div>
+                <div class="fr-ctrl"><input type="number" name="mtow_to" min="0" max="100000" value="{{ p.mtow_to|default('') }}" placeholder="bis"></div></div></div>
+              <div class="fr-frow"><label>Lärmschutzklasse</label><div class="fr-ctrl"><input type="text" name="noise_class" maxlength="10" value="{{ p.noise_class|default('') }}"></div></div>
+              <div class="fr-frow"><label>Uhrzeit von / bis</label><div style="display:flex;gap:6px;">
+                <div class="fr-ctrl"><input type="time" name="time_from" value="{{ p.time_from|default('') }}"></div>
+                <div class="fr-ctrl"><input type="time" name="time_to" value="{{ p.time_to|default('') }}"></div></div></div>
+            </div>
+            <div class="fr-frow"><label>Wochentage</label>
+              <div style="display:flex;gap:16px;flex-wrap:wrap;">
+                {% for d, n in weekdays %}<label class="fr-check" style="font-weight:600;"><input type="checkbox" name="weekdays[]" value="{{ d }}" {{ d in pd ? 'checked' : '' }}><span>{{ n }}</span></label>{% endfor %}
+              </div></div>
+            <small class="fr-hint">Passen mehrere Regeln, gilt die genaueste: bestimmtes Flugzeug vor Gewichtsklasse vor Lärmschutz vor Schule/Charter vor Uhrzeit vor Wochentagen.
+              Der Betrag ist ein Vorschlag – auf der Rechnung kann er noch geändert werden.</small>
+          </div>
+        </form>
+      {% endif %}
+
+      {# Testfeld #}
+      {% set t = test %}
+      <form method="get" action="{{ path('modern_billing', {tab: tab}) }}" class="fr-card" style="margin-bottom:16px;">
+        {% if platz %}<input type="hidden" name="platz" value="{{ platz }}">{% endif %}
+        <div class="fr-formsec" style="margin-top:0;">Ausprobieren: Was kostet eine Landung?</div>
+        <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:flex-end;">
+          <label class="fr-fl">Platz<div class="fr-ctrl" style="width:90px"><input type="text" name="t_platz" maxlength="4" value="{{ t.icao ?: platz }}" placeholder="EDFZ"></div></label>
+          <label class="fr-fl">Flugzeug<div class="fr-ctrl" style="width:130px"><select name="t_flugzeug">
+            {% for a in aircraftList %}<option value="{{ a.id }}" {{ t.aircraft == a.id ? 'selected' : '' }}>{{ a.kennung }}</option>{% endfor %}
+          </select></div></label>
+          <label class="fr-fl">Art<div class="fr-ctrl" style="width:120px"><select name="t_art">
+            <option value="school" {{ t.kind == 'school' ? 'selected' : '' }}>Schule</option>
+            <option value="charter" {{ t.kind == 'charter' ? 'selected' : '' }}>Charter</option>
+          </select></div></label>
+          <label class="fr-fl">Datum<div class="fr-ctrl" style="width:150px"><input type="date" name="t_datum" value="{{ t.date ?: today|date('Y-m-d') }}"></div></label>
+          <label class="fr-fl">Uhrzeit<div class="fr-ctrl" style="width:100px"><input type="time" name="t_zeit" value="{{ t.time }}"></div></label>
+          <button type="submit" class="fr-btn" style="height:38px;">Berechnen</button>
+        </div>
+        {% if t.error %}
+          <div class="fr-msg err" style="margin-top:12px;">{{ t.error }}</div>
+        {% elseif t.result is not null %}
+          {% set res = t.result %}
+          {% if res.rule %}
+            <div class="fr-msg ok" style="margin-top:12px;max-width:none;">
+              Landung in {{ t.icao }} mit {{ t.plane.kennung }} am {{ t.at|date('d.m.Y') }} um {{ t.at|date('H:i') }} Uhr:
+              <b>{{ m.num(res.net, 2) }} € netto</b> ({{ m.num(res.gross, 2) }} € brutto)
+              <div class="fr-hint" style="margin-top:4px;">Regel: {{ res.rule.remark ?: ('gültig ab ' ~ res.rule.validFrom|date('d.m.Y')) }}{% if res.candidates|length > 1 %} · {{ res.candidates|length - 1 }} weitere Regel(n) hätten auch gepasst, diese ist die genaueste{% endif %}</div>
+            </div>
+          {% else %}
+            <div class="fr-msg err" style="margin-top:12px;">Für diese Landung passt keine Regel. Auf der Rechnung stünde 0 € mit Hinweis – lege eine Regel an.</div>
+          {% endif %}
+        {% endif %}
+      </form>
+
+      {% if rules %}
+        <table class="fr-dtable">
+          <tr><th>Platz</th><th>Gilt für</th><th>Tage / Zeit</th><th>Gültig</th><th class="num">netto</th><th class="num">brutto</th><th>Bemerkung</th><th></th></tr>
+          {% for r in rules %}
+            {% set ended = r.validTo and r.validTo < today %}
+            <tr class="{{ ended ? 'old' : '' }}">
+              <td><b>{{ r.airportIcao }}</b></td>
+              <td>
+                {%- set parts = [] -%}
+                {%- if r.aircraftId %}{% set parts = parts|merge([acNames['a' ~ r.aircraftId]|default('Flugzeug #' ~ r.aircraftId)]) %}{% endif -%}
+                {%- if r.mtowFrom is not null or r.mtowTo is not null %}{% set parts = parts|merge(['MTOW ' ~ (r.mtowFrom ?? 0) ~ '–' ~ (r.mtowTo ?? '…') ~ ' kg']) %}{% endif -%}
+                {%- if r.noiseClass %}{% set parts = parts|merge(['Lärm ' ~ r.noiseClass]) %}{% endif -%}
+                {%- if r.rateKind %}{% set parts = parts|merge([r.rateKind == 'school' ? 'Schule' : 'Charter']) %}{% endif -%}
+                {{ parts ? parts|join(' · ') : 'alle' }}
+              </td>
+              <td>
+                {%- if r.weekdays == '1234567' %}täglich{% elseif r.weekdays == '12345' %}Mo–Fr{% elseif r.weekdays == '67' %}Sa, So{% else %}{% for d in r.weekdays|split('') %}{{ weekdays[d] }}{{ not loop.last ? ', ' : '' }}{% endfor %}{% endif -%}
+                {%- if r.timeFrom or r.timeTo %} · {{ r.timeFrom ? r.timeFrom|date('H:i') : '0:00' }}–{{ r.timeTo ? r.timeTo|date('H:i') : '24:00' }}{% endif -%}
+              </td>
+              <td>{{ r.validFrom|date('d.m.Y') }} – {{ r.validTo ? r.validTo|date('d.m.Y') : 'offen' }}</td>
+              {% set vat = 1 + r.vatRate / 100 %}
+              {# erfasster Betrag fett, der andere umgerechnet #}
+              <td class="num">{% if r.priceBasis == 'netto' %}<b>{{ m.num(r.price, 2) }}</b>{% else %}{{ m.num(r.price / vat, 2) }}{% endif %}</td>
+              <td class="num">{% if r.priceBasis == 'brutto' %}<b>{{ m.num(r.price, 2) }}</b>{% else %}{{ m.num(r.price * vat, 2) }}{% endif %}</td>
+              <td><span class="fr-hint">{{ r.remark }}</span></td>
+              <td class="act">
+                <a class="fr-iconbtn" href="{{ path('modern_billing', {tab: tab, vorlage: r.id, platz: platz ?: null}) }}" title="Als Vorlage für eine neue Regel">{{ icon.ic('repeat') }}</a>
+                {{ m.del('landegebuehr', r.id) }}
+              </td>
+            </tr>
+          {% endfor %}
+        </table>
+      {% else %}
+        <div class="fr-empty">Noch keine Landegebühr-Regeln{{ platz ? ' für ' ~ platz : '' }}.</div>
+      {% endif %}
+    </div>
+
+  {# ================================================================ Artikel #}
+  {% elseif tab == 'artikel' %}
+    {% set a = editArticle %}
+    {% set showForm = neu or a %}
+    <div class="fr-phead">
+      <form method="get" action="{{ path('modern_billing', {tab: tab}) }}" style="display:flex;gap:10px;align-items:flex-end;">
+        <div class="fr-searchwrap">{{ icon.ic('search') }}<input class="fr-search" type="search" name="q" value="{{ q }}" placeholder="Kürzel oder Name suchen"></div>
+        <label class="fr-fl">Gruppe
+          <select name="gruppe" onchange="this.form.submit()">
+            <option value="">Alle Gruppen</option>
+            {% for g in articleGroups %}<option value="{{ g }}" {{ gruppe == g ? 'selected' : '' }}>{{ g }}</option>{% endfor %}
+          </select>
+        </label>
+      </form>
+      <span class="fr-phspring"></span>
+      <span class="fr-fl">{{ articles|length }} Artikel</span>
+    </div>
+    <div class="fr-pactions">
+      {% if showForm %}
+        <button type="submit" form="bill_article" class="fr-btn">Artikel speichern</button>
+        <a class="fr-btn" href="{{ backHref }}">{{ a ? 'Zurück zur Liste' : 'Abbrechen' }}</a>
+      {% else %}
+        <a class="fr-btn" href="{{ newHref }}">{{ icon.ic('plus') }} Neuer Artikel</a>
+      {% endif %}
+    </div>
+    <div class="fr-pbody">
+      {% include 'modern/billing/_messages.html.twig' %}
+      {% set p = posted %}
+      {% if showForm %}
+        {% set cur = (p and p.code is defined) ? p : (a ? {code: a.code, name: a.name, unit: a.unit, group_name: a.groupName, active: a.active} : {unit: 'Stk.', active: true}) %}
+        <form id="bill_article" class="fr-form wide" method="post" action="{{ path('modern_billing_article_save') }}" style="margin-bottom:18px;">
+          <input type="hidden" name="id" value="{{ a ? a.id : 0 }}">
+          <div class="fr-formsec">{{ a ? 'Artikel bearbeiten' : 'Neuer Artikel' }}</div>
+          <div class="fr-card">
+            <div class="fr-f4">
+              <div class="fr-frow"><label>Kürzel</label><div class="fr-ctrl"><input type="text" name="code" maxlength="25" required value="{{ cur.code|default('') }}" placeholder="z. B. MECH"></div></div>
+              <div class="fr-frow" style="grid-column:span 2"><label>Name</label><div class="fr-ctrl"><input type="text" name="name" maxlength="120" required value="{{ cur.name|default('') }}" placeholder="z. B. Mechanikerstunde"></div></div>
+              <div class="fr-frow"><label>Einheit</label><div class="fr-ctrl"><input type="text" name="unit" maxlength="10" value="{{ cur.unit|default('Stk.') }}" placeholder="Stk., Std., Liter"></div></div>
+            </div>
+            <div class="fr-f4">
+              <div class="fr-frow" style="grid-column:span 2"><label>Gruppe</label><div class="fr-ctrl"><input type="text" name="group_name" maxlength="40" list="art_groups" value="{{ cur.group_name|default('') }}" placeholder="z. B. Werkstatt, Shop"></div>
+                <datalist id="art_groups">{% for g in articleGroups %}<option value="{{ g }}">{% endfor %}</datalist></div>
+              {% if not a %}
+                <div class="fr-frow"><label>Preis netto (€, optional)</label><div class="fr-ctrl"><input type="text" name="price_net" value="{{ p.price_net|default('') }}" placeholder="z. B. 49,00"></div></div>
+                <div class="fr-frow"><label>Preis gültig ab</label><div class="fr-ctrl"><input type="date" name="valid_from" value="{{ p.valid_from|default(today|date('Y-m-d')) }}"></div></div>
+                <input type="hidden" name="vat_rate" value="{{ p.vat_rate|default(settings.defaultVatRate|number_format(2, ',', '')) }}">
+              {% endif %}
+            </div>
+            <label class="fr-check"><input type="checkbox" name="active" value="1" {{ cur.active|default(false) ? 'checked' : '' }}><span>Aktiv (in der Auswahl auf Rechnungen sichtbar)</span></label>
+          </div>
+        </form>
+      {% endif %}
+
+      {% if a %}
+        <div class="fr-acsec"><h3>Preise für {{ a.name }}</h3>
+          {% if not showPriceForm %}<a class="fr-btn" style="margin-left:auto;" href="{{ path('modern_billing', {tab: tab, bearbeiten: a.id, preis: 1}) }}">{{ icon.ic('plus') }} Neuer Preis</a>{% endif %}
+        </div>
+        {% if showPriceForm %}
+          <form class="fr-form wide fr-card" method="post" action="{{ path('modern_billing_articleprice_save') }}" style="margin-bottom:14px;">
+            <input type="hidden" name="article_id" value="{{ a.id }}">
+            <div class="fr-f4">
+              <div class="fr-frow"><label>Preisgruppe</label><div class="fr-ctrl"><select name="price_group_id">
+                <option value="0">Standard (alle)</option>
+                {% for g in groups|filter(g => g.active) %}<option value="{{ g.id }}" {{ p.price_group_id|default(0) == g.id ? 'selected' : '' }}>{{ g.name }}</option>{% endfor %}
+              </select></div></div>
+              <div class="fr-frow"><label>Gültig ab</label><div class="fr-ctrl"><input type="date" name="valid_from" value="{{ p.valid_from|default(today|date('Y-m-d')) }}"></div></div>
+              <div class="fr-frow"><label>Preis netto (€ je {{ a.unit }})</label><div class="fr-ctrl"><input type="text" name="price_net" value="{{ p.price_net|default('') }}"></div></div>
+              <div class="fr-frow"><label>MwSt (%)</label><div class="fr-ctrl"><input type="text" name="vat_rate" value="{{ p.vat_rate|default(settings.defaultVatRate|number_format(2, ',', '')) }}"></div></div>
+            </div>
+            <div style="display:flex;gap:8px;">
+              <button type="submit" class="fr-btn">Preis speichern</button>
+              <a class="fr-btn" href="{{ path('modern_billing', {tab: tab, bearbeiten: a.id}) }}">Abbrechen</a>
+            </div>
+          </form>
+        {% endif %}
+        {% if articlePrices %}
+          <table class="fr-dtable">
+            <tr><th>Preisgruppe</th><th>Gültig</th><th class="num">netto</th><th class="num">brutto</th><th class="num">MwSt</th><th>Status</th><th></th></tr>
+            {% for key, rows in articlePrices %}
+              {% for row in rows %}
+                {% set r = row.entry %}
+                <tr class="{{ row.status == 'abgeloest' ? 'old' : '' }}">
+                  <td>{{ r.priceGroup ? r.priceGroup.name : 'Standard' }}</td>
+                  <td>{{ m.range(row) }}</td>
+                  <td class="num"><b>{{ m.num(r.priceNet, 2) }} €</b></td>
+                  <td class="num">{{ m.num(r.priceNet * (1 + r.vatRate / 100), 2) }} €</td>
+                  <td class="num">{{ m.num(r.vatRate, 0) }} %</td>
+                  <td>{{ m.status(row.status) }}</td>
+                  <td class="act">{{ m.del('artikelpreis', r.id) }}</td>
+                </tr>
+              {% endfor %}
+            {% endfor %}
+          </table>
+        {% else %}
+          <div class="fr-empty" style="padding:14px;">Noch kein Preis für diesen Artikel.</div>
+        {% endif %}
+      {% else %}
+        {% if articles %}
+          <table class="fr-dtable">
+            <tr><th>Kürzel</th><th>Name</th><th>Gruppe</th><th>Einheit</th><th class="num">Preis netto (heute)</th><th>Status</th><th></th></tr>
+            {% for x in articles %}
+              {% set cp = currentPrice[x.id] ?? null %}
+              <tr class="{{ x.active ? '' : 'off' }}">
+                <td><b>{{ x.code }}</b></td><td>{{ x.name }}</td><td>{{ x.groupName ?? '–' }}</td><td>{{ x.unit }}</td>
+                <td class="num">{{ cp ? m.num(cp.priceNet, 2) ~ ' €' : '–' }}</td>
+                <td>{% if x.active %}<span class="fr-ltag green">aktiv</span>{% else %}<span class="fr-ltag red">inaktiv</span>{% endif %}</td>
+                <td class="act"><a class="fr-iconbtn" href="{{ path('modern_billing', {tab: tab, bearbeiten: x.id}) }}" title="Bearbeiten und Preise">{{ icon.ic('edit') }}</a></td>
+              </tr>
+            {% endfor %}
+          </table>
+        {% else %}
+          <div class="fr-empty">{{ q or gruppe ? 'Keine passenden Artikel.' : 'Noch keine Artikel. Beispiele: Mechanikerstunde, Technikerstunde, Karten, Kontrollen.' }}</div>
+        {% endif %}
       {% endif %}
     </div>
   {% endif %}

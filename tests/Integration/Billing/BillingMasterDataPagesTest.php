@@ -3,6 +3,9 @@
 namespace App\Tests\Integration\Billing;
 
 use App\Entity\Billing\AircraftRate;
+use App\Entity\Billing\Article;
+use App\Entity\Billing\ArticlePrice;
+use App\Entity\Billing\LandingFeeRule;
 use App\Entity\Billing\BillingConst;
 use App\Entity\Billing\ClientBilling;
 use App\Entity\Billing\FlightType;
@@ -40,7 +43,7 @@ final class BillingMasterDataPagesTest extends DatabaseTestCase
         self::assertSame(200, $this->get('/web/abrechnung/stammdaten'));
         self::assertStringContainsString('noch ausgeschaltet', $this->content());
         self::assertStringContainsString('href="/web/abrechnung/stammdaten"', $this->content(), 'Menüpunkt führt zu den Einstellungen');
-        foreach (['preisgruppen', 'flugarten', 'flugzeuge', 'lehrer', 'rollzeit'] as $tab) {
+        foreach (['preisgruppen', 'flugarten', 'flugzeuge', 'lehrer', 'rollzeit', 'landegebuehren', 'artikel'] as $tab) {
             self::assertSame(403, $this->get('/web/abrechnung/stammdaten/' . $tab), $tab);
         }
     }
@@ -70,7 +73,7 @@ final class BillingMasterDataPagesTest extends DatabaseTestCase
         self::assertTrue($s->isEnabled());
         self::assertSame('DE12345678901234567890', $s->getIban());
 
-        foreach (['einstellungen', 'preisgruppen', 'flugarten', 'flugzeuge', 'lehrer', 'rollzeit'] as $tab) {
+        foreach (['einstellungen', 'preisgruppen', 'flugarten', 'flugzeuge', 'lehrer', 'rollzeit', 'landegebuehren', 'artikel'] as $tab) {
             self::assertSame(200, $this->get('/web/abrechnung/stammdaten/' . $tab), $tab);
             self::assertSame(200, $this->get('/web/abrechnung/stammdaten/' . $tab . '?neu=1'), $tab . ' neu');
         }
@@ -222,6 +225,103 @@ final class BillingMasterDataPagesTest extends DatabaseTestCase
         self::assertSame(302, $this->post('/web/abrechnung/flugzeug/' . $this->plane->getId() . '/daten', ['mtow_kg' => '1111', 'noise_class' => 'Kap. 10']));
         $this->em->clear();
         self::assertSame(1111, $this->em->find(FresAircraft::class, $this->plane->getId())->getMtowKg());
+    }
+
+    /** Landegebühr-Regeln anlegen, prüfen, im Testfeld berechnen, als Vorlage nutzen und löschen. */
+    public function testLandingFees(): void
+    {
+        $this->enable();
+        $this->plane->setMtowKg(1111);
+        $this->em->flush();
+        $base = ['airport_icao' => 'edfz', 'price_basis' => 'netto', 'vat_rate' => '19', 'valid_from' => '2026-01-01'];
+
+        // werktags 10 €, am Wochenende 14 € brutto
+        self::assertSame(302, $this->post('/web/abrechnung/landegebuehr/speichern', $base + ['price' => '10,00', 'weekdays' => ['1', '2', '3', '4', '5']]));
+        self::assertSame(302, $this->post('/web/abrechnung/landegebuehr/speichern', ['price' => '14,00', 'price_basis' => 'brutto', 'weekdays' => ['6', '7'], 'remark' => 'Wochenende'] + $base));
+        $rules = $this->em->getRepository(LandingFeeRule::class)->findBy(['clientid' => $this->tenant->getId()]);
+        self::assertCount(2, $rules);
+        self::assertSame('EDFZ', $rules[0]->getAirportIcao());
+        self::assertSame('12345', $rules[0]->getWeekdays());
+
+        // Fehler: kein Wochentag, Flugzeug und Gewicht zugleich, bis vor ab
+        self::assertSame(200, $this->post('/web/abrechnung/landegebuehr/speichern', $base + ['price' => '1', 'aircraft_id' => $this->plane->getId(), 'mtow_from' => '900', 'valid_to' => '2025-01-01']));
+        self::assertStringContainsString('mindestens einen Wochentag', $this->content());
+        self::assertStringContainsString('nicht beides', $this->content());
+        self::assertStringContainsString('nicht vor „gültig ab“', $this->content());
+
+        // Testfeld: Mittwoch und Samstag
+        $this->get('/web/abrechnung/stammdaten/landegebuehren?t_platz=EDFZ&t_flugzeug=' . $this->plane->getId() . '&t_art=school&t_datum=2026-06-17&t_zeit=14:00');
+        self::assertStringContainsString('10,00 € netto', $this->content());
+        $this->get('/web/abrechnung/stammdaten/landegebuehren?t_platz=EDFZ&t_flugzeug=' . $this->plane->getId() . '&t_art=school&t_datum=2026-06-20&t_zeit=14:00');
+        self::assertStringContainsString('11,76 € netto', $this->content());
+        self::assertStringContainsString('14,00 € brutto', $this->content());
+        $this->get('/web/abrechnung/stammdaten/landegebuehren?t_platz=EDXX&t_flugzeug=' . $this->plane->getId() . '&t_datum=2026-06-20&t_zeit=14:00');
+        self::assertStringContainsString('passt keine Regel', $this->content());
+
+        // Filter nach Platz und Vorlage
+        $this->get('/web/abrechnung/stammdaten/landegebuehren?platz=EDFZ');
+        self::assertStringContainsString('2 Regeln', $this->content());
+        $weekend = $this->em->getRepository(LandingFeeRule::class)->findOneBy(['remark' => 'Wochenende']);
+        $this->get('/web/abrechnung/stammdaten/landegebuehren?vorlage=' . $weekend->getId());
+        self::assertStringContainsString('value="14,00"', $this->content());
+
+        self::assertSame(302, $this->post('/web/abrechnung/loeschen/landegebuehr/' . $weekend->getId()));
+        self::assertCount(1, $this->em->getRepository(LandingFeeRule::class)->findBy(['clientid' => $this->tenant->getId()]));
+    }
+
+    /** Artikel mit erstem Preis anlegen, Kürzel eindeutig, neuer Preis, Liste mit heutigem Preis, Suche. */
+    public function testArticles(): void
+    {
+        $this->enable();
+        self::assertSame(302, $this->post('/web/abrechnung/artikel/speichern', [
+            'id' => 0, 'code' => 'MECH', 'name' => 'Mechanikerstunde', 'unit' => 'Std.', 'group_name' => 'Werkstatt',
+            'active' => '1', 'price_net' => '45,00', 'valid_from' => '2024-01-01', 'vat_rate' => '19',
+        ]));
+        $a = $this->em->getRepository(Article::class)->findOneBy(['clientid' => $this->tenant->getId()]);
+        self::assertSame('Werkstatt', $a->getGroupName());
+        self::assertCount(1, $this->em->getRepository(ArticlePrice::class)->findBy(['article' => $a]));
+
+        self::assertSame(200, $this->post('/web/abrechnung/artikel/speichern', ['id' => 0, 'code' => 'MECH', 'name' => 'Doppelt', 'unit' => 'Std.']));
+        self::assertStringContainsString('schon vergeben', $this->content());
+
+        self::assertSame(302, $this->post('/web/abrechnung/artikelpreis/speichern', ['article_id' => $a->getId(), 'price_group_id' => 0, 'valid_from' => '2026-04-01', 'price_net' => '49', 'vat_rate' => '19']));
+        self::assertSame(200, $this->post('/web/abrechnung/artikelpreis/speichern', ['article_id' => $a->getId(), 'price_group_id' => 0, 'valid_from' => '2026-04-01', 'price_net' => '50', 'vat_rate' => '19']));
+        self::assertStringContainsString('schon einen Preis', $this->content());
+
+        $this->get('/web/abrechnung/stammdaten/artikel');
+        self::assertStringContainsString('49,00 €', $this->content());
+        $this->get('/web/abrechnung/stammdaten/artikel?q=mech');
+        self::assertStringContainsString('Mechanikerstunde', $this->content());
+        $this->get('/web/abrechnung/stammdaten/artikel?q=karte');
+        self::assertStringContainsString('Keine passenden Artikel', $this->content());
+
+        $this->get('/web/abrechnung/stammdaten/artikel?bearbeiten=' . $a->getId());
+        self::assertStringContainsString('abgelöst', $this->content());
+        self::assertStringContainsString('58,31 €', $this->content(), '49 € netto = 58,31 € brutto');
+
+        $p = $this->em->getRepository(ArticlePrice::class)->findOneBy(['article' => $a, 'priceNet' => '49.00000']);
+        self::assertSame(302, $this->post('/web/abrechnung/loeschen/artikelpreis/' . $p->getId()));
+        self::assertStringContainsString('bearbeiten=' . $a->getId(), (string) $this->client->getResponse()->headers->get('Location'));
+    }
+
+    /** Artikel und Landegebühren anderer Mandanten sind nicht erreichbar. */
+    public function testOtherTenantArticlesAndFees(): void
+    {
+        $this->enable();
+        $other   = $this->createTenant('Anderer Verein');
+        $article = (new Article($other->getId(), 'FREMD', 'Fremder Artikel'))->touchBy('test');
+        $rule    = (new LandingFeeRule($other->getId(), 'EDXX', new \DateTimeImmutable('2026-01-01'), '5.00'))->touchBy('test');
+        $this->em->persist($article);
+        $this->em->persist($rule);
+        $this->em->flush();
+
+        self::assertSame(404, $this->post('/web/abrechnung/artikel/speichern', ['id' => $article->getId(), 'code' => 'X', 'name' => 'X', 'unit' => 'Stk.']));
+        self::assertSame(404, $this->post('/web/abrechnung/artikelpreis/speichern', ['article_id' => $article->getId()]));
+        self::assertSame(404, $this->post('/web/abrechnung/loeschen/landegebuehr/' . $rule->getId()));
+        $this->get('/web/abrechnung/stammdaten/artikel');
+        self::assertStringNotContainsString('FREMD', $this->content());
+        $this->get('/web/abrechnung/stammdaten/landegebuehren');
+        self::assertStringNotContainsString('EDXX', $this->content());
     }
 
     // ------------------------------------------------------------------ Helfer

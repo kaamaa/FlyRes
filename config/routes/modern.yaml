@@ -372,7 +372,7 @@ modern_billing:
     defaults:
         tab: einstellungen
     requirements:
-        tab: 'einstellungen|preisgruppen|flugarten|flugzeuge|lehrer|rollzeit'
+        tab: 'einstellungen|preisgruppen|flugarten|flugzeuge|lehrer|rollzeit|landegebuehren|artikel'
 
 modern_billing_settings_save:
     path: /web/abrechnung/einstellungen/speichern
@@ -411,10 +411,25 @@ modern_billing_taxirule_save:
     controller: App\Controller\BillingMasterDataController::taxiRuleSave
     methods: POST
 
+modern_billing_landingfee_save:
+    path: /web/abrechnung/landegebuehr/speichern
+    controller: App\Controller\BillingMasterDataController::landingFeeSave
+    methods: POST
+
+modern_billing_article_save:
+    path: /web/abrechnung/artikel/speichern
+    controller: App\Controller\BillingMasterDataController::articleSave
+    methods: POST
+
+modern_billing_articleprice_save:
+    path: /web/abrechnung/artikelpreis/speichern
+    controller: App\Controller\BillingMasterDataController::articlePriceSave
+    methods: POST
+
 modern_billing_delete:
     path: /web/abrechnung/loeschen/{kind}/{id}
     controller: App\Controller\BillingMasterDataController::entryDelete
     methods: POST
     requirements:
-        kind: 'flugzeugpreis|lehrerpreis|rollzeit'
+        kind: 'flugzeugpreis|lehrerpreis|rollzeit|landegebuehr|artikelpreis'
         id: '\d+'

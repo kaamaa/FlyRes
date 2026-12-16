@@ -3,9 +3,13 @@
 namespace App\Controller;
 
 use App\Billing\FormInput;
+use App\Billing\LandingFeeCalculator;
 use App\Billing\MasterData;
 use App\Billing\PriceTimeline;
 use App\Entity\Billing\AircraftRate;
+use App\Entity\Billing\Article;
+use App\Entity\Billing\ArticlePrice;
+use App\Entity\Billing\LandingFeeRule;
 use App\Entity\Billing\BillingConst;
 use App\Entity\Billing\FlightType;
 use App\Entity\Billing\InstructorRate;
@@ -35,7 +39,12 @@ final class BillingMasterDataController extends AbstractController
         'flugzeuge'     => ['Flugzeuge', 'plane'],
         'lehrer'        => ['Lehrer', 'award'],
         'rollzeit'      => ['Rollzeit', 'clock'],
+        'landegebuehren' => ['Landegebühren', 'pin'],
+        'artikel'       => ['Artikel', 'tag'],
     ];
+
+    /** Wochentage fuer Formulare: Ziffer (1 = Mo) => Kurzname. */
+    public const WEEKDAYS = ['1' => 'Mo', '2' => 'Di', '3' => 'Mi', '4' => 'Do', '5' => 'Fr', '6' => 'Sa', '7' => 'So'];
 
     /** Bekommt Datenbank, Stammdaten-Zugriff, Audit-Log und Rechteprüfung. */
     public function __construct(
@@ -326,10 +335,163 @@ final class BillingMasterDataController extends AbstractController
         return $this->redirectToRoute('modern_billing', ['tab' => 'rollzeit']);
     }
 
+    // ------------------------------------------------------------------ Landegebühren
+
+    /** Legt eine neue Landegebühr-Regel an (Platz, Bedingungen, Gültigkeit, Betrag netto oder brutto). */
+    public function landingFeeSave(Request $request): Response
+    {
+        $this->denyAccessUnlessGranted(BillingVoter::BILLING);
+        $cid  = $this->clientid();
+        $post = $request->request->all();
+        $in   = new FormInput($post);
+
+        $icao     = $in->icao('airport_icao', 'den Flugplatz', true);
+        $acId     = (int) ($post['aircraft_id'] ?? 0) ?: null;
+        $mtowFrom = $in->int('mtow_from', 'MTOW von', 0, 100000);
+        $mtowTo   = $in->int('mtow_to', 'MTOW bis', 0, 100000);
+        $noise    = $in->text('noise_class', 'Die Lärmschutzklasse', 10);
+        $kind     = (string) ($post['rate_kind'] ?? '');
+        $days     = implode('', array_map('strval', (array) ($post['weekdays'] ?? [])));
+        $tFrom    = $in->time('time_from', 'Uhrzeit von');
+        $tTo      = $in->time('time_to', 'Uhrzeit bis');
+        $from     = $in->date('valid_from', 'das Datum „gültig ab“');
+        $to       = $in->date('valid_to', 'das Datum „gültig bis“', false);
+        $price    = $in->decimal('price', 'die Gebühr je Landung', 2, '0', '100000');
+        $basis    = $in->choice('price_basis', 'netto oder brutto', BillingConst::PRICE_BASES);
+        $vat      = $in->decimal('vat_rate', 'den MwSt-Satz', 2, '0', '99');
+
+        if ($acId !== null && !$this->data->findAircraft($cid, $acId)) {
+            $in->errors[] = 'Bitte wähle ein gültiges Flugzeug.';
+        }
+        if ($acId !== null && ($mtowFrom !== null || $mtowTo !== null)) {
+            $in->errors[] = 'Bitte entweder ein Flugzeug oder eine Gewichtsklasse angeben, nicht beides.';
+        }
+        if ($mtowFrom !== null && $mtowTo !== null && $mtowFrom > $mtowTo) {
+            $in->errors[] = 'MTOW von darf nicht größer sein als MTOW bis.';
+        }
+        if ($kind !== '' && !in_array($kind, BillingConst::RATE_KINDS, true)) {
+            $in->errors[] = 'Bitte wähle Schule, Charter oder beide.';
+        }
+        if (!preg_match('/[1-7]/', $days)) {
+            $in->errors[] = 'Bitte wähle mindestens einen Wochentag.';
+        }
+        if ($tFrom && $tTo && $tFrom >= $tTo) {
+            $in->errors[] = 'Die Uhrzeit „von“ muss vor „bis“ liegen.';
+        }
+        if ($from && $to && $to < $from) {
+            $in->errors[] = '„Gültig bis“ darf nicht vor „gültig ab“ liegen.';
+        }
+        if ($in->hasErrors()) {
+            return $this->renderTab('landegebuehren', ['neu' => 1], $in->errors, $post);
+        }
+
+        $r = new LandingFeeRule($cid, $icao, $from, $price);
+        $r->setAircraftId($acId)->setMtowRange($mtowFrom, $mtowTo)->setNoiseClass($noise)
+          ->setRateKind($kind === '' ? null : $kind)->setWeekdays($days)->setTimeRange($tFrom, $tTo)
+          ->setValidTo($to)->setPriceBasis($basis)->setVatRate($vat)
+          ->setRemark($in->text('remark', 'Die Bemerkung', 255))->touchBy($this->username());
+        $this->em->persist($r);
+        $this->em->flush();
+        $this->audit->log('billing.landing_fee.create', [
+            'id' => $r->getId(), 'airport' => $icao, 'aircraft' => $acId, 'valid_from' => $from->format('Y-m-d'),
+            'price' => $price, 'basis' => $basis,
+        ]);
+        $this->addFlash('billing', "Landegebühr-Regel für {$icao} gespeichert.");
+
+        return $this->redirectToRoute('modern_billing', ['tab' => 'landegebuehren', 'platz' => $icao]);
+    }
+
+    // ------------------------------------------------------------------ Artikel
+
+    /** Legt einen Artikel an oder ändert ihn (Kürzel, Name, Einheit, Gruppe, aktiv); beim Anlegen optional mit erstem Preis. */
+    public function articleSave(Request $request): Response
+    {
+        $this->denyAccessUnlessGranted(BillingVoter::BILLING);
+        $cid  = $this->clientid();
+        $post = $request->request->all();
+        $in   = new FormInput($post);
+        $id   = (int) ($post['id'] ?? 0);
+
+        $a = $id ? $this->data->findArticle($cid, $id) : null;
+        if ($id && !$a) {
+            throw $this->createNotFoundException('Artikel nicht gefunden.');
+        }
+        $code  = $in->text('code', 'ein Kürzel', 25, true);
+        $name  = $in->text('name', 'einen Namen', 120, true);
+        $unit  = $in->text('unit', 'eine Einheit', 10, true);
+        $group = $in->text('group_name', 'Die Gruppe', 40);
+        if ($code !== null && $this->data->articleCodeTaken($cid, $code, $a?->getId())) {
+            $in->errors[] = "Das Kürzel „{$code}“ ist schon vergeben.";
+        }
+        // Erster Preis nur beim Anlegen, und nur wenn ein Preis eingetragen ist
+        $price = $from = $vat = null;
+        if (!$a && trim((string) ($post['price_net'] ?? '')) !== '') {
+            $price = $in->decimal('price_net', 'den Preis', 5, '0', '1000000');
+            $from  = $in->date('valid_from', 'das Datum „gültig ab“');
+            $vat   = $in->decimal('vat_rate', 'den MwSt-Satz', 2, '0', '99');
+        }
+        if ($in->hasErrors()) {
+            return $this->renderTab('artikel', $id ? ['bearbeiten' => $id] : ['neu' => 1], $in->errors, $post);
+        }
+
+        $a ??= new Article($cid, $code, $name);
+        $a->setCode($code)->setName($name)->setUnit($unit)->setGroupName($group)
+          ->setActive((bool) ($post['active'] ?? false))->touchBy($this->username());
+        $this->em->persist($a);
+        if ($price !== null) {
+            $this->em->persist((new ArticlePrice($a, null, $from, $price, $vat))->touchBy($this->username()));
+        }
+        $this->em->flush();
+        $this->audit->log('billing.article.save', ['id' => $a->getId(), 'code' => $code, 'first_price' => $price]);
+        $this->addFlash('billing', "Artikel „{$name}“ gespeichert.");
+
+        return $this->redirectToRoute('modern_billing', ['tab' => 'artikel', 'bearbeiten' => $a->getId()]);
+    }
+
+    /** Legt einen neuen Artikelpreis ab einem Datum an (optional für eine Preisgruppe). */
+    public function articlePriceSave(Request $request): Response
+    {
+        $this->denyAccessUnlessGranted(BillingVoter::BILLING);
+        $cid  = $this->clientid();
+        $post = $request->request->all();
+        $in   = new FormInput($post);
+
+        $a = $this->data->findArticle($cid, (int) ($post['article_id'] ?? 0));
+        if (!$a) {
+            throw $this->createNotFoundException('Artikel nicht gefunden.');
+        }
+        $groupId = (int) ($post['price_group_id'] ?? 0);
+        $group   = $groupId ? $this->data->findPriceGroup($cid, $groupId) : null;
+        if ($groupId && !$group) {
+            $in->errors[] = 'Bitte wähle eine gültige Preisgruppe.';
+        }
+        $from  = $in->date('valid_from', 'das Datum „gültig ab“');
+        $price = $in->decimal('price_net', 'den Preis', 5, '0', '1000000');
+        $vat   = $in->decimal('vat_rate', 'den MwSt-Satz', 2, '0', '99');
+        if ($from && !$in->hasErrors() && $this->data->articlePriceExists($a, $group, $from)) {
+            $in->errors[] = 'Für diesen Artikel und diese Preisgruppe gibt es ab ' . $from->format('d.m.Y') . ' schon einen Preis. Lösche ihn zuerst, wenn er falsch ist.';
+        }
+        if ($in->hasErrors()) {
+            return $this->renderTab('artikel', ['bearbeiten' => $a->getId(), 'preis' => 1], $in->errors, $post);
+        }
+
+        $p = (new ArticlePrice($a, $group, $from, $price, $vat))->touchBy($this->username());
+        $this->em->persist($p);
+        $this->em->flush();
+        $this->audit->log('billing.article_price.create', [
+            'id' => $p->getId(), 'article' => $a->getCode(), 'group' => $group?->getName(),
+            'valid_from' => $from->format('Y-m-d'), 'price_net' => $price,
+        ]);
+        $this->addFlash('billing', 'Neuer Preis für „' . $a->getName() . '“ ab ' . $from->format('d.m.Y') . ' gespeichert.');
+
+        return $this->redirectToRoute('modern_billing', ['tab' => 'artikel', 'bearbeiten' => $a->getId()]);
+    }
+
     // ------------------------------------------------------------------ Löschen
 
     /**
-     * Löscht einen falsch erfassten Preis bzw. eine Regel (Flugzeugpreis, Lehrerpreis, Rollzeit).
+     * Löscht einen falsch erfassten Preis bzw. eine Regel (Flugzeugpreis, Lehrerpreis, Rollzeit,
+     * Landegebühr-Regel, Artikelpreis).
      * Solange es noch keine Rechnungen gibt, ist das gefahrlos; sobald Rechnungen entstehen
      * (Stufe 3), dürfen nur noch nie benutzte Einträge gelöscht werden.
      */
@@ -341,6 +503,8 @@ final class BillingMasterDataController extends AbstractController
             'flugzeugpreis' => [$this->data->findAircraftRate($cid, $id), 'flugzeuge'],
             'lehrerpreis'   => [$this->data->findInstructorRate($cid, $id), 'lehrer'],
             'rollzeit'      => [$this->data->findTaxiRule($cid, $id), 'rollzeit'],
+            'landegebuehr'  => [$this->data->findLandingFeeRule($cid, $id), 'landegebuehren'],
+            'artikelpreis'  => [$this->data->findArticlePrice($cid, $id), 'artikel'],
             default         => [null, null],
         };
         if (!$entry) {
@@ -348,13 +512,20 @@ final class BillingMasterDataController extends AbstractController
         }
         $this->audit->log('billing.' . $kind . '.delete', [
             'id' => $id, 'valid_from' => $entry->getValidFrom()->format('Y-m-d'),
-            'price_per_min' => method_exists($entry, 'getPricePerMin') ? $entry->getPricePerMin() : null,
+            'price' => match (true) {
+                method_exists($entry, 'getPricePerMin') => $entry->getPricePerMin(),
+                method_exists($entry, 'getPriceNet')    => $entry->getPriceNet(),
+                method_exists($entry, 'getPrice')       => $entry->getPrice(),
+                default                                 => null,
+            },
         ]);
+        $back = ['tab' => $tab] + ($entry instanceof ArticlePrice ? ['bearbeiten' => $entry->getArticle()->getId()] : [])
+              + ($entry instanceof LandingFeeRule ? ['platz' => $entry->getAirportIcao()] : []);
         $this->em->remove($entry);
         $this->em->flush();
         $this->addFlash('billing', 'Eintrag gelöscht.');
 
-        return $this->redirectToRoute('modern_billing', ['tab' => $tab]);
+        return $this->redirectToRoute('modern_billing', $back);
     }
 
     // ------------------------------------------------------------------ intern
@@ -425,11 +596,102 @@ final class BillingMasterDataController extends AbstractController
                     $today,
                 );
                 break;
+            case 'landegebuehren':
+                $this->landingFeeVars($cid, $query, $posted, $vars);
+                break;
+            case 'artikel':
+                $this->articleVars($cid, $query, $vars, $today);
+                break;
         }
+
         $response = $this->render('modern/billing/masterdata.html.twig', $vars);
         $response->setExpires(new \DateTime());
 
         return $response;
+    }
+
+    /**
+     * Daten fuer den Reiter Landegebuehren: Regeln (optional gefiltert nach Platz), Vorlage fuer
+     * "Als Vorlage", und das Ergebnis des Testfelds ("Was kostet eine Landung …?").
+     */
+    private function landingFeeVars(int $cid, array $query, array $posted, array &$vars): void
+    {
+        $icao                 = strtoupper(trim((string) ($query['platz'] ?? '')));
+        $vars['platz']        = $icao;
+        $vars['airports']     = $this->data->landingFeeAirports($cid);
+        $vars['rules']        = $this->data->landingFeeRules($cid, $icao ?: null);
+        $vars['aircraftList'] = $this->data->aircraft($cid);
+        $vars['weekdays']     = self::WEEKDAYS;
+
+        // "Als Vorlage": Formular mit den Werten einer bestehenden Regel vorbelegen
+        $tpl = !$posted && !empty($query['vorlage']) ? $this->data->findLandingFeeRule($cid, (int) $query['vorlage']) : null;
+        if ($tpl) {
+            $vars['posted'] = [
+                'airport_icao' => $tpl->getAirportIcao(), 'aircraft_id' => $tpl->getAircraftId(),
+                'mtow_from' => $tpl->getMtowFrom(), 'mtow_to' => $tpl->getMtowTo(), 'noise_class' => $tpl->getNoiseClass(),
+                'rate_kind' => $tpl->getRateKind() ?? '', 'weekdays' => str_split($tpl->getWeekdays()),
+                'time_from' => $tpl->getTimeFrom()?->format('H:i'), 'time_to' => $tpl->getTimeTo()?->format('H:i'),
+                'valid_from' => (new \DateTimeImmutable('today'))->format('Y-m-d'),
+                'price' => number_format((float) $tpl->getPrice(), 2, ',', ''), 'price_basis' => $tpl->getPriceBasis(),
+                'vat_rate' => number_format((float) $tpl->getVatRate(), 2, ',', ''), 'remark' => $tpl->getRemark(),
+            ];
+            $vars['neu'] = true;
+        }
+
+        // Testfeld: nur rechnen, wenn ein Platz angegeben ist
+        $test = ['icao' => strtoupper(trim((string) ($query['t_platz'] ?? ''))), 'aircraft' => (int) ($query['t_flugzeug'] ?? 0),
+                 'kind' => (string) ($query['t_art'] ?? 'school'), 'date' => (string) ($query['t_datum'] ?? ''),
+                 'time' => (string) ($query['t_zeit'] ?? '12:00'), 'result' => null, 'error' => null];
+        if ($test['icao'] !== '') {
+            $plane = $test['aircraft'] ? $this->data->findAircraft($cid, $test['aircraft']) : null;
+            $at    = \DateTimeImmutable::createFromFormat('!Y-m-d H:i', $test['date'] . ' ' . $test['time']);
+            if (!$plane) {
+                $test['error'] = 'Bitte wähle ein Flugzeug.';
+            } elseif ($at === false) {
+                $test['error'] = 'Bitte gib Datum und Uhrzeit an.';
+            } else {
+                $test['result'] = LandingFeeCalculator::calculate(
+                    $this->data->landingFeeRules($cid, $test['icao']), $at,
+                    in_array($test['kind'], BillingConst::RATE_KINDS, true) ? $test['kind'] : null,
+                    $plane->getId(), $plane->getMtowKg(), $plane->getNoiseClass(),
+                );
+                $test['plane'] = $plane;
+                $test['at']    = $at;
+            }
+        }
+        $vars['test'] = $test;
+    }
+
+    /** Daten fuer den Reiter Artikel: Liste mit aktuellem Standardpreis, Filter, bearbeiteter Artikel mit Preisverlauf. */
+    private function articleVars(int $cid, array $query, array &$vars, \DateTimeImmutable $today): void
+    {
+        $group  = (string) ($query['gruppe'] ?? '');
+        $search = trim((string) ($query['q'] ?? ''));
+        $vars['gruppe']        = $group;
+        $vars['q']             = $search;
+        $vars['articleGroups'] = $this->data->articleGroups($cid);
+        $vars['articles']      = $this->data->articles($cid, $group, $search);
+        $vars['showPriceForm'] = !empty($query['preis']);
+
+        // aktueller Standardpreis je Artikel (Preis ohne Preisgruppe, heute gueltig)
+        $byArticle = [];
+        foreach ($this->data->articlePrices($cid) as $p) {
+            if ($p->getPriceGroup() === null) {
+                $byArticle[$p->getArticle()->getId()][] = $p;
+            }
+        }
+        $vars['currentPrice'] = [];
+        foreach ($byArticle as $id => $list) {
+            $vars['currentPrice'][$id] = PriceTimeline::validOn($list, $today);
+        }
+
+        $edit = $vars['editId'] ? $this->data->findArticle($cid, $vars['editId']) : null;
+        $vars['editArticle']  = $edit;
+        $vars['articlePrices'] = $edit ? PriceTimeline::build(
+            $this->data->articlePrices($cid, $edit),
+            static fn (ArticlePrice $p) => $p->getPriceGroup()?->getName() ?? '',
+            $today,
+        ) : [];
     }
 
     /** Liefert die Mandanten-ID des angemeldeten Nutzers. */

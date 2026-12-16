@@ -92,7 +92,7 @@ Werkzeug `tools/fsm-import/` (liest die dBASE-Dateien direkt, wiederholbar, erst
 |---|---|---|
 | 1a ✓ | SQL-Skript + Entities + Voter + Tests, lokal | **erledigt 2026-12-16**: `sql/2026-12-abrechnung-stammdaten.sql`, `src/Entity/Billing/`, `src/Security/Voter/BillingVoter.php`; lokal ausgeführt, `schema:validate` OK, 182 Tests grün. Noch **nicht** auf Produktion. |
 | 1b ✓ | Seite „Abrechnung → Stammdaten": Einstellungen, Preisgruppen, Flugarten, Flugzeuge, Lehrer, Rollzeit | **erledigt 2026-12-16** (lokal): `BillingMasterDataController`, `src/Billing/`, `templates/modern/billing/`; Menü „Abrechnung → Stammdaten" nur für System-Admins. |
-| 1c | Landegebühr-Regeln + Testfeld, Artikel | komplett pflegbar |
+| 1c ✓ | Landegebühr-Regeln + Testfeld, Artikel | **erledigt 2026-12-16** (lokal): Reiter Landegebühren (Regeln, Filter nach Platz, „Als Vorlage", Testfeld) und Artikel (Suche, Gruppen, Preise mit Verlauf); `LandingFeeCalculator`. |
 | 1d | Import Flugarten/Artikel/Rollzeit/Landegebühren; Preisstufen-Vorschlagsliste | Preise mit Historie da |
 | 1e | Doppelte Konten zusammenführen, Kundenzuordnung, Kundendaten | Kunden da |
 | 1f | Upload auf Produktion (SQL vor Code), Import auf Prod nach Backup | Stammdaten live, nur für System-Admins sichtbar |

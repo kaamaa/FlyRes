@@ -5,6 +5,9 @@ namespace App\Billing;
 use App\Entities\Planes;
 use App\Entities\SoftDelete;
 use App\Entity\Billing\AircraftRate;
+use App\Entity\Billing\Article;
+use App\Entity\Billing\ArticlePrice;
+use App\Entity\Billing\LandingFeeRule;
 use App\Entity\Billing\ClientBilling;
 use App\Entity\Billing\FlightType;
 use App\Entity\Billing\InstructorRate;
@@ -181,6 +184,88 @@ final class MasterData
     {
         return $this->em->getRepository(TaxiRule::class)->findOneBy([
             'clientid' => $clientid, 'validFrom' => $from, 'airportIcao' => $icao, 'aircraftId' => $aircraftId,
+        ]) !== null;
+    }
+
+    /** @return list<LandingFeeRule> Landegebuehr-Regeln des Mandanten, optional nur fuer einen Platz; sortiert nach Platz und Datum */
+    public function landingFeeRules(int $clientid, ?string $icao = null): array
+    {
+        $crit = ['clientid' => $clientid] + ($icao ? ['airportIcao' => strtoupper($icao)] : []);
+
+        return $this->em->getRepository(LandingFeeRule::class)->findBy($crit, ['airportIcao' => 'ASC', 'validFrom' => 'DESC', 'id' => 'ASC']);
+    }
+
+    /** @return list<string> alle Plaetze (ICAO), fuer die der Mandant Landegebuehr-Regeln hat */
+    public function landingFeeAirports(int $clientid): array
+    {
+        return $this->em->createQueryBuilder()
+            ->select('DISTINCT r.airportIcao')->from(LandingFeeRule::class, 'r')
+            ->where('r.clientid = :c')->setParameter('c', $clientid)
+            ->orderBy('r.airportIcao')->getQuery()->getSingleColumnResult();
+    }
+
+    /** Liefert eine Landegebuehr-Regel des Mandanten oder null. */
+    public function findLandingFeeRule(int $clientid, int $id): ?LandingFeeRule
+    {
+        return $this->em->getRepository(LandingFeeRule::class)->findOneBy(['id' => $id, 'clientid' => $clientid]);
+    }
+
+    /** @return list<Article> Artikel des Mandanten, optional gefiltert nach Gruppe und Suchtext (Kuerzel/Name) */
+    public function articles(int $clientid, ?string $group = null, ?string $search = null): array
+    {
+        $qb = $this->em->createQueryBuilder()->select('a')->from(Article::class, 'a')
+            ->where('a.clientid = :c')->setParameter('c', $clientid)
+            ->orderBy('a.groupName')->addOrderBy('a.code');
+        if ($group !== null && $group !== '') {
+            $qb->andWhere('a.groupName = :g')->setParameter('g', $group);
+        }
+        if ($search !== null && $search !== '') {
+            $qb->andWhere('a.code LIKE :q OR a.name LIKE :q')->setParameter('q', '%' . addcslashes($search, '%_') . '%');
+        }
+
+        return $qb->getQuery()->getResult();
+    }
+
+    /** @return list<string> alle Artikelgruppen des Mandanten (alphabetisch) */
+    public function articleGroups(int $clientid): array
+    {
+        return $this->em->createQueryBuilder()
+            ->select('DISTINCT a.groupName')->from(Article::class, 'a')
+            ->where('a.clientid = :c')->andWhere('a.groupName IS NOT NULL')->setParameter('c', $clientid)
+            ->orderBy('a.groupName')->getQuery()->getSingleColumnResult();
+    }
+
+    /** Liefert einen Artikel des Mandanten oder null. */
+    public function findArticle(int $clientid, int $id): ?Article
+    {
+        return $this->em->getRepository(Article::class)->findOneBy(['id' => $id, 'clientid' => $clientid]);
+    }
+
+    /** Liefert, ob das Artikel-Kuerzel im Mandanten schon vergeben ist (ausser fuer $exceptId). */
+    public function articleCodeTaken(int $clientid, string $code, ?int $exceptId): bool
+    {
+        $a = $this->em->getRepository(Article::class)->findOneBy(['clientid' => $clientid, 'code' => $code]);
+
+        return $a !== null && $a->getId() !== $exceptId;
+    }
+
+    /** @return list<ArticlePrice> alle Artikelpreise des Mandanten (fuer die Liste), optional nur eines Artikels */
+    public function articlePrices(int $clientid, ?Article $article = null): array
+    {
+        return $this->em->getRepository(ArticlePrice::class)->findBy(['clientid' => $clientid] + ($article ? ['article' => $article] : []));
+    }
+
+    /** Liefert einen Artikelpreis des Mandanten oder null. */
+    public function findArticlePrice(int $clientid, int $id): ?ArticlePrice
+    {
+        return $this->em->getRepository(ArticlePrice::class)->findOneBy(['id' => $id, 'clientid' => $clientid]);
+    }
+
+    /** Liefert, ob es fuer Artikel, Preisgruppe und Datum schon einen Preis gibt. */
+    public function articlePriceExists(Article $article, ?PriceGroup $group, \DateTimeImmutable $from): bool
+    {
+        return $this->em->getRepository(ArticlePrice::class)->findOneBy([
+            'article' => $article, 'priceGroup' => $group, 'validFrom' => $from,
         ]) !== null;
     }
 }
