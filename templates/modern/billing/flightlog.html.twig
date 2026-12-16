@@ -51,7 +51,10 @@
   {% set instrSelect %}{{ m.account('rows[' ~ n ~ '][instructor]', r.instructor, instructors, accounts, '– ohne Lehrer –', 'fl-instructor') }}{% endset %}
   <tr class="fl-row{{ inl ? ' fl-loose' : '' }}{{ err ? ' fl-err' : '' }}{{ r.locked ? ' off' : '' }}" data-n="{{ n }}" data-saved="{{ r.id ? 1 : 0 }}">
     <td class="fl-status">
-      {%- if r.locked %}<span class="fr-ltag inf">abgerechnet</span>
+      {%- if r.id and r.status in ['abgerechnet', 'geprueft', 'gesperrt'] %}{% if b and not first %}<span class="fl-leg">↳</span> {% endif -%}
+        {%- if r.status == 'abgerechnet' %}<span class="fl-pill grey">abgerechnet</span>
+        {%- elseif r.status == 'geprueft' %}<span class="fl-pill grey" title="Geprüft – zum Ändern oben „Prüfung aufheben“">geprüft</span>
+        {%- else %}<span class="fl-pill red" title="Wird nicht abgerechnet, bis die Klärung erledigt ist">Klärung</span>{% endif %}
       {%- elseif not b %}<span class="fl-pill red">ohne Reserv.</span><div class="fl-inltype">{{ typeSelect }}</div>
       {%- elseif not first %}<span class="fl-leg">↳ Abschnitt</span>
       {%- elseif r.id %}<span class="fl-pill green">übernommen</span>
@@ -94,6 +97,7 @@
         <label>Lehrer{{ instrSelect }}</label>
         {% endif %}
         <label>Bemerkung<input name="rows[{{ n }}][remark]" value="{{ r.remark }}" class="fl-remark" maxlength="255" {{ dis }}></label>
+        {% if not r.locked %}<label class="fl-chk" title="Der Flug wird nicht abgerechnet, bis du den Haken wieder entfernst. Schreib den Grund in die Bemerkung."><input type="checkbox" name="rows[{{ n }}][hold]" value="1" {{ r.hold ? 'checked' : '' }}> Zur Klärung zurückhalten</label>{% endif %}
         {% if r.locked %}
         {% elseif r.id %}<label class="fl-chk fl-delete"><input type="checkbox" name="rows[{{ n }}][delete]" value="1"> {{ icon.ic('trash') }} Flug löschen</label>
         {% else %}<button type="button" class="fr-btn del fl-remove">{{ icon.ic('x') }} Zeile entfernen</button>{% endif %}
@@ -101,13 +105,15 @@
     </td>
   </tr>
   {% if err %}<tr class="fl-errmsg"><td colspan="10">{{ err }}</td></tr>{% endif %}
+  {% if r.warn|default([]) %}<tr class="fl-warnmsg"><td colspan="10">{% for w in r.warn %}<div><b>Hinweis:</b> {{ w }}</div>{% endfor %}</td></tr>{% endif %}
 {% endmacro %}
 
 {% block title %}Flugbuch – FlyRes{% endblock %}
 {% block pagehead %}{% endblock %}
 
 {% block content %}
-  {{ ph.tabs([{label: 'Flugbuch erfassen', icon: 'list', active: true}]) }}
+  {{ ph.tabs([{label: 'Flugbuch erfassen', icon: 'list', active: true, href: path('modern_flightlog', plane ? {flugzeug: plane.id, monat: month|date('Y-m')} : {})},
+              {label: 'Flüge & Prüfung', icon: 'chart', href: path('modern_flights', {monat: month|date('Y-m')})}]) }}
 
   <style>
     .fl-wrap{overflow-x:auto;}
@@ -146,7 +152,11 @@
     tbody:not(.fl-noflight) tr.fl-nfrow{display:none;}
     tr.fl-nfrow td{color:var(--fr-mut);}
     tr.fl-err td{background:#fff3f3;}
+    tr.fl-warnmsg td{background:#fffbea;color:#7a5d00;font-size:12.5px;padding:3px 10px 7px;}
+    tbody.fl-noflight tr.fl-warnmsg{display:none;}
     tr.fl-errmsg td{background:#fff3f3;color:#c62828;font-size:12.5px;padding:2px 10px 8px;}
+    .fl-stats{display:flex;flex-wrap:wrap;gap:6px 8px;margin:0 0 10px;font-size:13px;}
+    .fl-stats span{background:#f1f4f8;border-radius:6px;padding:3px 9px;} .fl-stats .bad{color:#b42323;} .fl-stats .warn{color:#7a5d00;}
     .fl-keys{display:flex;flex-wrap:wrap;gap:8px 18px;margin:0 0 12px;color:var(--fr-mut);font-size:12.5px;}
     .fl-keys kbd{font:600 11.5px ui-monospace,Menlo,monospace;background:#fff;border:1px solid #c9d3e0;border-bottom-width:2px;border-radius:5px;padding:0 5px;color:var(--fr-ink);}
   </style>
@@ -165,9 +175,6 @@
         <a class="fr-btn" href="{{ path('modern_flightlog', {flugzeug: plane.id, monat: prev|date('Y-m')}) }}" title="Monat davor" aria-label="Monat davor">{{ icon.ic('chevleft') }}</a>
         <a class="fr-btn" href="{{ path('modern_flightlog', {flugzeug: plane.id, monat: next|date('Y-m')}) }}" title="Monat danach" aria-label="Monat danach" style="transform:scaleX(-1)">{{ icon.ic('chevleft') }}</a>
       {% endif %}
-      {{ ph.spring() }}
-      <span class="fr-fl">{{ stats.bookings }} {{ stats.bookings == 1 ? 'Reservierung' : 'Reservierungen' }} · {{ stats.done }} erledigt{% if stats.open %} · <b>{{ stats.open }} offen</b>{% endif %}
-        · {{ stats.flights }} {{ stats.flights == 1 ? 'Flug' : 'Flüge' }}, {{ stats.block // 60 }}:{{ '%02d'|format(stats.block % 60) }} h Block</span>
     </form>
 
     {% if plane and enabled %}
@@ -176,16 +183,29 @@
       <a class="fr-btn" href="{{ path('modern_flightlog', {flugzeug: plane.id, monat: month|date('Y-m')}) }}">Abbrechen</a>
       <button type="button" class="fr-btn" id="fl_addloose">{{ icon.ic('plus') }} Flug ohne Reservierung</button>
       <button type="button" class="fr-btn" id="fl_allnone">Alle offenen als „nicht geflogen“</button>
+      <button type="submit" form="fl_check" class="fr-btn" title="Setzt alle erfassten Flüge des Monats auf „geprüft“ (außer Klärung und offener Landegebühr). Geht erst, wenn keine Reservierung mehr offen ist.">Monat prüfen</button>
+      {% if stats.geprueft %}<button type="submit" form="fl_reopen" class="fr-btn">Prüfung aufheben</button>{% endif %}
     </div>
+    <form id="fl_check" method="post" action="{{ path('modern_flightlog_check') }}" class="fl-monthform"><input type="hidden" name="flugzeug" value="{{ plane.id }}"><input type="hidden" name="monat" value="{{ month|date('Y-m') }}"><input type="hidden" name="aktion" value="pruefen"></form>
+    <form id="fl_reopen" method="post" action="{{ path('modern_flightlog_check') }}" class="fl-monthform"><input type="hidden" name="flugzeug" value="{{ plane.id }}"><input type="hidden" name="monat" value="{{ month|date('Y-m') }}"><input type="hidden" name="aktion" value="aufheben"></form>
     {% endif %}
 
     <div class="fr-pbody">
       {% include 'modern/billing/_messages.html.twig' %}
+      <div class="fr-msg err" id="fl_dirty" style="margin:0 0 14px;" hidden>Du hast noch nicht gespeicherte Änderungen – bitte erst „Alles speichern“, dann den Monat prüfen.</div>
       {% if not enabled %}
         <div class="fr-msg" style="margin:0 0 14px;">Die Abrechnung ist für deinen Verein noch ausgeschaltet – schalte sie unter Stammdaten → Einstellungen ein.</div>
       {% elseif not plane %}
         <div class="fr-empty">Es gibt noch keine aktiven Flugzeuge.</div>
       {% else %}
+        <div class="fl-stats">
+          <span>{{ stats.bookings }} {{ stats.bookings == 1 ? 'Reservierung' : 'Reservierungen' }}: {{ stats.done }} erledigt{% if stats.open %}, <b class="bad">{{ stats.open }} offen</b>{% endif %}</span>
+          <span>{{ stats.flights }} {{ stats.flights == 1 ? 'Flug' : 'Flüge' }} · {{ stats.block // 60 }}:{{ '%02d'|format(stats.block % 60) }} h Block</span>
+          {% if stats.geprueft %}<span>{{ stats.geprueft }} geprüft</span>{% endif %}
+          {% if stats.gesperrt %}<span><b class="bad">{{ stats.gesperrt }} Klärung</b></span>{% endif %}
+          {% if stats.warn %}<span><b class="warn">{{ stats.warn }} mit Hinweis</b></span>{% endif %}
+          {% if stats.pendingFee %}<span>{{ stats.pendingFee }} Landegeb. offen</span>{% endif %}
+        </div>
         <div class="fl-keys">
           <span>Zeiten aus dem Bordbuch in <b>UTC</b>: <kbd>0910 0958</kbd> <kbd>Enter</kbd> = übernehmen, weiter zur nächsten Zeile</span>
           <span><span class="fl-delkey"><kbd>Entf</kbd></span> im leeren Feld = nicht geflogen</span>
@@ -364,6 +384,7 @@
             /* Neue Flugzeile: als Abschnitt nach „prev" (Werte übernommen, von = Landeplatz davor, nach = Startplatz davor),
                aus den Reservierungsdaten des tbody („booking") oder als Flug ohne Reservierung („loose"). */
             function newRow(tbody, prev, mode) {
+              dirty = true;
               var holder = document.createElement('tbody');
               var loose = mode === 'loose' || (prev && prev.classList.contains('fl-loose'));
               holder.innerHTML = (loose ? tplLoose : tpl).innerHTML.replace(/__N__/g, String(next++));
@@ -400,6 +421,7 @@
 
             /* Reservierung auf „nicht geflogen" setzen bzw. zurück (dann bekommt sie wieder eine Vorschlagszeile). */
             function setNoFlight(tbody, reason) {
+              dirty = true;
               var sel = tbody.querySelector('.fl-nf');
               if (!sel) return;
               sel.value = reason;
@@ -455,6 +477,15 @@
               }
             });
             /* Status „eingetragen", sobald in einem Vorschlag Zeiten stehen. */
+            /* Monat prüfen/aufheben nur ohne ungespeicherte Änderungen */
+            var dirty = false;
+            document.getElementById('fl_form').addEventListener('input', function () { dirty = true; });
+            document.getElementById('fl_form').addEventListener('change', function () { dirty = true; });
+            Array.prototype.forEach.call(document.querySelectorAll('form.fl-monthform'), function (f) {
+              f.addEventListener('submit', function (e) {
+                if (dirty) { e.preventDefault(); var m = document.getElementById('fl_dirty'); m.hidden = false; m.scrollIntoView({block: 'center'}); }
+              });
+            });
             table.addEventListener('input', function (e) {
               if (e.target.classList.contains('fl-acc')) { acShow(e.target); return; }
               if (!e.target.classList.contains('fl-times')) return;

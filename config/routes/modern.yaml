@@ -449,3 +449,13 @@ modern_flightlog_save:
     path: /web/abrechnung/flugbuch/speichern
     controller: App\Controller\BillingFlightLogController::save
     methods: POST
+
+modern_flightlog_check:
+    path: /web/abrechnung/flugbuch/pruefen
+    controller: App\Controller\BillingFlightLogController::check
+    methods: POST
+
+modern_flights:
+    path: /web/abrechnung/fluege
+    controller: App\Controller\BillingFlightLogController::flights
+    methods: GET

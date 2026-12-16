@@ -1,0 +1,132 @@
+{# Abrechnung → Flugbuch → „Flüge & Prüfung" (Stufe 2c): Monatsübersicht je Flugzeug und gefilterte Flugliste. #}
+{% extends 'modern/layout.html.twig' %}
+{% import 'modern/_pagehead.html.twig' as ph %}
+{% import 'modern/_icons.html.twig' as icon %}
+
+{% block title %}Flüge & Prüfung – FlyRes{% endblock %}
+{% block pagehead %}{% endblock %}
+
+{% block content %}
+  {{ ph.tabs([{label: 'Flugbuch erfassen', icon: 'list', href: path('modern_flightlog', {monat: month|date('Y-m')})},
+              {label: 'Flüge & Prüfung', icon: 'chart', active: true, href: path('modern_flights', {monat: month|date('Y-m')})}]) }}
+
+  <style>
+    .fp-table td,.fp-table th{white-space:nowrap;}
+    .fp-table td.wrap{white-space:normal;}
+    .fp-pill{display:inline-block;font-size:11px;font-weight:700;border-radius:20px;padding:2px 8px;}
+    .fp-pill.erfasst{background:#dbe9f7;color:#155189;} .fp-pill.geprueft{background:#e3f6ea;color:#17733f;}
+    .fp-pill.gesperrt{background:#fde7e7;color:#b42323;} .fp-pill.abgerechnet{background:#eef1f4;color:#566270;}
+    .fp-warn{color:#7a5d00;font-size:12.5px;} .fp-warn div{margin:1px 0;}
+    .fp-h{margin:4px 0 8px;font-size:13px;font-weight:700;color:var(--fr-mut);text-transform:uppercase;letter-spacing:.3px;}
+    .fp-sum td{font-weight:700;border-top:2px solid var(--fr-line);}
+    .fp-ok{color:#17733f;font-weight:700;} .fp-bad{color:#b42323;font-weight:700;}
+  </style>
+
+  <div class="fr-panel">
+    <form class="fr-phead" method="get" action="{{ path('modern_flights') }}">
+      <label class="fr-fl">Monat<input type="month" name="monat" value="{{ month|date('Y-m') }}" onchange="this.form.submit()"></label>
+      <a class="fr-btn" href="{{ path('modern_flights', app.request.query.all|merge({monat: prev|date('Y-m')})) }}" title="Monat davor" aria-label="Monat davor">{{ icon.ic('chevleft') }}</a>
+      <a class="fr-btn" href="{{ path('modern_flights', app.request.query.all|merge({monat: next|date('Y-m')})) }}" title="Monat danach" aria-label="Monat danach" style="transform:scaleX(-1)">{{ icon.ic('chevleft') }}</a>
+      <label class="fr-fl">Flugzeug
+        <select name="flugzeug" onchange="this.form.submit()">
+          <option value="">alle</option>
+          {% for a in aircraft %}<option value="{{ a.id }}" {{ planeId == a.id ? 'selected' : '' }}>{{ a.kennung }}</option>{% endfor %}
+        </select>
+      </label>
+      <label class="fr-fl">Status
+        <select name="status" onchange="this.form.submit()">
+          <option value="">alle</option>
+          {% for k, l in {erfasst: 'erfasst', geprueft: 'geprüft', gesperrt: 'Klärung', abgerechnet: 'abgerechnet'} %}<option value="{{ k }}" {{ status == k ? 'selected' : '' }}>{{ l }}</option>{% endfor %}
+        </select>
+      </label>
+      <label class="fr-fl">Hinweise
+        <select name="hinweise" onchange="this.form.submit()">
+          <option value="">alle Flüge</option>
+          <option value="1" {{ onlyWarn ? 'selected' : '' }}>nur mit Hinweis</option>
+        </select>
+      </label>
+      <div class="fr-searchwrap">{{ icon.ic('search') }}<input class="fr-search" type="search" name="q" value="{{ search }}" placeholder="Pilot, Lehrer, Platz, Bemerkung …"></div>
+    </form>
+
+    <div class="fr-pbody">
+      {% include 'modern/billing/_messages.html.twig' with {errors: []} %}
+      {% if not enabled %}
+        <div class="fr-msg" style="margin:0 0 14px;">Die Abrechnung ist für deinen Verein noch ausgeschaltet – schalte sie unter Stammdaten → Einstellungen ein.</div>
+      {% endif %}
+
+      <div class="fp-h">Monatsstand je Flugzeug</div>
+      {% if summary %}
+      <div style="overflow-x:auto;margin-bottom:22px;">
+      <table class="fr-dtable fp-table">
+        <thead><tr><th>Flugzeug</th><th class="num">Reserv. offen</th><th class="num">Flüge</th><th class="num">Block</th>
+          <th class="num">erfasst</th><th class="num">geprüft</th><th class="num">Klärung</th><th class="num">Landegeb. offen</th><th class="num">mit Hinweis</th><th>Stand</th><th></th></tr></thead>
+        <tbody>
+        {% for sm in summary %}
+          <tr>
+            <td><b>{{ sm.plane.kennung }}</b></td>
+            <td class="num">{% if sm.open %}<span class="fp-bad">{{ sm.open }}</span>{% else %}0{% endif %}</td>
+            <td class="num">{{ sm.flights }}</td>
+            <td class="num">{{ sm.block // 60 }}:{{ '%02d'|format(sm.block % 60) }}</td>
+            <td class="num">{{ sm.erfasst }}</td>
+            <td class="num">{{ sm.geprueft }}</td>
+            <td class="num">{% if sm.gesperrt %}<span class="fp-bad">{{ sm.gesperrt }}</span>{% else %}0{% endif %}</td>
+            <td class="num">{{ sm.pendingFee }}</td>
+            <td class="num">{% if sm.warn %}<a href="{{ path('modern_flights', {monat: month|date('Y-m'), flugzeug: sm.plane.id, hinweise: 1}) }}">{{ sm.warn }}</a>{% else %}0{% endif %}</td>
+            <td>
+              {%- if sm.open %}Reservierungen offen
+              {%- elseif sm.erfasst - sm.pendingFee > 0 %}bereit zum Prüfen
+              {%- elseif sm.flights and sm.erfasst == 0 and sm.gesperrt == 0 %}<span class="fp-ok">geprüft</span>
+              {%- else %}wartet{% endif -%}
+            </td>
+            <td><a class="fr-btn" href="{{ path('modern_flightlog', {flugzeug: sm.plane.id, monat: month|date('Y-m')}) }}">Erfassen</a></td>
+          </tr>
+        {% endfor %}
+        </tbody>
+      </table>
+      </div>
+      {% else %}
+        <div class="fr-empty" style="margin-bottom:22px;">In diesem Monat gibt es weder Reservierungen noch erfasste Flüge.</div>
+      {% endif %}
+
+      <div class="fp-h">Flüge ({{ list|length }})</div>
+      {% if list %}
+      <div style="overflow-x:auto;">
+      <table class="fr-dtable fp-table">
+        <thead><tr><th>Tag</th><th>Flugzeug</th><th>Pilot · Lehrer</th><th>Flugart</th><th>UTC</th><th>Strecke</th>
+          <th class="num">Ldg.</th><th class="num">Block</th><th class="num">Landegeb.</th><th>Status</th><th>Hinweise / Bemerkung</th></tr></thead>
+        <tbody>
+        {% for f in list %}
+          {% set w = warn[f.id]|default([]) %}
+          <tr>
+            <td>{{ f.flightDate|date('d.m.') }}</td>
+            <td><a href="{{ path('modern_flightlog', {flugzeug: f.aircraftId, monat: month|date('Y-m')}) }}">{{ planes[f.aircraftId]|default('?') }}</a></td>
+            <td>{{ accounts[f.pilotAccountId]|default('?') }}{% if f.instructorAccountId %} · {{ accounts[f.instructorAccountId]|default('?') }}{% endif %}</td>
+            <td>{{ types[f.flightTypeId].code|default('?') }}</td>
+            <td>{{ f.takeoffUtc|date('H:i', 'UTC') }}–{{ f.landingUtc|date('H:i', 'UTC') }}</td>
+            <td>{{ f.depIcao }} → {{ f.arrIcao }}</td>
+            <td class="num">{{ f.landings }}</td>
+            <td class="num">{{ f.blockMinutes // 60 }}:{{ '%02d'|format(f.blockMinutes % 60) }}</td>
+            <td class="num">
+              {%- if f.landingFeeState == 'ausstehend' %}<span class="fr-ltag amber">keine Regel</span>
+              {%- elseif f.landingFeeState == 'frei' %}–
+              {%- elseif f.landingFee is not null %}{{ f.landingFee|number_format(2, ',', '.') }} €{% endif -%}
+            </td>
+            <td><span class="fp-pill {{ f.status }}">{{ {erfasst: 'erfasst', geprueft: 'geprüft', gesperrt: 'Klärung', abgerechnet: 'abgerechnet'}[f.status] }}</span></td>
+            <td class="wrap">
+              {% if w %}<div class="fp-warn">{% for x in w %}<div>{{ x }}</div>{% endfor %}</div>{% endif %}
+              {% if f.remark %}<div>{{ f.remark }}</div>{% endif %}
+            </td>
+          </tr>
+        {% endfor %}
+          <tr class="fp-sum"><td colspan="7">Summe</td>
+            <td class="num">{{ sumBlock // 60 }}:{{ '%02d'|format(sumBlock % 60) }}</td>
+            <td class="num">{{ sumFee|number_format(2, ',', '.') }} €</td><td colspan="2"></td></tr>
+        </tbody>
+      </table>
+      </div>
+      {% else %}
+        <div class="fr-empty">Keine Flüge für diese Auswahl.</div>
+      {% endif %}
+    </div>
+  </div>
+{% endblock %}

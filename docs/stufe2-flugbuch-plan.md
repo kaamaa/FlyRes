@@ -72,7 +72,7 @@ Reservierung zeigen wir später nur lesend „2 Flüge erfasst".
 |---|---|---|
 | **2a** | Tabelle `fres_flight`, Felder an der Reservierung, Entity, Berechnung Block-/Lehrerzeit (Rollzeit-Regel, Weiterflug), Unit-Tests | Grundlage |
 | **2b** | Arbeitsliste je Flugzeug/Monat: Zeilen aus Reservierungen, Abschnitte, „kein Flug", Flug ohne Reservierung, Speichern aller Zeilen | Buchhaltung kann erfassen – **lokal erledigt 2026-12-16** (Menü Abrechnung → Flugbuch, `/web/abrechnung/flugbuch`) |
-| **2c** | Prüfungen (Überschneidung, Landung vor Start, > 6 h, weit außerhalb der Reservierung, kein Preis, Lizenz) als Warnung; Status erfasst/geprüft/gesperrt; Liste „Flugbuch" mit Filtern | Kontrolle |
+| **2c** | Prüfungen (Überschneidung, Landung vor Start, > 6 h, weit außerhalb der Reservierung, kein Preis, Lizenz) als Warnung; Status erfasst/geprüft/gesperrt; Liste „Flugbuch" mit Filtern | Kontrolle – **lokal erledigt 2026-12-16**, siehe „Umsetzung 2c“ |
 | **2d** | Kostenvorschau je Flug (Flugzeug, Lehrer, Landegebühr – Landegebühr-Regeln mit Ortszeit des Landeplatzes) | Vergleich mit dem Altsystem möglich |
 | **2e** | Import der Altsystem-Flüge (alle seit 2013, `source='altsystem'`, mit Verweis auf die Reservierung, wo eindeutig) + Abgleich Zeiten/Beträge | Historie vollständig |
 
@@ -149,3 +149,18 @@ Martin hat **A** gewählt. Umsetzung in derselben Seite:
 - Pilot per Namenssuche (Anfangsbuchstaben, „bäu“/„baeu“/„bau“), Lehrer-Auswahl nur Fluglehrer.
 - Flug ohne Reservierung: Tag (nur „18“), Flugart, Pilot und Lehrer direkt in der Zeile; Flugart folgt dem Lehrer.
   Datum muss im angezeigten Monat und darf nicht in der Zukunft liegen.
+
+## Umsetzung 2c – Details (2026-12-16)
+
+- **Hinweise** (`src/Billing/FlightChecks.php`, verhindern das Speichern nicht): Blockzeit über 6 h; Flug mehr als
+  60 Min. außerhalb der Reservierung; Startplatz ≠ Landeplatz des Flugs davor („fehlt ein Flug?"); kein Flugzeugpreis
+  (Preisart der Flugart) oder kein Lehrerpreis am Flugtag; Medical am Flugtag abgelaufen – nur bei Flügen ohne Lehrer
+  und nur, wenn für den Piloten ein Medical eingetragen ist. Klassen-/Checkflug-Berechtigungen prüfen wir (noch) nicht.
+  Fehler wie Überschneidung, Landung vor Start, > 12 h bleiben harte Fehler (2b).
+- **Klärung:** Haken „Zur Klärung zurückhalten" in den Details (Bemerkung Pflicht) → Status `gesperrt`, Anzeige „Klärung".
+- **Monat prüfen** (Knopf in der Arbeitsliste): nur ohne offene Reservierungen und ohne ungespeicherte Änderungen;
+  setzt erfasste Flüge auf `geprueft` – außer Landegebühr ausstehend (bleibt erfasst) und Klärung. Geprüfte Flüge
+  sind in der Arbeitsliste gesperrt; „Prüfung aufheben" setzt sie zurück. Abgerechnet (Stufe 3) wird nur `geprueft`.
+- **Reiter „Flüge & Prüfung"** (`/web/abrechnung/fluege`): Monatsstand je Flugzeug (offene Reservierungen, erfasst,
+  geprüft, Klärung, Landegebühr offen, Hinweise, Stand) und Flugliste mit Filtern Monat, Flugzeug, Status, „nur mit
+  Hinweis", Suche (Pilot, Lehrer, Platz, Bemerkung), Summen Block und Landegebühr.

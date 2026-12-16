@@ -24,6 +24,7 @@ final class FlightLog
     public function __construct(
         private readonly EntityManagerInterface $em,
         private readonly MasterData $data,
+        private readonly FlightChecks $checks,
     ) {
     }
 
@@ -39,17 +40,18 @@ final class FlightLog
         $bookings = $this->bookings($cid, (int) $plane->getId(), $from, $to);
         $flights  = $this->flights($cid, (int) $plane->getId(), $from, $to, array_keys($bookings));
 
+        $warn      = $this->checks->warnings($cid, $flights, self::typeKinds($types));
         $byBooking = [];
         $items     = [];
         foreach ($flights as $f) {
             if ($f->getBookingId() && isset($bookings[$f->getBookingId()])) {
                 $byBooking[$f->getBookingId()][] = $f;
             } else {
-                $items[] = ['sort' => $f->getTakeoffUtc()->getTimestamp(), 'booking' => null, 'noFlight' => null, 'rows' => [self::rowFromFlight($f)]];
+                $items[] = ['sort' => $f->getTakeoffUtc()->getTimestamp(), 'booking' => null, 'noFlight' => null, 'rows' => [self::rowFromFlight($f, $warn)]];
             }
         }
         foreach ($bookings as $id => $b) {
-            $rows  = array_map(self::rowFromFlight(...), $byBooking[$id] ?? []);
+            $rows  = array_map(static fn (Flight $f) => self::rowFromFlight($f, $warn), $byBooking[$id] ?? []);
             $proto = $this->rowFromBooking($b, $home, $types);
             if (!$rows && !$b['noFlight']) {
                 $rows[] = $proto;
@@ -104,8 +106,8 @@ final class FlightLog
                     $errors[$i] = 'Dieser Flug existiert nicht mehr – bitte lade die Seite neu.';
                     continue;
                 }
-                if (!$old->isEditable()) {
-                    continue;   // abgerechnete Flüge stehen nur zur Ansicht da
+                if (!$old->isOpenForCapture()) {
+                    continue;   // geprüfte und abgerechnete Flüge stehen nur zur Ansicht da
                 }
                 if (!empty($r['delete'])) {
                     $deletes[] = $old;
@@ -176,7 +178,8 @@ final class FlightLog
             $f->setFlightTypeId($d['type']->getId())->setPilotAccountId($d['pilot'])
               ->setDepIcao($d['dep'])->setArrIcao($d['arr'])->setBookingId($d['booking'])
               ->setInvoiceAccountId($d['invoice'])->setInstructorAccountId($d['instructor'])
-              ->setLandings($d['landings'])->setRemark($d['remark'])->applyTimes($d['times']);
+              ->setLandings($d['landings'])->setRemark($d['remark'])->applyTimes($d['times'])
+              ->setStatus($d['hold'] ? Flight::STATUS_BLOCKED : Flight::STATUS_CAPTURED);
             $this->applyLandingFee($cid, $plane, $f, $d['type']);
             $f->touchBy($username);
             $this->em->persist($f);
@@ -281,7 +284,95 @@ final class FlightLog
     {
         return ['id' => '', 'booking' => '', 'date' => $date, 'times' => '', 'takeoff' => '', 'landing' => '', 'dep' => $dep, 'arr' => $dep,
                 'landings' => '1', 'type' => '', 'pilot' => '', 'instructor' => '', 'invoice' => '', 'continued' => '',
-                'remark' => '', 'delete' => '', 'block' => null, 'fee' => null, 'feeState' => null, 'locked' => false];
+                'remark' => '', 'delete' => '', 'block' => null, 'fee' => null, 'feeState' => null, 'locked' => false,
+                'status' => '', 'hold' => '', 'warn' => []];
+    }
+
+    /** Liefert Flugart-ID => Preisart (school/charter/none) für die Preisprüfung. */
+    public static function typeKinds(array $types): array
+    {
+        return array_map(static fn (FlightType $t) => $t->getRateKind(), $types);
+    }
+
+    /**
+     * Monat prüfen: setzt alle erfassten Flüge des Flugzeugs im Monat auf „geprüft" – außer solchen mit ausstehender
+     * Landegebühr (die bleiben erfasst) und denen zur Klärung. Geht nur, wenn keine Reservierung mehr offen ist.
+     *
+     * @return array{open: int, checked: int, pendingFee: int, hold: int}
+     */
+    public function checkMonth(int $cid, FresAircraft $plane, \DateTimeImmutable $month, string $username): array
+    {
+        $res = ['open' => $this->openBookings($cid, $plane, $month), 'checked' => 0, 'pendingFee' => 0, 'hold' => 0];
+        if ($res['open'] > 0) {
+            return $res;
+        }
+        foreach ($this->monthFlights($cid, (int) $plane->getId(), $month) as $f) {
+            if ($f->getStatus() === Flight::STATUS_BLOCKED) {
+                $res['hold']++;
+            } elseif ($f->getStatus() === Flight::STATUS_CAPTURED && $f->getLandingFeeState() === Flight::FEE_PENDING) {
+                $res['pendingFee']++;
+            } elseif ($f->getStatus() === Flight::STATUS_CAPTURED) {
+                $f->setStatus(Flight::STATUS_CHECKED)->touchBy($username);
+                $res['checked']++;
+            }
+        }
+        $this->em->flush();
+
+        return $res;
+    }
+
+    /** Prüfung aufheben: setzt die geprüften (noch nicht abgerechneten) Flüge des Monats zurück auf „erfasst". */
+    public function reopenMonth(int $cid, FresAircraft $plane, \DateTimeImmutable $month, string $username): int
+    {
+        $n = 0;
+        foreach ($this->monthFlights($cid, (int) $plane->getId(), $month) as $f) {
+            if ($f->getStatus() === Flight::STATUS_CHECKED) {
+                $f->setStatus(Flight::STATUS_CAPTURED)->touchBy($username);
+                $n++;
+            }
+        }
+        $this->em->flush();
+
+        return $n;
+    }
+
+    /** Anzahl der Reservierungen des Monats ohne Flug und ohne „kein Flug"-Vermerk. */
+    public function openBookings(int $cid, FresAircraft $plane, \DateTimeImmutable $month): int
+    {
+        return (int) ($this->openBookingsByAircraft($cid, $month)[(int) $plane->getId()] ?? 0);
+    }
+
+    /** Offene Reservierungen (ohne Flug, ohne „kein Flug") des Monats je Flugzeug-ID. */
+    public function openBookingsByAircraft(int $cid, \DateTimeImmutable $month): array
+    {
+        [$from, $to] = self::monthRange($month);
+        $rows = $this->em->getConnection()->fetchAllAssociative(
+            "SELECT b.aircraftID AS a, COUNT(*) AS n FROM FRes_booking b
+              WHERE b.clientid = ? AND b.status = '0' AND b.itemstart >= ? AND b.itemstart < ? AND b.itemstart <= ?
+                AND (b.capture_state IS NULL OR b.capture_state = '')
+                AND NOT EXISTS (SELECT 1 FROM fres_flight f WHERE f.booking_id = b.id AND f.is_deleted = 0)
+              GROUP BY b.aircraftID",
+            [$cid, $from->format('Y-m-d H:i:s'), $to->format('Y-m-d H:i:s'), (new \DateTimeImmutable())->format('Y-m-d H:i:s')],
+        );
+        $out = [];
+        foreach ($rows as $r) {
+            $out[(int) $r['a']] = (int) $r['n'];
+        }
+
+        return $out;
+    }
+
+    /** Gespeicherte Flüge des Flugzeugs mit Flugtag im Monat (ohne gelöschte). */
+    public function monthFlights(int $cid, int $aid, \DateTimeImmutable $month): array
+    {
+        [$from, $to] = self::monthRange($month);
+
+        return $this->em->createQueryBuilder()->select('f')->from(Flight::class, 'f')
+            ->where('f.clientid = :c')->andWhere('f.aircraftId = :a')->andWhere('f.isDeleted = false')
+            ->andWhere('f.flightDate >= :from')->andWhere('f.flightDate < :to')->orderBy('f.takeoffUtc')
+            ->setParameter('c', $cid)->setParameter('a', $aid)
+            ->setParameter('from', $from->format('Y-m-d'))->setParameter('to', $to->format('Y-m-d'))
+            ->getQuery()->getResult();
     }
 
     // ------------------------------------------------------------------ intern
@@ -332,6 +423,9 @@ final class FlightLog
         if (($instructor && !isset($accounts[$instructor])) || ($invoice && !isset($accounts[$invoice]))) {
             return 'Lehrer oder „Rechnung an" ist unbekannt.';
         }
+        if (!empty($r['hold']) && trim((string) ($r['remark'] ?? '')) === '') {
+            return 'Bitte schreib in die Bemerkung, was geklärt werden muss.';
+        }
         if ($type->isWithInstructor() && !$instructor) {
             return sprintf('Die Flugart „%s" ist mit Lehrer – bitte wähle den Lehrer.', $type->getName());
         }
@@ -349,7 +443,7 @@ final class FlightLog
 
         return ['type' => $type, 'pilot' => $pilot, 'instructor' => $instructor, 'invoice' => $invoice, 'dep' => $dep, 'arr' => $arr,
                 'landings' => (int) $landings, 'booking' => $booking, 'times' => $times,
-                'remark' => mb_substr(trim((string) ($r['remark'] ?? '')), 0, 255)];
+                'remark' => mb_substr(trim((string) ($r['remark'] ?? '')), 0, 255), 'hold' => !empty($r['hold'])];
     }
 
     /** Rechnet die Landegebühr (Regel am Landeplatz zur Ortszeit der Landung × Landungen); manuelle bleiben. */
@@ -482,8 +576,8 @@ final class FlightLog
         return $row;
     }
 
-    /** Zeile aus einem gespeicherten Flug (Formularwerte als Text, dazu Blockminuten und Landegebühr zur Anzeige). */
-    private static function rowFromFlight(Flight $f): array
+    /** Zeile aus einem gespeicherten Flug (Formularwerte als Text, dazu Blockminuten, Landegebühr, Status und Hinweise). */
+    private static function rowFromFlight(Flight $f, array $warn = []): array
     {
         return ['id' => (string) $f->getId(), 'booking' => (string) ($f->getBookingId() ?? ''),
                 'date' => $f->getTakeoffUtc()->format('Y-m-d'),
@@ -494,6 +588,8 @@ final class FlightLog
                 'pilot' => (string) $f->getPilotAccountId(), 'instructor' => (string) ($f->getInstructorAccountId() ?? ''),
                 'invoice' => (string) ($f->getInvoiceAccountId() ?? ''), 'continued' => $f->isContinued() ? '1' : '',
                 'remark' => (string) $f->getRemark(), 'delete' => '', 'block' => $f->getBlockMinutes(),
-                'fee' => $f->getLandingFee(), 'feeState' => $f->getLandingFeeState(), 'locked' => !$f->isEditable()];
+                'fee' => $f->getLandingFee(), 'feeState' => $f->getLandingFeeState(), 'locked' => !$f->isOpenForCapture(),
+                'status' => $f->getStatus(), 'hold' => $f->getStatus() === Flight::STATUS_BLOCKED ? '1' : '',
+                'warn' => $warn[(int) $f->getId()] ?? []];
     }
 }

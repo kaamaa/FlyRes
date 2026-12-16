@@ -2,9 +2,11 @@
 
 namespace App\Tests\Integration\Billing;
 
+use App\Entity\Billing\AircraftRate;
 use App\Entity\Billing\ClientBilling;
 use App\Entity\Billing\Flight;
 use App\Entity\Billing\FlightType;
+use App\Entity\Billing\InstructorRate;
 use App\Entity\Billing\LandingFeeRule;
 use App\Entity\Billing\TaxiRule;
 use App\Entity\FresAccounts;
@@ -13,8 +15,9 @@ use App\Entity\FresClient;
 use App\Tests\DatabaseTestCase;
 
 /**
- * Seite „Abrechnung → Flugbuch" (Stufe 2b): Rechte, Vorbelegung aus Reservierungen, Speichern mit Blockzeit und
- * Landegebühr, Fehler (nichts gespeichert, Eingaben bleiben), „kein Flug", Löschen und Mandantentrennung.
+ * Seite „Abrechnung → Flugbuch" (Stufe 2b/2c): Rechte, Vorbelegung aus Reservierungen, Speichern mit Blockzeit und
+ * Landegebühr, Fehler (nichts gespeichert, Eingaben bleiben), „kein Flug", Löschen, Mandantentrennung, Hinweise,
+ * Klärung, Monatsprüfung und die Flugliste „Flüge & Prüfung".
  */
 final class FlightLogPagesTest extends DatabaseTestCase
 {
@@ -72,7 +75,7 @@ final class FlightLogPagesTest extends DatabaseTestCase
         self::assertSame(200, $this->get($this->url()));
         $html = $this->content();
         self::assertStringContainsString('name="noflight[' . $this->booking . ']"', $html);
-        self::assertStringContainsString('<b>1 offen</b>', $html);
+        self::assertStringContainsString('<b class="bad">1 offen</b>', $html);
         self::assertStringContainsString('fl-pill amber">Vorschlag', $html);
         self::assertStringContainsString('name="rows[0][pilot]" value="' . $this->pilot->getId() . '"', $html);
         self::assertStringContainsString('value="Test, Pilot"', $html, 'Name steht im Suchfeld');
@@ -208,6 +211,97 @@ final class FlightLogPagesTest extends DatabaseTestCase
         self::assertStringContainsString('existiert nicht mehr', $this->content());
         self::assertSame(200, $this->save([$this->row(['pilot' => $this->createUser($other, 'fremd')->getId(), 'takeoff' => '0905', 'landing' => '0950'])]));
         self::assertStringContainsString('Bitte wähle den Piloten', $this->content());
+    }
+
+    /** Hinweise: fehlender Flugzeug-/Lehrerpreis und Lücke in der Kette; mit Preisen verschwinden die Preis-Hinweise. */
+    public function testWarnings(): void
+    {
+        $this->save([
+            $this->row(['takeoff' => '0905', 'landing' => '0950']),
+            $this->row(['booking' => '', 'date' => '2026-11-12', 'takeoff' => '1400', 'landing' => '1430', 'dep' => 'EDFM', 'type' => $this->charter->getId(), 'instructor' => '']),
+        ]);
+        $this->get($this->url());
+        $html = $this->content();
+        self::assertStringContainsString('Kein Flugzeugpreis (Schulung) am 10.11.2026', $html);
+        self::assertStringContainsString('Kein Lehrerpreis am 10.11.2026', $html);
+        self::assertStringContainsString('Start in EDFM, der Flug davor (10.11. 09:05) landete in EDFV', $html);
+        self::assertStringContainsString('<b class="warn">2 mit Hinweis</b>', $html);
+
+        $cid = $this->tenant->getId();
+        foreach (['school', 'charter'] as $k) {
+            $this->em->persist((new AircraftRate($cid, $this->plane->getId(), null, $k, new \DateTimeImmutable('2026-01-01'), '2.00000'))->touchBy('test'));
+        }
+        $this->em->persist((new InstructorRate($cid, null, new \DateTimeImmutable('2026-01-01'), '0.75000'))->touchBy('test'));
+        $this->em->flush();
+        $this->get($this->url());
+        self::assertStringNotContainsString('Kein Flugzeugpreis', $this->content());
+        self::assertStringNotContainsString('Kein Lehrerpreis', $this->content());
+        self::assertStringContainsString('fehlt ein Flug?', $this->content(), 'Ketten-Hinweis bleibt');
+    }
+
+    /** „Zur Klärung zurückhalten" braucht eine Bemerkung und setzt den Status; Haken weg = wieder erfasst. */
+    public function testHold(): void
+    {
+        self::assertSame(200, $this->save([$this->row(['takeoff' => '0905', 'landing' => '0950', 'hold' => '1'])]));
+        self::assertStringContainsString('Bitte schreib in die Bemerkung', $this->content());
+        self::assertSame(302, $this->save([$this->row(['takeoff' => '0905', 'landing' => '0950', 'hold' => '1', 'remark' => 'Zeiten unleserlich'])]));
+        $f = $this->flights()[0];
+        self::assertSame(Flight::STATUS_BLOCKED, $f->getStatus());
+        $this->get($this->url());
+        self::assertStringContainsString('>Klärung</span>', $this->content());
+        self::assertSame(302, $this->save([$this->row(['id' => $f->getId(), 'takeoff' => '0905', 'landing' => '0950', 'remark' => 'ok'])]));
+        self::assertSame(Flight::STATUS_CAPTURED, $this->flights()[0]->getStatus());
+    }
+
+    /** Monat prüfen: nicht bei offener Reservierung; danach geprüft und gesperrt (Speichern ändert nichts), aufheben geht. */
+    public function testMonthCheck(): void
+    {
+        $check = fn (string $a) => $this->post('/web/abrechnung/flugbuch/pruefen', ['flugzeug' => $this->plane->getId(), 'monat' => '2026-11', 'aktion' => $a]);
+        self::assertSame(302, $check('pruefen'));
+        $this->client->followRedirect();
+        self::assertStringContainsString('Noch 1 Reservierung ist offen', $this->content());
+
+        $this->save([
+            $this->row(['takeoff' => '0905', 'landing' => '0950']),
+            $this->row(['booking' => '', 'date' => '2026-11-12', 'takeoff' => '1400', 'landing' => '1430', 'arr' => 'EDFM', 'type' => $this->charter->getId(), 'instructor' => '']),
+        ]);
+        self::assertSame(302, $check('pruefen'));
+        $this->client->followRedirect();
+        self::assertStringContainsString('Monat geprüft: 1 Flug auf „geprüft“ gesetzt, 1 warten noch auf die Landegebühr', $this->content());
+        [$a, $b] = $this->flights();
+        self::assertSame([Flight::STATUS_CHECKED, Flight::STATUS_CAPTURED], [$a->getStatus(), $b->getStatus()]);
+        self::assertStringContainsString('Prüfung aufheben', $this->content());
+        self::assertMatchesRegularExpression('/name="rows\[0\]\[times\]" value="09:05 09:50"[^>]*disabled/', $this->content(), 'geprüfter Flug ist gesperrt');
+
+        $this->save([$this->row(['id' => $a->getId(), 'takeoff' => '1000', 'landing' => '1050'])]);
+        self::assertSame('09:05', $this->flights()[0]->getTakeoffUtc()->format('H:i'), 'geprüfter Flug bleibt unverändert');
+
+        self::assertSame(302, $check('aufheben'));
+        self::assertSame(Flight::STATUS_CAPTURED, $this->flights()[0]->getStatus());
+    }
+
+    /** Flugliste: Monatsstand je Flugzeug, Filter nach Status und Suche, nur mit Recht. */
+    public function testFlightsList(): void
+    {
+        self::assertSame(200, $this->get('/web/abrechnung/fluege?monat=2026-11'));
+        self::assertStringContainsString('Reservierungen offen', $this->content());
+        $this->save([$this->row(['takeoff' => '0905', 'landing' => '0950', 'remark' => 'Platzrunden'])]);
+        self::assertSame(200, $this->get('/web/abrechnung/fluege?monat=2026-11'));
+        $html = $this->content();
+        self::assertStringContainsString('Flüge (1)', $html);
+        self::assertStringContainsString('Test, Pilot · Test, Lehrer', $html);
+        self::assertStringContainsString('09:05–09:50', $html);
+        self::assertStringContainsString('Platzrunden', $html);
+        $this->get('/web/abrechnung/fluege?monat=2026-11&status=geprueft');
+        self::assertStringContainsString('Flüge (0)', $this->content());
+        $this->get('/web/abrechnung/fluege?monat=2026-11&q=platzr');
+        self::assertStringContainsString('Flüge (1)', $this->content());
+        $this->get('/web/abrechnung/fluege?monat=2026-11&q=xyz');
+        self::assertStringContainsString('Flüge (0)', $this->content());
+
+        $this->loginAs($this->pilot);
+        self::assertSame(403, $this->get('/web/abrechnung/fluege'));
+        self::assertSame(403, $this->post('/web/abrechnung/flugbuch/pruefen', ['flugzeug' => $this->plane->getId(), 'monat' => '2026-11']));
     }
 
     // ------------------------------------------------------------------ Helfer

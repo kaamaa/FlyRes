@@ -2,6 +2,9 @@
 {% if errors %}
   <div class="fr-msg err" style="margin:0 0 14px;">{% for e in errors %}<div>{{ e }}</div>{% endfor %}</div>
 {% endif %}
+{% for msg in app.flashes('billing_error') %}
+  <div class="fr-msg err" style="margin:0 0 14px;">{{ msg }}</div>
+{% endfor %}
 {% for msg in app.flashes('billing') %}
   <div class="fr-msg ok" style="margin:0 0 14px;">{{ msg }}</div>
 {% endfor %}

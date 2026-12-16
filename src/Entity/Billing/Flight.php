@@ -258,6 +258,12 @@ class Flight
     }
     /** Liefert, ob der Flug noch geändert werden darf. */
     public function isEditable(): bool { return $this->status !== self::STATUS_BILLED && !$this->isDeleted(); }
+
+    /** Liefert, ob der Flug in der Arbeitsliste bearbeitet werden kann (erfasst oder zur Klärung; geprüfte sind gesperrt). */
+    public function isOpenForCapture(): bool
+    {
+        return in_array($this->status, [self::STATUS_CAPTURED, self::STATUS_BLOCKED], true) && !$this->isDeleted();
+    }
     /** Liefert die Herkunft (erfasst/altsystem). */
     public function getSource(): string { return $this->source; }
     /** Setzt die Herkunft. */
