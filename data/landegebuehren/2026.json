@@ -1,0 +1,102 @@
+{
+  "_hinweis": "Landegebühren nach den Entgeltordnungen der Plätze (gelesen 2026-12-16). Klassen: erhöht = Kat. A, normal = Kat. B, UL = Ultraleicht. Felder je Regel: art (school/charter/null=beide), tage (1-7), bis (Uhrzeit), klasse, flugzeug (Kennzeichen, Ausnahme), preis. Alle hier vorkommenden Flugzeuge liegen unter 750 kg MTOW.",
+  "plaetze": [
+    {
+      "icao": "EDFV", "name": "Worms", "gueltig_ab": "2026-02-01", "basis": "netto", "mwst": "19.00",
+      "quelle": "Entgeltordnung Worms gültig ab 01.02.2026, bis 1.000 kg",
+      "hinweis": "Schulrabatt Mo-Sa bis 13 Uhr; normale Flüge Sa ganztags Wochenende. UL unter 61 dB(A) = Kat. A, sonst Kat. B (D-MHMI: Kat. A wie bisher in FSM).",
+      "regeln": [
+        {"klasse": "erhöht", "art": null, "tage": "12345", "preis": "8.70"},
+        {"klasse": "erhöht", "art": null, "tage": "67", "preis": "10.15"},
+        {"klasse": "erhöht", "art": "school", "tage": "12345", "preis": "6.89"},
+        {"klasse": "erhöht", "art": "school", "tage": "6", "bis": "13:00", "preis": "6.89"},
+        {"klasse": "normal", "art": null, "tage": "12345", "preis": "12.39"},
+        {"klasse": "normal", "art": null, "tage": "67", "preis": "13.50"},
+        {"klasse": "normal", "art": "school", "tage": "12345", "preis": "8.53"},
+        {"klasse": "normal", "art": "school", "tage": "6", "bis": "13:00", "preis": "8.53"},
+        {"klasse": "UL", "art": null, "tage": "12345", "preis": "12.39"},
+        {"klasse": "UL", "art": null, "tage": "67", "preis": "13.50"},
+        {"klasse": "UL", "art": "school", "tage": "12345", "preis": "8.53"},
+        {"klasse": "UL", "art": "school", "tage": "6", "bis": "13:00", "preis": "8.53"},
+        {"flugzeug": "D-MHMI", "art": null, "tage": "12345", "preis": "8.70"},
+        {"flugzeug": "D-MHMI", "art": null, "tage": "67", "preis": "10.15"},
+        {"flugzeug": "D-MHMI", "art": "school", "tage": "12345", "preis": "6.89"},
+        {"flugzeug": "D-MHMI", "art": "school", "tage": "6", "bis": "13:00", "preis": "6.89"}
+      ]
+    },
+    {
+      "icao": "EDRY", "name": "Speyer", "gueltig_ab": "2026-02-01", "basis": "netto", "mwst": "19.00",
+      "quelle": "Entgeltordnung Speyer gültig ab 01.02.2026, bis 1.000 kg und Ultraleicht",
+      "hinweis": "Werktag = Mo bis Sa 13 Uhr für alle Flüge. Schule: Kat. A -30 % mind. 9,20 €, Kat. B -20 % mind. 12,80 €. UL hat eine eigene Zeile; Schulrabatt für UL ohne Prozentangabe – angenommen wie Kat. A (9,20 €).",
+      "regeln": [
+        {"klasse": "erhöht", "art": null, "tage": "12345", "preis": "10.20"},
+        {"klasse": "erhöht", "art": null, "tage": "6", "bis": "13:00", "preis": "10.20"},
+        {"klasse": "erhöht", "art": null, "tage": "67", "preis": "13.20"},
+        {"klasse": "erhöht", "art": "school", "tage": "12345", "preis": "9.20"},
+        {"klasse": "erhöht", "art": "school", "tage": "6", "bis": "13:00", "preis": "9.20"},
+        {"klasse": "normal", "art": null, "tage": "12345", "preis": "13.90"},
+        {"klasse": "normal", "art": null, "tage": "6", "bis": "13:00", "preis": "13.90"},
+        {"klasse": "normal", "art": null, "tage": "67", "preis": "17.10"},
+        {"klasse": "normal", "art": "school", "tage": "12345", "preis": "12.80"},
+        {"klasse": "normal", "art": "school", "tage": "6", "bis": "13:00", "preis": "12.80"},
+        {"klasse": "UL", "art": null, "tage": "12345", "preis": "10.20"},
+        {"klasse": "UL", "art": null, "tage": "6", "bis": "13:00", "preis": "10.20"},
+        {"klasse": "UL", "art": null, "tage": "67", "preis": "13.20"},
+        {"klasse": "UL", "art": "school", "tage": "12345", "preis": "9.20"},
+        {"klasse": "UL", "art": "school", "tage": "6", "bis": "13:00", "preis": "9.20"}
+      ]
+    },
+    {
+      "icao": "EDFZ", "name": "Mainz-Finthen", "gueltig_ab": "2026-04-01", "basis": "brutto", "mwst": "19.00",
+      "quelle": "Entgeltordnung Mainz-Finthen v3.0 gültig ab 01.04.2026, Gäste, bis 750 kg",
+      "hinweis": "Kein Wochenendpreis; Schulrabatt nur Mo-Fr. UL unter 61 dB(A) = erhöhter Lärmschutz, sonst normaler (D-MHMI: erhöht).",
+      "regeln": [
+        {"klasse": "erhöht", "art": null, "tage": "1234567", "preis": "10.90"},
+        {"klasse": "erhöht", "art": "school", "tage": "12345", "preis": "8.70"},
+        {"klasse": "normal", "art": null, "tage": "1234567", "preis": "16.40"},
+        {"klasse": "normal", "art": "school", "tage": "12345", "preis": "13.10"},
+        {"klasse": "UL", "art": null, "tage": "1234567", "preis": "16.40"},
+        {"klasse": "UL", "art": "school", "tage": "12345", "preis": "13.10"},
+        {"flugzeug": "D-MHMI", "art": null, "tage": "1234567", "preis": "10.90"},
+        {"flugzeug": "D-MHMI", "art": "school", "tage": "12345", "preis": "8.70"}
+      ]
+    },
+    {
+      "icao": "EDFM", "name": "Mannheim", "gueltig_ab": "2026-01-01", "basis": "netto", "mwst": "19.00",
+      "quelle": "Entgeltordnung Mannheim-City gültig ab 01.01.2026, bis 1.000 kg",
+      "hinweis": "Wochenende ab Sa 14 Uhr. Schule 50 %, mind. Kat. A 10,20 € / Kat. B 13,70 €. UL mit Lärmzeugnis = Kat. A.",
+      "regeln": [
+        {"klasse": "erhöht", "art": null, "tage": "12345", "preis": "11.50"},
+        {"klasse": "erhöht", "art": null, "tage": "6", "bis": "14:00", "preis": "11.50"},
+        {"klasse": "erhöht", "art": null, "tage": "67", "preis": "15.00"},
+        {"klasse": "erhöht", "art": "school", "tage": "12345", "preis": "10.20"},
+        {"klasse": "erhöht", "art": "school", "tage": "6", "bis": "14:00", "preis": "10.20"},
+        {"klasse": "normal", "art": null, "tage": "12345", "preis": "15.00"},
+        {"klasse": "normal", "art": null, "tage": "6", "bis": "14:00", "preis": "15.00"},
+        {"klasse": "normal", "art": null, "tage": "67", "preis": "18.50"},
+        {"klasse": "normal", "art": "school", "tage": "12345", "preis": "13.70"},
+        {"klasse": "normal", "art": "school", "tage": "6", "bis": "14:00", "preis": "13.70"},
+        {"klasse": "UL", "art": null, "tage": "12345", "preis": "11.50"},
+        {"klasse": "UL", "art": null, "tage": "6", "bis": "14:00", "preis": "11.50"},
+        {"klasse": "UL", "art": null, "tage": "67", "preis": "15.00"},
+        {"klasse": "UL", "art": "school", "tage": "12345", "preis": "10.20"},
+        {"klasse": "UL", "art": "school", "tage": "6", "bis": "14:00", "preis": "10.20"}
+      ]
+    },
+    {
+      "icao": "EDFC", "name": "Aschaffenburg", "gueltig_ab": "2021-09-01", "basis": "brutto", "mwst": "19.00",
+      "quelle": "Landegebührenordnung Aschaffenburg-Großostheim gültig ab 01.09.2021, bis 1.000 kg (auch UL)",
+      "hinweis": "Kein Wochenendpreis; Schulrabatt 40 % nur Mo-Fr. Ohne erhöhten Schallschutz +50 %. UL wie in FSM: D-MHMI erhöht, übrige ohne.",
+      "regeln": [
+        {"klasse": "erhöht", "art": null, "tage": "1234567", "preis": "7.50"},
+        {"klasse": "erhöht", "art": "school", "tage": "12345", "preis": "4.50"},
+        {"klasse": "normal", "art": null, "tage": "1234567", "preis": "11.25"},
+        {"klasse": "normal", "art": "school", "tage": "12345", "preis": "6.75"},
+        {"klasse": "UL", "art": null, "tage": "1234567", "preis": "11.25"},
+        {"klasse": "UL", "art": "school", "tage": "12345", "preis": "6.75"},
+        {"flugzeug": "D-MHMI", "art": null, "tage": "1234567", "preis": "7.50"},
+        {"flugzeug": "D-MHMI", "art": "school", "tage": "12345", "preis": "4.50"}
+      ]
+    }
+  ]
+}

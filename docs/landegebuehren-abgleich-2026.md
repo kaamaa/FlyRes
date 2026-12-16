@@ -54,3 +54,21 @@ Brutto-Ordnungen sind mit 19 % auf netto umgerechnet. S = Schule, C = Charter, W
 - EDTY: edty.de – Entgeltordnung genehmigungspflichtiger Teil ab 01.04.2025
 - EDFU: edfu.de – Landegebühren EDFU ab 01.01.2024
 - EDSB: baden-airpark.de – Tariff regulations ab 01.01.2023
+
+## Umsetzung 2026-12-16 (lokal)
+
+Für Worms, Speyer, Mainz-Finthen, Mannheim und Aschaffenburg sind die Regeln nach den Ordnungen neu angelegt –
+Definition in `data/landegebuehren/2026.json`, geladen mit
+`php bin/console app:abrechnung:landegebuehren-laden <mandant> data/landegebuehren/2026.json [--uebernehmen]`.
+
+- Regeln nach **Lärmklasse** (Einstellungen → Lärmklassen: `UL, erhöht, normal`; erhöht = Kat. A, normal = Kat. B),
+  Werktag/Wochenende/Samstagsgrenze (Worms Schule bis 13, Speyer bis 13, Mannheim bis 14) und Schule/Charter.
+- **UL**: Worms und Mainz stufen UL unter 61 dB(A) als erhöht ein, Aschaffenburg unterscheidet ebenfalls; die Klasse
+  „UL" bekommt dort den normalen Preis, **D-MHMI** (C42 B, Kennblatt 55,8–60 dB, in FSM immer zum erhöhten Preis
+  abgerechnet) eine Ausnahme je Platz. Speyer hat eine eigene UL-Zeile, Mannheim stuft UL mit Lärmzeugnis als Kat. A ein.
+- Lärmklassen der Flugzeuge (Recherche Kennblätter/EASA): SportStar RTC 66,5 dB → Kat. B; B23-912iS 68,6 dB → Kat. B;
+  DA20-A1 (Rotax 912 A3/F3) 64,8 dB → Kat. A knapp (Grenze 64,9) – bitte mit dem Lärmzeugnis von D-EREC bestätigen.
+- Alte FSM-Regeln dieser Plätze enden am Vortag der Ordnung (Worms, Speyer: 31.01.2026; Mainz: 31.03.2026);
+  in Mannheim und Aschaffenburg entfernt (begannen nicht vor der Ordnung).
+- Annahme Speyer: Schulrabatt für UL wie Kat. A (Mindestbetrag 9,20 €) – die Ordnung nennt keinen Prozentsatz.
+- Nicht abgebildet: Feiertage (gelten wie Wochenende), Sonnenuntergang-Grenze für Schulrabatt (Speyer, Mannheim).
