@@ -225,7 +225,7 @@ class Users
   public static function GetAllUsersForMailListbox ($em, $clientid, $mailtype)
   {
     $userlist = array();
-    $querystring = "SELECT b FROM App\Entity\FresAccounts b WHERE b.clientid = :clientID and " . SoftDelete::notDeleted('b') . " ORDER BY b.lastname ASC";
+    $querystring = "SELECT b FROM App\Entity\FresAccounts b WHERE b.clientid = :clientID and " . SoftDelete::notDeleted('b') . " AND " . AccountAccess::withLogin('b') . " ORDER BY b.lastname ASC";
     $query = $em->createQuery($querystring)->setParameters(array('clientID' =>  $clientid));
     $query->setCacheable(true);
     $users = $query->getResult();
@@ -308,7 +308,7 @@ class Users
     {
       $addrLower = array_map('strtolower', $addr);
       $users = $em->createQuery(
-        "SELECT b FROM App\Entity\FresAccounts b WHERE b.clientid = :cid AND " . SoftDelete::notDeleted('b')
+        "SELECT b FROM App\Entity\FresAccounts b WHERE b.clientid = :cid AND " . SoftDelete::notDeleted('b') . " AND " . AccountAccess::withLogin('b')
       )->setParameter('cid', $clientid)->getResult();
       foreach ($users as $user)
       {
@@ -322,7 +322,7 @@ class Users
   public static function GetAllUsersForListbox ($em, $clientid)
   {
     $userlist = array();
-    $querystring = "SELECT b FROM App\Entity\FresAccounts b WHERE b.clientid = :clientID and " . SoftDelete::notDeleted('b') . " ORDER BY b.lastname ASC";
+    $querystring = "SELECT b FROM App\Entity\FresAccounts b WHERE b.clientid = :clientID and " . SoftDelete::notDeleted('b') . " AND " . AccountAccess::withLogin('b') . " ORDER BY b.lastname ASC";
     $query = $em->createQuery($querystring)->setParameters(array('clientID' =>  $clientid));
     $query->setCacheable(true);
     $users = $query->getResult();
@@ -338,7 +338,7 @@ class Users
     
     $userlist = array();
     // Funktionen per Fetch-Join in derselben Abfrage laden (vorher je Nutzer eigene Abfragen)
-    $querystring = "SELECT b, f FROM App\Entity\FresAccounts b LEFT JOIN b.function f WHERE b.clientid = :clientID and " . SoftDelete::notDeleted('b') . " ORDER BY b.lastname ASC";
+    $querystring = "SELECT b, f FROM App\Entity\FresAccounts b LEFT JOIN b.function f WHERE b.clientid = :clientID and " . SoftDelete::notDeleted('b') . " AND " . AccountAccess::withLogin('b') . " ORDER BY b.lastname ASC";
     $query = $em->createQuery($querystring)->setParameters(array('clientID' =>  $clientid));
     $users = $query->getResult();
     foreach ($users as $user)

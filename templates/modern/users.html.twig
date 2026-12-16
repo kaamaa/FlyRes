@@ -23,6 +23,8 @@
           <option value="admin">Admins</option>
           <option value="locked">Gesperrt</option>
           <option value="geloescht" {{ showDeleted ? 'selected' : '' }}>Gelöschte</option>
+          {# Rechnungsempfaenger aus der Abrechnung (Zugangsart "keiner"): eigene Server-Ansicht #}
+          <option value="kunden" {{ showCustomers|default(false) ? 'selected' : '' }}>Kunden ohne Login</option>
         </select>
       </label>
       <button type="button" id="u_clear" hidden
@@ -37,7 +39,22 @@
 
     <div class="fr-pbody">
       <div class="fr-cards" id="u_list">
-        {% if showDeleted %}
+        {% if showCustomers|default(false) %}
+        {% for c in customers %}
+          <div class="fr-acard" data-s="{{ (c.name ~ ' ' ~ c.number ~ ' ' ~ c.email ~ ' ' ~ c.info)|lower }}">
+            <div class="fr-acard-main">
+              <span class="fr-uava">{{ c.name|split(' ')|map(p => p|first)|join|slice(0, 2)|upper }}</span>
+              <div class="fr-acard-info">
+                <div class="fr-acard-t">{{ c.name }} <span class="fr-ltag amber" title="Rechnungsempfänger ohne Anmeldung – erscheint nicht in Nutzer- und Mail-Auswahllisten.">kein Login</span></div>
+                <div class="fr-acard-meta">Kundennr. {{ c.number }}{% if c.email %} · {{ c.email }}{% endif %}</div>
+                {% if c.info %}<div class="fr-acard-meta">{{ c.info }}</div>{% endif %}
+              </div>
+            </div>
+          </div>
+        {% else %}
+          <div class="fr-empty">Keine Kunden ohne Login.</div>
+        {% endfor %}
+        {% elseif showDeleted %}
         {% for u in deleted %}
           <div class="fr-acard" data-s="{{ (u.name ~ ' ' ~ u.username ~ ' ' ~ u.email)|lower }}">
             <div class="fr-acard-main">
@@ -93,19 +110,22 @@
             clearBtn = document.getElementById('u_clear');
         var KEY = 'fr_users_filter';
         // "Gelöschte" ist eine eigene Server-Ansicht (?anzeige=geloescht), kein Client-Filter
-        var SHOW_DELETED = {{ showDeleted ? 'true' : 'false' }};
+        // ebenso "Kunden ohne Login" (?anzeige=kunden)
+        var SERVER_VIEW = {{ showDeleted ? '"geloescht"' : (showCustomers|default(false) ? '"kunden"' : 'null') }};
+        var SHOW_DELETED = SERVER_VIEW !== null;
         var URL_ACTIVE = {{ path('modern_users')|json_encode|raw }},
-            URL_DELETED = {{ path('modern_users', {anzeige: 'geloescht'})|json_encode|raw }};
+            VIEW_URLS = {geloescht: {{ path('modern_users', {anzeige: 'geloescht'})|json_encode|raw }},
+                         kunden: {{ path('modern_users', {anzeige: 'kunden'})|json_encode|raw }}};
         function apply() {
           var term = (q.value || '').trim().toLowerCase(), filter = filterSel.value, n = 0;
           cards.forEach(function (c) {
             var okText = !term || c.getAttribute('data-s').indexOf(term) >= 0;
-            var okF = filter === 'alle' || filter === 'geloescht' || c.getAttribute('data-' + filter) === '1';
+            var okF = filter === 'alle' || VIEW_URLS[filter] || c.getAttribute('data-' + filter) === '1';
             var show = okText && okF;
             c.style.display = show ? '' : 'none';
             if (show) n++;
           });
-          countEl.textContent = n + (SHOW_DELETED ? ' gelöschte Nutzer' : ' Nutzer');
+          countEl.textContent = n + (SERVER_VIEW === 'geloescht' ? ' gelöschte Nutzer' : (SERVER_VIEW === 'kunden' ? ' Kunden ohne Login' : ' Nutzer'));
           noneEl.hidden = (n > 0 || cards.length === 0);
           if (clearBtn) clearBtn.hidden = !(term || filter !== 'alle');   // nur zeigen, wenn Filter aktiv
         }
@@ -119,13 +139,13 @@
             var s = JSON.parse(sessionStorage.getItem(KEY) || '{}');
             if (typeof s.q === 'string') q.value = s.q;
             // Ansicht bestimmt der Server; gemerkter Rollenfilter nur in der normalen Liste
-            if (!SHOW_DELETED && typeof s.f === 'string' && s.f !== 'geloescht') filterSel.value = s.f;
+            if (!SHOW_DELETED && typeof s.f === 'string' && !VIEW_URLS[s.f]) filterSel.value = s.f;
           } catch (e) {}
         }
         q.addEventListener('input', function () { save(); apply(); });
         filterSel.addEventListener('change', function () {
-          if (filterSel.value === 'geloescht' && !SHOW_DELETED) { location.href = URL_DELETED; return; }
-          if (filterSel.value !== 'geloescht' && SHOW_DELETED) { save(); location.href = URL_ACTIVE; return; }
+          if (VIEW_URLS[filterSel.value] && filterSel.value !== SERVER_VIEW) { location.href = VIEW_URLS[filterSel.value]; return; }
+          if (!VIEW_URLS[filterSel.value] && SHOW_DELETED) { save(); location.href = URL_ACTIVE; return; }
           save(); apply();
         });
         if (clearBtn) clearBtn.addEventListener('click', function () {

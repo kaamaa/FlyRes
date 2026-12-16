@@ -16,6 +16,7 @@ use App\Entities\Notes;
 use App\Entities\Clients;
 use App\Entities\Planes;
 use App\Entities\Users;
+use App\Entities\AccountAccess;
 use App\Entities\SoftDelete;
 use App\TimeFunctions;
 use App\Entity\FresAccounts;
@@ -263,10 +264,10 @@ class ModernPreviewController extends AbstractController
             $stats = [
                 'bookToday'   => $countBookings($today, $te),
                 'bookWeek'    => $countBookings($ws, $we),
-                'users'       => $scalar("SELECT COUNT(b.id) FROM App\Entity\FresAccounts b WHERE b.clientid = :cid AND " . SoftDelete::notDeleted('b'), ['cid' => $clientid]),
+                'users'       => $scalar("SELECT COUNT(b.id) FROM App\Entity\FresAccounts b WHERE b.clientid = :cid AND " . SoftDelete::notDeleted('b') . " AND " . AccountAccess::withLogin('b'), ['cid' => $clientid]),
                 'aircraft'    => $scalar("SELECT COUNT(b.id) FROM App\Entity\FresAircraft b WHERE b.clientid = :cid AND " . SoftDelete::notDeleted('b') . " AND b.status <> 'inactive'", ['cid' => $clientid]),
                 'expiredLic'  => $scalar("SELECT COUNT(b.id) FROM App\Entity\FresUserlicences b WHERE b.clientid = :cid AND " . SoftDelete::notDeleted('b') . " AND " . Licenses::ACCOUNT_NOT_DELETED_DQL . " AND (b.validunlimited = 0 OR b.validunlimited IS NULL) AND b.validuntil < :today", ['cid' => $clientid, 'today' => $today]),
-                'locked'      => $scalar("SELECT COUNT(b.id) FROM App\Entity\FresAccounts b WHERE b.clientid = :cid AND b.islocked = 1 AND " . SoftDelete::notDeleted('b'), ['cid' => $clientid]),
+                'locked'      => $scalar("SELECT COUNT(b.id) FROM App\Entity\FresAccounts b WHERE b.clientid = :cid AND b.islocked = 1 AND " . SoftDelete::notDeleted('b') . " AND " . AccountAccess::withLogin('b'), ['cid' => $clientid]),
             ];
 
             // --- Flugstunden / Schulungsanteil / Trends / Top-Listen ---
@@ -2107,7 +2108,7 @@ class ModernPreviewController extends AbstractController
         $users = $em->createQuery(
             // Funktionen per Fetch-Join mitladen (sonst eine Abfrage je Mitglied fuer getRoles())
             "SELECT a, f FROM App\Entity\FresAccounts a LEFT JOIN a.function f WHERE a.clientid = :cid "
-            . "AND " . SoftDelete::notDeleted('a') . " ORDER BY a.lastname ASC, a.firstname ASC"
+            . "AND " . SoftDelete::notDeleted('a') . " AND " . AccountAccess::withLogin('a') . " ORDER BY a.lastname ASC, a.firstname ASC"
         )->setParameter('cid', $clientid)->getResult();
 
         // DSGVO: Zugriff auf die vollstaendige Mitglieder-Mailliste protokollieren.
@@ -2151,7 +2152,28 @@ class ModernPreviewController extends AbstractController
                     'deletedAt' => $u->getDeletedAt(),
                 ];
             }
-            $response = $this->render('modern/users.html.twig', ['items' => [], 'deleted' => $deleted, 'showDeleted' => true]);
+            $response = $this->render('modern/users.html.twig', ['items' => [], 'deleted' => $deleted, 'showDeleted' => true, 'showCustomers' => false]);
+            $response->setExpires(new \DateTime());
+
+            return $response;
+        }
+
+        // Kunden ohne Login (Abrechnung, Zugangsart "keiner") – eigene Ansicht, nur lesend
+        if ($request->query->get('anzeige') === 'kunden') {
+            $customers = [];
+            foreach ($em->createQuery(
+                'SELECT a.id, a.firstname, a.lastname, a.email, ab.customerNumber, ab.company, ab.city FROM App\Entity\FresAccounts a, '
+                . 'App\Entity\Billing\AccountBilling ab WHERE ab.accountId = a.id AND a.clientid = :cid AND ab.accessType = :none AND '
+                . SoftDelete::notDeleted('a') . ' ORDER BY a.lastname ASC, a.firstname ASC'
+            )->setParameters(['cid' => $clientid, 'none' => \App\Entity\Billing\BillingConst::ACCESS_NONE])->getArrayResult() as $c) {
+                $customers[] = [
+                    'name'   => trim($c['firstname'] . ' ' . $c['lastname']),
+                    'number' => (string) $c['customerNumber'],
+                    'email'  => (string) $c['email'],
+                    'info'   => implode(' · ', array_filter([$c['company'] !== $c['lastname'] ? $c['company'] : null, $c['city']])),
+                ];
+            }
+            $response = $this->render('modern/users.html.twig', ['items' => [], 'customers' => $customers, 'showDeleted' => false, 'showCustomers' => true]);
             $response->setExpires(new \DateTime());
 
             return $response;
@@ -2183,7 +2205,7 @@ class ModernPreviewController extends AbstractController
             ];
         }
 
-        $response = $this->render('modern/users.html.twig', ['items' => $items, 'showDeleted' => false]);
+        $response = $this->render('modern/users.html.twig', ['items' => $items, 'showDeleted' => false, 'showCustomers' => false]);
         $response->setExpires(new \DateTime());
 
         return $response;

@@ -4,6 +4,7 @@ namespace App\Tests\Integration\Billing;
 
 use App\Entity\Billing\AccountBilling;
 use App\Entity\Billing\BillingConst;
+use App\Entities\Users;
 use App\Entity\FresAccounts;
 use App\Fsm\CustomerImporter;
 use App\Tests\DatabaseTestCase;
@@ -75,6 +76,35 @@ final class FsmCustomerImportTest extends DatabaseTestCase
         $this->client->request('POST', '/login', ['_username' => 'kunde-200', '_password' => '', 'clientid' => $t->getId()], [], ['HTTP_ORIGIN' => 'http://localhost']);
         $this->client->request('GET', '/web');
         self::assertNotSame(200, $this->client->getResponse()->getStatusCode(), 'Konto ohne Login darf nicht hineinkommen');
+    }
+
+    /** Konten ohne Login erscheinen in keiner Nutzer-/Mail-Auswahl, nur in der Ansicht "Kunden ohne Login". */
+    public function testAccountsWithoutLoginAreHiddenFromLists(): void
+    {
+        $t     = $this->createTenant();
+        $admin = $this->createUser($t, 'admin', ['ROLE_PILOT', 'ROLE_FI', 'ROLE_SYSTEM_ADMIN']);
+        static::getContainer()->get(CustomerImporter::class)->import($t->getId(), self::proposal($admin->getId()), 'fsm-import');
+        $this->em->clear();
+        $guest = $this->em->getRepository(FresAccounts::class)->findOneBy(['clientid' => $t->getId(), 'username' => 'kunde-200']);
+        $cid   = $t->getId();
+
+        self::assertNotContains($guest->getId(), Users::GetAllUsersForListbox($this->em, $cid));
+        self::assertNotContains($guest->getId(), Users::GetAllUsersForMailListbox($this->em, $cid, Users::const_Buchungsmail));
+        self::assertNotContains($guest->getId(), array_column(Users::GetAllUsers($this->em, $cid), 'id'));
+        self::assertSame([], Users::GetUserlistByMailadresses($this->em, 'gast@example.org', $cid));
+        self::assertContains($admin->getId(), Users::GetAllUsersForListbox($this->em, $cid), 'Konto mit Login bleibt sichtbar');
+
+        $this->loginAs($this->em->find(FresAccounts::class, $admin->getId()));
+        foreach (['/web/nutzer', '/web/mailverteiler'] as $path) {
+            $this->client->request('GET', $path);
+            self::assertSame(200, $this->client->getResponse()->getStatusCode(), $path);
+            self::assertStringNotContainsString('Werft GmbH', (string) $this->client->getResponse()->getContent(), $path);
+        }
+        $this->client->request('GET', '/web/nutzer?anzeige=kunden');
+        $html = (string) $this->client->getResponse()->getContent();
+        self::assertStringContainsString('Werft GmbH', $html);
+        self::assertStringContainsString('Kundennr. 200', $html);
+        self::assertStringNotContainsString('Kundennr. 100', $html, 'Konto mit Login gehört nicht in die Kundenansicht');
     }
 
     /** Ein Konto eines anderen Mandanten wird abgelehnt, nichts wird angelegt. */
