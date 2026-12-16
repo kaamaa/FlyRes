@@ -5,8 +5,8 @@
   Pro Flug zwei Tabellenzeilen: die Hauptzeile (Zeiten, Strecke, Landungen) und eine aufklappbare Detailzeile
   (Datum, Flugart, Pilot, Lehrer, Rechnung an, Weiterflug, Bemerkung, Löschen). Alles steht in EINEM Formular
   (rows[n][…]) und wird gemeinsam gespeichert. Zeiten sind UTC (Bordbuch), im Feld „times" als „0905 0950".
-  Tasten im Zeitfeld: Enter = nächste Zeile, + = Abschnitt darunter, Entf (leeres Feld) = nicht geflogen,
-  Alt+N = Flug ohne Reservierung.
+  Tasten im Zeitfeld: Enter = nächste Zeile, + = Abschnitt darunter, Entf (Mac: fn ⌫, leeres Feld) = nicht geflogen,
+  Alt+N (Mac: ⌥ N) = Flug ohne Reservierung.
 #}
 {% extends 'modern/layout.html.twig' %}
 {% import 'modern/_pagehead.html.twig' as ph %}
@@ -157,9 +157,9 @@
       {% else %}
         <div class="fl-keys">
           <span>Zeiten aus dem Bordbuch in <b>UTC</b>: <kbd>0910 0958</kbd> <kbd>Enter</kbd> = übernehmen, weiter zur nächsten Zeile</span>
-          <span><kbd>Entf</kbd> im leeren Feld = nicht geflogen</span>
+          <span><span class="fl-delkey"><kbd>Entf</kbd></span> im leeren Feld = nicht geflogen</span>
           <span><kbd>+</kbd> = Abschnitt darunter</span>
-          <span><kbd>Alt</kbd>+<kbd>N</kbd> = Flug ohne Reservierung</span>
+          <span><span class="fl-altkey"><kbd>Alt</kbd>+<kbd>N</kbd></span> = Flug ohne Reservierung</span>
           <span>Gespeichert wird erst mit „Alles speichern“.</span>
         </div>
 
@@ -337,6 +337,11 @@
                 if (!tb.classList.contains('fl-noflight') && isOpen(tb)) setNoFlight(tb, 'Sonstiges');
               });
             });
+            /* Auf dem Mac heißt Alt „Wahltaste" (⌥), Entf ist fn + ⌫: Hinweise entsprechend anzeigen. */
+            if (/Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent)) {
+              Array.prototype.forEach.call(document.querySelectorAll('.fl-altkey'), function (el) { el.innerHTML = '<kbd>⌥</kbd> <kbd>N</kbd>'; });
+              Array.prototype.forEach.call(document.querySelectorAll('.fl-delkey'), function (el) { el.innerHTML = '<kbd>fn</kbd> <kbd>⌫</kbd>'; });
+            }
             var first = timeFields().filter(function (i) { return i.value === ''; })[0];
             if (first) first.focus({preventScroll: true});
           })();
