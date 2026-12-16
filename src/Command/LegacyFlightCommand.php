@@ -84,7 +84,7 @@ final class LegacyFlightCommand extends Command
             }
         }
 
-        $res  = $this->importer->run($cid, new FlightSource($src), $from, $cmp, $write, (string) $input->getOption('benutzer'), $fixed, $this->customerHints($cid));
+        $res  = $this->importer->run($cid, new FlightSource($src), $from, $cmp, $write, (string) $input->getOption('benutzer'), $fixed, FlightImporter::customerHints($this->projectDir . "/var/altsystem-import/kunden-{$cid}.json"));
         $file = $this->projectDir . "/var/altsystem-import/fluege-{$cid}.md";
         @mkdir(dirname($file), 0775, true);
         file_put_contents($file, self::report($res));
@@ -98,30 +98,6 @@ final class LegacyFlightCommand extends Command
             $res['write'] ? ' gespeichert' : ' (Probelauf: nicht gespeichert)'));
 
         return Command::SUCCESS;
-    }
-
-    /**
-     * Zweite Kundennummern derselben Person aus dem Kundenvorschlag (var/altsystem-import/kunden-<mandant>.json):
-     * „alt" mit genau einem Kandidaten-Konto bzw. „archiv", dessen gelöschtes Konto schon eine andere Nummer hat.
-     *
-     * @return array<string, int> Kundennummer => Konto-ID
-     */
-    private function customerHints(int $cid): array
-    {
-        $file = $this->projectDir . "/var/altsystem-import/kunden-{$cid}.json";
-        if (!is_file($file)) {
-            return [];
-        }
-        $out = [];
-        foreach (json_decode((string) file_get_contents($file), true)['customers'] ?? [] as $c) {
-            if ($c['status'] === 'alt' && count($c['kandidaten'] ?? []) === 1 && is_int($c['kandidaten'][0])) {
-                $out[(string) $c['knr']] = $c['kandidaten'][0];
-            } elseif ($c['status'] === 'archiv' && !empty($c['accountId'])) {
-                $out[(string) $c['knr']] = (int) $c['accountId'];
-            }
-        }
-
-        return $out;
     }
 
     /** Baut den Bericht (Markdown). Enthält Flugnummern, Daten und Kennungen, aber keine Namen von Piloten. */

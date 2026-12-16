@@ -4,6 +4,7 @@ namespace App\Tests\Integration;
 
 use App\Backup\BackupRunner;
 use App\Backup\BackupSettings;
+use App\Billing\InvoiceArchive;
 use App\Tests\DatabaseTestCase;
 use Symfony\Bundle\FrameworkBundle\Console\Application;
 use Symfony\Component\Console\Tester\CommandTester;
@@ -145,7 +146,14 @@ final class BackupCommandTest extends DatabaseTestCase
         touch($this->dir . '/fremd.txt');
 
         self::assertSame(0, $this->runBackup()->getStatusCode());
-        self::assertCount(5, $this->backups(), 'heute + 4 Tage');
+        // dazu bleibt je älterem Monat das letzte Backup (Monats-Backups, 10 Jahre)
+        $older = [];
+        for ($i = 5; $i <= 20; $i++) {
+            $older[] = 'flyres-db-' . date('Y-m-d', strtotime("-$i days")) . '_0200.sql.gz';
+        }
+        $months = array_unique(array_map(fn ($n) => substr($n, 10, 7), $older));
+        $monthly = count(array_diff($months, [date('Y-m'), date('Y-m', strtotime('-4 days'))]));
+        self::assertCount(5 + $monthly, $this->backups(), 'heute + 4 Tage + Monats-Backups älterer Monate');
         self::assertFileExists($this->dir . '/fremd.txt', 'fremde Dateien bleiben');
         self::assertFileExists($this->dir . '/flyres-db-' . date('Y-m-d', strtotime('-4 days')) . '_0200.sql.gz');
     }
@@ -175,6 +183,42 @@ final class BackupCommandTest extends DatabaseTestCase
         self::assertSame(0, $this->runBackup()->getStatusCode());
         self::assertEmailCount(1);
         self::assertStringContainsString('wieder OK', (string) self::getMailerMessage()->getSubject());
+    }
+
+    /** Das Backup prüft das Rechnungsarchiv: in Ordnung → Zeile im Bericht; verändert/fehlend → Alarm-Mail und Fehlercode. */
+    public function testArchiveCheckReportsAndAlarms(): void
+    {
+        $tenant = $this->createTenant('Archivverein');
+        $dir = static::getContainer()->getParameter('kernel.cache_dir') . '/invoices';
+        (new \Symfony\Component\Filesystem\Filesystem())->remove($dir);
+        $tmp = tempnam(sys_get_temp_dir(), 'inv');
+        file_put_contents($tmp, '%PDF-1.4 Testrechnung');
+        $archive = static::getContainer()->get(InvoiceArchive::class);
+        $f = $archive->store(InvoiceArchive::pathFor($tenant->getId(), new \DateTimeImmutable('2025-03-01'), 'R250001.pdf'), $tmp);
+        unlink($tmp);
+        $conn = static::getContainer()->get('doctrine.dbal.default_connection');
+        $insert = fn (string $nr, string $sha) => $conn->insert('fres_invoice', ['clientid' => $tenant->getId(), 'number' => $nr, 'doc_type' => 'R',
+            'invoice_date' => '2025-03-01', 'net_total' => '10.00', 'gross_total' => '11.90', 'pdf_path' => $f['path'],
+            'pdf_sha256' => $sha, 'pdf_bytes' => $f['bytes'], 'created_at' => '2026-12-16 10:00:00']);
+        $insert('250001', $f['sha256']);
+
+        $tester = $this->runBackup();
+        self::assertSame(0, $tester->getStatusCode(), $tester->getDisplay());
+        self::assertStringContainsString('Rechnungsarchiv: 1 Dateien', $tester->getDisplay());
+        self::assertStringContainsString('alle vollstaendig und unveraendert', $tester->getDisplay());
+
+        // zweiter Beleg zeigt auf dieselbe Datei, aber mit anderer Prüfsumme -> „verändert"
+        $insert('250002', str_repeat('0', 64));
+        self::ensureKernelShutdown();
+        $this->client = static::createClient();
+        $tester = $this->runBackup();
+        self::assertSame(1, $tester->getStatusCode());
+        self::assertStringContainsString('Rechnungsarchiv FEHLER', $tester->getErrorOutput());
+        self::assertStringContainsString('Beleg 250002, PDF: Inhalt verändert', $tester->getDisplay());
+        self::assertCount(1, $this->backups(), 'Datenbank-Backup trotzdem geschrieben');
+        $subjects = array_map(fn ($m) => (string) $m->getSubject(), self::getMailerMessages());
+        self::assertContains('FlyRes-Rechnungsarchiv FEHLER – ' . date('d.m.Y'), $subjects);
+        (new \Symfony\Component\Filesystem\Filesystem())->remove($dir);
     }
 
     public function testWeeklyModeIsQuietOnOkWhenReportWasSentThisWeek(): void

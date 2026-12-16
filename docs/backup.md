@@ -83,6 +83,26 @@ der Domain mitsichern und nach Dropbox gehen – so ist sie seit 2026-12 eingeri
 **Achtung bei wöchentlich/monatlich:** Läuft die Aufgabe gar nicht mehr, kann FlyRes das selbst nicht
 melden – das merkst du erst, wenn der Bericht ausbleibt. „Nur Fehler" in Plesk fängt Abstürze von PHP ab.
 
+## Rechnungsarchiv (ab 2026-12-16)
+
+Die Belege (Rechnungen, Stornos, Gutschriften …) stehen mit Kopf und Positionen in der Datenbank
+(`fres_invoice`, `fres_invoice_line`). Ihre **Dateien** (PDF, E-Rechnungs-XML) liegen nicht in der Datenbank,
+sondern im Rechnungsarchiv `var/invoices/<mandant>/<jahr>/` – eine Flysystem-Ablage (`invoices.storage`,
+`config/packages/flysystem.yaml`). Entschieden mit Martin am 2026-12-16.
+
+- **Nie überschreiben, nie löschen:** `App\Billing\InvoiceArchive` schreibt jede Datei genau einmal (erst als
+  Zwischendatei, Prüfsumme kontrollieren, dann umbenennen). Pfad, SHA-256 und Größe stehen am Beleg.
+- **Sicherung:** Der Ordner liegt im FlyRes-Ordner → die Plesk-Sicherung nimmt ihn mit nach Dropbox
+  (wie `var/backups`). Die Datenbank (mit Pfad und Prüfsumme) sichert `app:backup`.
+- **Tägliche Archivprüfung:** Nach jedem Backup prüft `app:backup` jede Belegdatei (vorhanden, Größe, SHA-256)
+  und meldet Dateien ohne Beleg. Fehler: Mail „FlyRes-Rechnungsarchiv FEHLER" (höchstens eine pro Tag, Einstellung
+  „Fehler sofort melden"), Fehlercode für Plesk; das Datenbank-Backup selbst gilt trotzdem als gelungen.
+  Abhilfe: die betroffene Datei aus der Plesk-Sicherung in Dropbox an denselben Pfad zurücklegen.
+- **Monats-Backups:** Neben dem eingestellten Zeitraum bleibt das letzte Datenbank-Backup jedes Monats
+  10 Jahre auf dem Server (`RetentionPolicy::MONTHLY_YEARS`).
+- **Später:** Objektspeicher mit Object Lock (z. B. deutscher S3-Anbieter) – nur der Adapter in
+  `flysystem.yaml` ändert sich, dazu einmal die Dateien kopieren.
+
 ## Wiederherstellen
 
 1. Datei holen: im Reiter Backup herunterladen, oder aus der Plesk-Sicherung in

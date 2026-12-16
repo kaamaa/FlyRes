@@ -48,10 +48,18 @@ final class BackupCommand extends Command
         }
 
         $result = $this->runner->run(BackupRunner::TRIGGER_PLAN, !$input->getOption('no-mail'), (bool) $input->getOption('bericht'));
-        if ($result['ok']) {
+        if ($result['ok'] && ($result['archive'] ?? null) === null) {
             $output->writeln($result['lines']);
 
             return Command::SUCCESS;
+        }
+        if ($result['ok']) {
+            // Backup gut, Rechnungsarchiv nicht: ebenfalls Fehlercode, damit auch Plesk meldet
+            $err = $output instanceof ConsoleOutputInterface ? $output->getErrorOutput() : $output;
+            $err->writeln('<error>Rechnungsarchiv FEHLER: ' . $result['archive'] . '</error>');
+            $output->writeln($result['lines']);
+
+            return Command::FAILURE;
         }
         // auf den Fehlerkanal, damit Plesk ("Benachrichtigen: Nur Fehler") ebenfalls meldet
         $err = $output instanceof ConsoleOutputInterface ? $output->getErrorOutput() : $output;

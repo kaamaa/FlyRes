@@ -1,0 +1,90 @@
+{# Abrechnung → Rechnungen → ein Beleg: Anschrift, Positionen, Summen, Dateien. Nur Recht BILLING. #}
+{% extends 'modern/layout.html.twig' %}
+{% import 'modern/_pagehead.html.twig' as ph %}
+{% import 'modern/_icons.html.twig' as icon %}
+
+{% block title %}{{ types[inv.doc_type] }} {{ inv.number }} – FlyRes{% endblock %}
+{% block pagehead %}{% endblock %}
+
+{% block content %}
+  {{ ph.tabs([{label: 'Rechnungen', icon: 'file', href: path('modern_invoices')},
+              {label: types[inv.doc_type] ~ ' ' ~ inv.number, icon: 'file', active: true, href: path('modern_invoice_show', {id: inv.id})}]) }}
+
+  <style>
+    .iv-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:14px 28px;margin-bottom:18px;}
+    .iv-lab{font-size:12px;font-weight:700;color:var(--fr-mut);text-transform:uppercase;letter-spacing:.3px;margin-bottom:3px;}
+    .iv-table td,.iv-table th{vertical-align:top;}
+    .iv-table td.num,.iv-table th.num{white-space:nowrap;}
+    .iv-sum td{font-weight:700;border-top:2px solid var(--fr-line);}
+    .iv-mut{color:var(--fr-mut);}
+  </style>
+
+  <div class="fr-panel">
+    <div class="fr-pactions">
+      <a class="fr-btn" href="{{ path('modern_invoices') }}">{{ icon.ic('chevleft') }} Zur Liste</a>
+      {% if inv.pdf_path %}<a class="fr-btn" href="{{ path('modern_invoice_file', {id: inv.id, kind: 'pdf'}) }}" target="_blank" rel="noopener">{{ icon.ic('file') }} PDF öffnen</a>{% endif %}
+      {% if inv.xml_path %}<a class="fr-btn" href="{{ path('modern_invoice_file', {id: inv.id, kind: 'xml'}) }}">{{ icon.ic('download') }} E-Rechnung (XML)</a>{% endif %}
+    </div>
+
+    <div class="fr-pbody">
+      <div class="fr-msg" style="margin:0 0 14px;">
+        Aus dem Altsystem übernommen{% if not inv.pdf_path %} – zu diesem Beleg gibt es kein PDF, du siehst hier die gespeicherten Daten{% endif %}.
+        {% for c in cancelledBy %}<br>Storniert durch <a href="{{ path('modern_invoice_show', {id: c.id}) }}">{{ types[c.doc_type] }} {{ c.number }}</a> vom {{ c.invoice_date|date('d.m.Y') }}.{% endfor %}
+        {% for c in cancels %}<br>Hebt <a href="{{ path('modern_invoice_show', {id: c.id}) }}">{{ types[c.doc_type] }} {{ c.number }}</a> vom {{ c.invoice_date|date('d.m.Y') }} auf.{% endfor %}
+        {% if inv.cancels_number and not cancels %}<br>Hebt Beleg {{ inv.cancels_number }} auf.{% endif %}
+      </div>
+
+      <div class="iv-grid">
+        <div>
+          <div class="iv-lab">Empfänger</div>
+          {% if inv.salutation %}{{ inv.salutation }}<br>{% endif %}
+          {{ inv.name1 }}{% if inv.name2 %}<br>{{ inv.name2 }}{% endif %}
+          {% if inv.attention %}<br>z. Hd. {{ inv.attention }}{% endif %}
+          {% if inv.street %}<br>{{ inv.street }}{% endif %}
+          {% if inv.zip or inv.city %}<br>{{ inv.zip }} {{ inv.city }}{% endif %}
+          {% if inv.country and inv.country != 'D' %}<br>{{ inv.country }}{% endif %}
+        </div>
+        <div>
+          <div class="iv-lab">Beleg</div>
+          {{ types[inv.doc_type] }} {{ inv.number }} vom {{ inv.invoice_date|date('d.m.Y') }}
+          {% if inv.title %}<br>{{ inv.title }}{% endif %}
+          {% if inv.subject %}<br><span class="iv-mut">{{ inv.subject }}</span>{% endif %}
+        </div>
+        <div>
+          <div class="iv-lab">Kundenkonto</div>
+          {% if account %}{{ account.firstname }} {{ account.lastname }}{% else %}<span class="fr-ltag amber">ohne Konto</span>{% endif %}
+          {% if inv.legacy_customer_number %}<br><span class="iv-mut">Kundennummer im Altsystem: {{ inv.legacy_customer_number }}</span>{% endif %}
+        </div>
+      </div>
+
+      <div style="overflow-x:auto;">
+      <table class="fr-dtable iv-table">
+        <thead><tr><th>Pos.</th><th>Datum</th><th>Leistung</th><th class="num">Menge</th><th class="num">Einzelpreis</th><th class="num">Rabatt</th><th class="num">MwSt</th><th class="num">netto</th></tr></thead>
+        <tbody>
+        {% for l in lines %}
+          <tr>
+            <td>{{ l.position }}</td>
+            <td>{{ l.service_date ? l.service_date|date('d.m.Y') : '' }}</td>
+            <td>{{ l.text1 }}{% if l.text2 %}<br><span class="iv-mut">{{ l.text2 }}</span>{% endif %}
+              {% if l.aircraft or l.legacy_flight_no %}<br><span class="iv-mut">{{ kinds[l.kind]|default(l.kind) }}{% if l.aircraft %} · {{ l.aircraft }}{% endif %}{% if l.legacy_flight_no %} · Flug {{ l.legacy_flight_no }}{% endif %}</span>{% endif %}</td>
+            <td class="num">{{ l.quantity is not null ? l.quantity|number_format(l.quantity == l.quantity|round ? 0 : 2, ',', '.') : '' }} {{ l.unit }}</td>
+            <td class="num">{{ l.unit_price is not null ? l.unit_price|number_format(l.unit != 'Min.' ? 2 : 4, ',', '.') : '' }}</td>
+            <td class="num">{{ l.discount_pct and l.discount_pct != 0 ? l.discount_pct|number_format(0) ~ ' %' : '' }}</td>
+            <td class="num">{{ l.vat_rate is not null ? l.vat_rate|number_format(0) ~ ' %' : '' }}</td>
+            <td class="num">{{ l.net|number_format(2, ',', '.') }}</td>
+          </tr>
+        {% else %}
+          <tr><td colspan="8" class="iv-mut">Keine Positionen gespeichert.</td></tr>
+        {% endfor %}
+        </tbody>
+        <tfoot>
+          <tr class="iv-sum"><td colspan="7">Summe netto</td><td class="num">{{ inv.net_total|number_format(2, ',', '.') }}</td></tr>
+          {% for rate, net in vat %}{% if rate != '0' %}<tr><td colspan="7" class="iv-mut">enthält Positionen mit {{ rate }} % MwSt (netto {{ net|number_format(2, ',', '.') }})</td><td></td></tr>{% endif %}{% endfor %}
+          <tr class="iv-sum"><td colspan="7">Summe brutto</td><td class="num">{{ inv.gross_total|number_format(2, ',', '.') }}</td></tr>
+        </tfoot>
+      </table>
+      </div>
+      {% if inv.doc_type == 'T' %}<p class="iv-mut" style="margin-top:8px;">Beim Storno zeigt das Altsystem die Positionen der aufgehobenen Rechnung; maßgeblich ist die Summe oben.</p>{% endif %}
+    </div>
+  </div>
+{% endblock %}

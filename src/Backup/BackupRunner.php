@@ -2,6 +2,7 @@
 
 namespace App\Backup;
 
+use App\Billing\InvoiceArchiveCheck;
 use App\Service\AuditLogger;
 use Doctrine\DBAL\Connection;
 use Symfony\Component\DependencyInjection\Attribute\Autowire;
@@ -15,8 +16,11 @@ use Symfony\Component\Mime\Email;
  * 1. Ganze Datenbank exportieren (SqlDumper), komprimieren, als flyres-db-YYYY-MM-DD_HHMMSS.sql.gz in den
  *    Backup-Ordner auf dem Server legen (var/backups). Erst unter einem Zwischennamen schreiben und
  *    pruefen, dann in einem Schritt umbenennen – die Plesk-Sicherung sieht so nie eine halbe Datei.
- * 2. Aeltere Backups nach RetentionPolicy loeschen (Anzahl Tage im System-Bereich).
- * 3. Lauf vermerken (BackupLog) und je nach Einstellung Mail schicken (nur bei Laeufen nach Zeitplan).
+ * 2. Aeltere Backups nach RetentionPolicy loeschen (Zeitraum im System-Bereich; das letzte Backup jedes
+ *    Monats bleibt 10 Jahre).
+ * 3. Rechnungsarchiv pruefen (InvoiceArchiveCheck): jede Belegdatei vorhanden, Pruefsumme stimmt.
+ *    Ein Fehler dort laesst das Backup gelingen, meldet sich aber sofort per Mail (eigener Betreff).
+ * 4. Lauf vermerken (BackupLog) und je nach Einstellung Mail schicken (nur bei Laeufen nach Zeitplan).
  * Nach Dropbox bringt die Dateien die Plesk-Datensicherung, die den FlyRes-Ordner ohnehin mitsichert.
  */
 final class BackupRunner
@@ -32,12 +36,14 @@ final class BackupRunner
         private readonly AuditLogger $audit,
         private readonly BackupSettings $settings,
         private readonly BackupLog $log,
+        private readonly InvoiceArchiveCheck $archiveCheck,
         #[Autowire('%mail_from%')] private readonly string $mailFrom,
         #[Autowire('%app.backup_dir%')] private readonly string $dir,
         #[Autowire('%kernel.project_dir%/var/backup-tmp')] private readonly string $lockDir,
     ) {
     }
 
+    /** Liefert den Backup-Ordner. */
     public function dir(): string
     {
         return $this->dir;
@@ -148,14 +154,18 @@ final class BackupRunner
             foreach ($delete as $old) {
                 @unlink($this->dir . '/' . $old);
             }
-            $lines[] = sprintf('Aufbewahrung %s: %d Backups auf dem Server, %d alte geloescht',
-                BackupSettings::keepLabel($amount, $unit), count($names) - count($delete), count($delete));
+            $lines[] = sprintf('Aufbewahrung %s (dazu je Monat das letzte Backup fuer %d Jahre): %d Backups auf dem Server, %d alte geloescht',
+                BackupSettings::keepLabel($amount, $unit), RetentionPolicy::MONTHLY_YEARS, count($names) - count($delete), count($delete));
+
+            // 3. Rechnungsarchiv pruefen
+            [$archiveLines, $archiveError] = $this->checkArchive();
+            $lines = array_merge($lines, $archiveLines);
             $lines[] = sprintf('Dauer: %.1f s · Ablage: %s (kommt mit der Plesk-Sicherung nach Dropbox)', microtime(true) - $started, $this->dir);
 
             $this->audit->log('backup.run', ['ok' => true, 'file' => $name, 'bytes' => $bytes, 'trigger' => $trigger], 'app:backup');
-            $this->record($trigger, true, $bytes, $name, null, $lines, $mail, $forceReport);
+            $lines = array_merge($lines, $this->record($trigger, true, $bytes, $name, null, $lines, $mail, $forceReport, $archiveError));
 
-            return ['ok' => true, 'lines' => $lines, 'error' => null, 'file' => $name];
+            return ['ok' => true, 'lines' => $lines, 'error' => null, 'file' => $name, 'archive' => $archiveError];
         } catch (\Throwable $e) {
             $msg = $e->getMessage();
             try {
@@ -164,7 +174,7 @@ final class BackupRunner
             }
             $lines = array_merge($lines, $this->record($trigger, false, 0, null, $msg, $lines, $mail, $forceReport));
 
-            return ['ok' => false, 'lines' => $lines, 'error' => $msg, 'file' => null];
+            return ['ok' => false, 'lines' => $lines, 'error' => $msg, 'file' => null, 'archive' => null];
         } finally {
             if ($part !== null && is_file($part)) {
                 @unlink($part);
@@ -174,6 +184,32 @@ final class BackupRunner
                 fclose($lock);
             }
         }
+    }
+
+    /**
+     * Prueft das Rechnungsarchiv.
+     * @return array{0: list<string>, 1: ?string} Zeilen fuer den Bericht, Fehlertext (null = alles in Ordnung)
+     */
+    private function checkArchive(): array
+    {
+        try {
+            $r = $this->archiveCheck->run();
+        } catch (\Throwable $e) {
+            return [['Rechnungsarchiv: Pruefung FEHLGESCHLAGEN – ' . $e->getMessage()], 'Pruefung fehlgeschlagen: ' . $e->getMessage()];
+        }
+        $lines = [sprintf('Rechnungsarchiv: %d Dateien (%s) geprueft, %s', $r['files'], self::mb($r['bytes']),
+            $r['problems'] ? count($r['problems']) . ' FEHLER' : 'alle vollstaendig und unveraendert')];
+        foreach (array_slice($r['problems'], 0, 50) as $p) {
+            $lines[] = '  ' . $p;
+        }
+        if (count($r['problems']) > 50) {
+            $lines[] = '  … und ' . (count($r['problems']) - 50) . ' weitere';
+        }
+        if ($r['unknown']) {
+            $lines[] = sprintf('Rechnungsarchiv: %d Dateien ohne Beleg in der Datenbank (z. B. %s)', count($r['unknown']), implode(', ', array_slice($r['unknown'], 0, 3)));
+        }
+
+        return [$lines, $r['problems'] ? count($r['problems']) . ' Belegdateien fehlen oder sind veraendert' : null];
     }
 
     /**
@@ -198,6 +234,7 @@ final class BackupRunner
         return $this->log->load();
     }
 
+    /** Liest die Backup-Einstellungen aus der Datenbank. */
     private function readSettings(): array
     {
         return [
@@ -214,15 +251,16 @@ final class BackupRunner
      *  - Fehler + "Fehler sofort melden"         -> Fehler-Mail (hoechstens eine pro Tag)
      *  - wieder OK nach Fehler + "sofort melden" -> Entwarnung
      *  - Bericht faellig (daily/weekly/monthly) -> Bericht ueber alle Laeufe seit dem letzten Bericht
+     *  - Rechnungsarchiv fehlerhaft + "sofort melden" -> Archiv-Alarm (hoechstens einer pro Tag)
      * Treffen mehrere zusammen, geht EINE Mail raus.
      * @return list<string> Hinweise fuer die Ausgabe
      */
-    private function record(string $trigger, bool $ok, int $bytes, ?string $file, ?string $error, array $details, bool $mail, bool $forceReport): array
+    private function record(string $trigger, bool $ok, int $bytes, ?string $file, ?string $error, array $details, bool $mail, bool $forceReport, ?string $archiveError = null): array
     {
         $state = $this->log->load();
         $plan  = array_values(array_filter($state['runs'], fn ($r) => ($r['trigger'] ?? self::TRIGGER_PLAN) === self::TRIGGER_PLAN));
         $prevOk = $plan ? (bool) end($plan)['ok'] : true;
-        $state['runs'][] = ['at' => date('Y-m-d H:i'), 'ok' => $ok, 'bytes' => $bytes, 'error' => $error, 'trigger' => $trigger, 'file' => $file];
+        $state['runs'][] = ['at' => date('Y-m-d H:i'), 'ok' => $ok, 'bytes' => $bytes, 'error' => $error, 'trigger' => $trigger, 'file' => $file, 'archive' => $archiveError];
         $state['runs']   = array_slice($state['runs'], -200);
 
         try {
@@ -239,8 +277,14 @@ final class BackupRunner
             $reportDue = $forceReport || self::reportDue($mode, $state['lastReport'] ?? null, new \DateTimeImmutable());
             $alarm     = $isPlan && !$ok && $reportErrors && ($state['lastAlarm'] ?? '') !== date('Y-m-d');
             $recovered = $isPlan && $ok && !$prevOk && $reportErrors;
+            $archAlarm = $isPlan && $archiveError !== null && $reportErrors && ($state['lastArchiveAlarm'] ?? '') !== date('Y-m-d');
 
             $parts = [];
+            if ($archAlarm) {
+                $parts[] = "ACHTUNG Rechnungsarchiv: " . $archiveError . ".\n\nDas Datenbank-Backup selbst ist in Ordnung."
+                    . "\nBitte sofort klaeren – fehlende Dateien aus der Plesk-Sicherung (Dropbox) zurueckholen, docs/backup.md (Rechnungsarchiv).\n\n"
+                    . implode("\n", $details);
+            }
             if ($alarm) {
                 $parts[] = "Das Backup ist NICHT durchgelaufen.\n\nFehler: " . $error
                     . ($details ? "\n\nBis dahin erledigt:\n" . implode("\n", $details) : '')
@@ -248,17 +292,18 @@ final class BackupRunner
                     . "\nHinweise zur Fehlersuche: docs/backup.md (Abschnitt Fehlersuche)";
             } elseif ($recovered) {
                 $parts[] = "Entwarnung: Das Backup laeuft wieder.\n\n" . implode("\n", $details);
-            } elseif ($reportDue && $ok) {
+            } elseif ($reportDue && $ok && !$archAlarm) {
                 $parts[] = "Letzter Lauf:\n" . implode("\n", $details);
             }
             if ($reportDue) {
                 $parts[] = self::summary($state['runs'], $state['lastReport'] ?? null);
             }
 
-            if ($alarm || $recovered || $reportDue) {
+            if ($alarm || $recovered || $reportDue || $archAlarm) {
                 $label   = ['daily' => 'Tagesbericht', 'weekly' => 'Wochenbericht', 'monthly' => 'Monatsbericht', 'off' => 'Bericht'][$mode];
                 $subject = match (true) {
                     !$ok       => 'FlyRes-Backup FEHLGESCHLAGEN – ' . date('d.m.Y'),
+                    $archAlarm => 'FlyRes-Rechnungsarchiv FEHLER – ' . date('d.m.Y'),
                     $recovered => 'FlyRes-Backup wieder OK – ' . date('d.m.Y'),
                     default    => 'FlyRes-Backup OK – ' . $label . ' ' . date('d.m.Y'),
                 };
@@ -271,6 +316,9 @@ final class BackupRunner
                 }
                 if ($sent && $alarm) {
                     $state['lastAlarm'] = date('Y-m-d');
+                }
+                if ($sent && $archAlarm) {
+                    $state['lastArchiveAlarm'] = date('Y-m-d');
                 }
             }
         }

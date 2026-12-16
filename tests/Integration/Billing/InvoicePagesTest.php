@@ -1,0 +1,119 @@
+<?php
+
+namespace App\Tests\Integration\Billing;
+
+use App\Billing\InvoiceArchive;
+use App\Entity\Billing\ClientBilling;
+use App\Entity\FresAccounts;
+use App\Entity\FresClient;
+use App\Tests\DatabaseTestCase;
+use Symfony\Component\Filesystem\Filesystem;
+
+/**
+ * Seite „Abrechnung → Rechnungen": nur für System-Admins mit eingeschalteter Abrechnung; Liste, Filter, Ansicht,
+ * PDF aus dem Rechnungsarchiv; Kunden (auch der Rechnungsempfänger) sehen noch nichts; Mandantentrennung.
+ */
+final class InvoicePagesTest extends DatabaseTestCase
+{
+    private FresClient $tenant;
+    private FresAccounts $admin;
+    private FresAccounts $pilot;
+    private int $invoiceId;
+    private string $archiveDir;
+
+    /** Mandant mit Abrechnung, eine Rechnung des Piloten mit PDF und eine ältere ohne PDF. */
+    protected function setUp(): void
+    {
+        parent::setUp();
+        $this->tenant = $this->createTenant();
+        $cid = $this->tenant->getId();
+        $this->admin = $this->createUser($this->tenant, 'sysadmin', ['ROLE_SYSTEM_ADMIN']);
+        $this->pilot = $this->createUser($this->tenant, 'pilot');
+        $this->em->persist((new ClientBilling($cid))->setEnabled(true)->touchBy('test'));
+        $this->em->flush();
+
+        $this->archiveDir = static::getContainer()->getParameter('kernel.cache_dir') . '/invoices';
+        (new Filesystem())->remove($this->archiveDir);
+        $tmp = tempnam(sys_get_temp_dir(), 'inv');
+        file_put_contents($tmp, '%PDF-1.4 Rechnung 260001');
+        $f = static::getContainer()->get(InvoiceArchive::class)->store(InvoiceArchive::pathFor($cid, new \DateTimeImmutable('2026-03-10'), 'R260001.pdf'), $tmp);
+        unlink($tmp);
+
+        $conn = $this->em->getConnection();
+        $conn->insert('fres_invoice', ['clientid' => $cid, 'number' => '260001', 'doc_type' => 'R', 'invoice_date' => '2026-03-10',
+            'account_id' => $this->pilot->getId(), 'name1' => 'Pilot Rechnungsempfänger', 'city' => 'Worms', 'net_total' => '100.00', 'gross_total' => '119.00',
+            'pdf_path' => $f['path'], 'pdf_sha256' => $f['sha256'], 'pdf_bytes' => $f['bytes'], 'created_at' => '2026-12-16 10:00:00']);
+        $this->invoiceId = (int) $conn->lastInsertId();
+        $conn->insert('fres_invoice_line', ['invoice_id' => $this->invoiceId, 'position' => 1, 'kind' => 'F1', 'text1' => 'Flugzeit Charter',
+            'quantity' => '60', 'unit' => 'Min.', 'unit_price' => '1.66667', 'vat_rate' => '19.00', 'net' => '100.00']);
+        $conn->insert('fres_invoice', ['clientid' => $cid, 'number' => '150007', 'doc_type' => 'G', 'invoice_date' => '2015-01-10',
+            'name1' => 'Alter Kunde', 'net_total' => '-50.00', 'gross_total' => '-59.50', 'legacy_customer_number' => '4711', 'created_at' => '2026-12-16 10:00:00']);
+    }
+
+    /** Räumt das Test-Archiv weg. */
+    protected function tearDown(): void
+    {
+        (new Filesystem())->remove($this->archiveDir);
+        parent::tearDown();
+    }
+
+    /** Admin: Menüpunkt, Liste mit Filtern, Ansicht, PDF; XML fehlt → 404. */
+    public function testAdminSeesListDetailAndPdf(): void
+    {
+        $this->loginAs($this->admin);
+        $crawler = $this->client->request('GET', '/web/abrechnung/rechnungen');
+        self::assertResponseIsSuccessful();
+        self::assertCount(1, $crawler->filter('a.fr-nav[href="/web/abrechnung/rechnungen"]'), 'Menüpunkt für Admins');
+        $html = (string) $this->client->getResponse()->getContent();
+        self::assertStringContainsString('260001', $html);
+        self::assertStringContainsString('150007', $html);
+        self::assertStringContainsString('ohne Konto', $html);
+
+        $this->client->request('GET', '/web/abrechnung/rechnungen?jahr=2015');
+        $html = (string) $this->client->getResponse()->getContent();
+        self::assertStringContainsString('150007', $html);
+        self::assertStringNotContainsString('>260001<', $html);
+        $this->client->request('GET', '/web/abrechnung/rechnungen?q=Worms');
+        self::assertStringNotContainsString('150007', (string) $this->client->getResponse()->getContent());
+
+        $this->client->request('GET', '/web/abrechnung/rechnungen/' . $this->invoiceId);
+        self::assertResponseIsSuccessful();
+        $html = (string) $this->client->getResponse()->getContent();
+        self::assertStringContainsString('Flugzeit Charter', $html);
+        self::assertStringContainsString('PDF öffnen', $html);
+
+        $this->client->request('GET', '/web/abrechnung/rechnungen/' . $this->invoiceId . '/pdf');
+        self::assertResponseIsSuccessful();
+        self::assertSame('application/pdf', $this->client->getResponse()->headers->get('Content-Type'));
+        self::assertStringContainsString('inline', (string) $this->client->getResponse()->headers->get('Content-Disposition'));
+        $this->client->request('GET', '/web/abrechnung/rechnungen/' . $this->invoiceId . '/xml');
+        self::assertResponseStatusCodeSame(404);
+    }
+
+    /** Der Rechnungsempfänger selbst (Pilot) sieht noch nichts: kein Menüpunkt, 403 auf Liste, Beleg und PDF. */
+    public function testCustomersCannotSeeInvoicesYet(): void
+    {
+        $this->loginAs($this->pilot);
+        $crawler = $this->client->request('GET', '/web');
+        self::assertCount(0, $crawler->filter('a[href="/web/abrechnung/rechnungen"]'), 'kein Menüpunkt für Kunden');
+        foreach (['', '/' . $this->invoiceId, '/' . $this->invoiceId . '/pdf'] as $p) {
+            $this->client->request('GET', '/web/abrechnung/rechnungen' . $p);
+            self::assertResponseStatusCodeSame(403, $p);
+        }
+    }
+
+    /** Admin eines anderen Mandanten findet den Beleg nicht. */
+    public function testOtherTenantGets404(): void
+    {
+        $other = $this->createTenant('Anderer Verein');
+        $this->em->persist((new ClientBilling($other->getId()))->setEnabled(true)->touchBy('test'));
+        $this->em->flush();
+        $this->loginAs($this->createUser($other, 'fremdadmin', ['ROLE_SYSTEM_ADMIN']));
+        $this->client->request('GET', '/web/abrechnung/rechnungen');
+        self::assertStringNotContainsString('260001', (string) $this->client->getResponse()->getContent());
+        foreach (['/' . $this->invoiceId, '/' . $this->invoiceId . '/pdf'] as $p) {
+            $this->client->request('GET', '/web/abrechnung/rechnungen' . $p);
+            self::assertResponseStatusCodeSame(404, $p);
+        }
+    }
+}

@@ -1,0 +1,79 @@
+{# Abrechnung → Rechnungen: Belegarchiv (zunächst Altsystem-Belege), Liste mit Filtern. Nur Recht BILLING. #}
+{% extends 'modern/layout.html.twig' %}
+{% import 'modern/_pagehead.html.twig' as ph %}
+{% import 'modern/_icons.html.twig' as icon %}
+
+{% block title %}Rechnungen – FlyRes{% endblock %}
+{% block pagehead %}{% endblock %}
+
+{% block content %}
+  {{ ph.tabs([{label: 'Rechnungen', icon: 'file', active: true, href: path('modern_invoices')}]) }}
+
+  <style>
+    .iv-table td,.iv-table th{white-space:nowrap;}
+    .iv-pill{display:inline-block;font-size:11px;font-weight:700;border-radius:20px;padding:2px 8px;background:#eef1f4;color:#566270;}
+    .iv-pill.T{background:#fde7e7;color:#b42323;} .iv-pill.G{background:#f3eefc;color:#5b3d99;} .iv-pill.B{background:#e3f6ea;color:#17733f;}
+    .iv-files a{margin-right:6px;font-size:12px;font-weight:700;}
+    .iv-pager{display:flex;gap:8px;align-items:center;margin-top:14px;}
+    .iv-mut{color:var(--fr-mut);}
+  </style>
+
+  <div class="fr-panel">
+    <form class="fr-phead" method="get" action="{{ path('modern_invoices') }}">
+      <label class="fr-fl">Jahr
+        <select name="jahr" onchange="this.form.submit()">
+          <option value="">alle</option>
+          {% for y in years %}<option value="{{ y }}" {{ year == y ~ '' ? 'selected' : '' }}>{{ y }}</option>{% endfor %}
+        </select>
+      </label>
+      <label class="fr-fl">Art
+        <select name="art" onchange="this.form.submit()">
+          <option value="">alle</option>
+          {% for k, l in types %}<option value="{{ k }}" {{ type == k ? 'selected' : '' }}>{{ l }}</option>{% endfor %}
+        </select>
+      </label>
+      <div class="fr-searchwrap">{{ icon.ic('search') }}<input class="fr-search" type="search" name="q" value="{{ search }}" placeholder="Nummer, Name, Ort, Kundennummer …"></div>
+    </form>
+
+    <div class="fr-pbody">
+      <div class="fr-msg" style="margin:0 0 14px;">
+        Hier findest du alle Belege aus dem Altsystem: {{ total|number_format(0, ',', '.') }} Treffer, zusammen
+        {{ totalGross|number_format(2, ',', '.') }} € brutto. Ab 2024 gibt es das Original-PDF, ältere Belege zeigt FlyRes aus den
+        gespeicherten Daten. Kunden sehen ihre Rechnungen noch nicht – das schalten wir später frei.
+      </div>
+      {% if rows %}
+      <div style="overflow-x:auto;">
+      <table class="fr-dtable iv-table">
+        <thead><tr><th>Nummer</th><th>Art</th><th>Datum</th><th>Empfänger</th><th>Konto</th><th class="num">netto</th><th class="num">brutto</th><th>Dateien</th></tr></thead>
+        <tbody>
+        {% for r in rows %}
+          <tr>
+            <td><a href="{{ path('modern_invoice_show', {id: r.id}) }}"><b>{{ r.number }}</b></a></td>
+            <td><span class="iv-pill {{ r.doc_type }}">{{ types[r.doc_type] }}</span></td>
+            <td>{{ r.invoice_date|date('d.m.Y') }}</td>
+            <td>{{ r.name1 }}{% if r.name2 %} <span class="iv-mut">· {{ r.name2 }}</span>{% endif %}{% if r.city %} <span class="iv-mut">· {{ r.city }}</span>{% endif %}</td>
+            <td>{% if r.account_id %}{{ r.firstname }} {{ r.lastname }}{% else %}<span class="fr-ltag amber" title="Altsystem-Kundennummer {{ r.legacy_customer_number }}">ohne Konto</span>{% endif %}</td>
+            <td class="num">{{ r.net_total|number_format(2, ',', '.') }}</td>
+            <td class="num"><b>{{ r.gross_total|number_format(2, ',', '.') }}</b></td>
+            <td class="iv-files">
+              {% if r.has_pdf %}<a href="{{ path('modern_invoice_file', {id: r.id, kind: 'pdf'}) }}" target="_blank" rel="noopener">PDF</a>{% endif %}
+              {% if r.has_xml %}<a href="{{ path('modern_invoice_file', {id: r.id, kind: 'xml'}) }}">XML</a>{% endif %}
+            </td>
+          </tr>
+        {% endfor %}
+        </tbody>
+      </table>
+      </div>
+      {% if pages > 1 %}
+      <div class="iv-pager">
+        {% if page > 1 %}<a class="fr-btn" href="{{ path('modern_invoices', app.request.query.all|merge({seite: page - 1})) }}" aria-label="Seite davor">{{ icon.ic('chevleft') }}</a>{% endif %}
+        <span>Seite {{ page }} von {{ pages }}</span>
+        {% if page < pages %}<a class="fr-btn" href="{{ path('modern_invoices', app.request.query.all|merge({seite: page + 1})) }}" aria-label="Seite danach" style="transform:scaleX(-1)">{{ icon.ic('chevleft') }}</a>{% endif %}
+      </div>
+      {% endif %}
+      {% else %}
+        <p class="iv-mut">Keine Belege gefunden{% if search or year or type %} – probier es mit anderen Filtern{% endif %}.</p>
+      {% endif %}
+    </div>
+  </div>
+{% endblock %}

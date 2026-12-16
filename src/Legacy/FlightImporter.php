@@ -53,14 +53,7 @@ final class FlightImporter
     public function run(int $cid, FlightSource $src, string $from, string $compareFrom, bool $write, string $user, array $fixedInstructors = [], array $customerHints = []): array
     {
         $aircraft   = $this->aircraftIds($cid);
-        $customers  = $this->customerIds($cid);
-        $aliases    = self::aliasCustomers($customers, $src->customerNames());
-        foreach ($customerHints as $knr => $acc) {
-            if (!isset($customers[(string) $knr])) {
-                $customers[(string) $knr] = (int) $acc;
-                $aliases++;
-            }
-        }
+        [$customers, $aliases] = $this->customerMap($cid, $src, $customerHints);
         $types      = [];
         foreach ($this->data->flightTypes($cid) as $t) {
             $types[strtoupper($t->getCode())] = $t;
@@ -585,6 +578,49 @@ final class FlightImporter
         $out = [];
         foreach ($this->em->getConnection()->fetchAllAssociative('SELECT id, kennung FROM FRes_aircraft WHERE clientid = ? AND is_deleted = 0', [$cid]) as $a) {
             $out[strtoupper(preg_replace('/^D-/i', '', trim((string) $a['kennung'])))] = (int) $a['id'];
+        }
+
+        return $out;
+    }
+
+    /**
+     * Altsystem-Kundennummer => Konto-ID, ergänzt um zweite Nummern derselben Person (gleicher Name bzw. Kundenvorschlag).
+     * Auch für die Belegübernahme genutzt.
+     * @param array<string,int> $customerHints Kundennummer => Konto-ID aus dem Kundenvorschlag
+     * @return array{0: array<string,int>, 1: int} Zuordnung und Anzahl ergänzter Nummern
+     */
+    public function customerMap(int $cid, FlightSource $src, array $customerHints): array
+    {
+        $customers = $this->customerIds($cid);
+        $aliases   = self::aliasCustomers($customers, $src->customerNames());
+        foreach ($customerHints as $knr => $acc) {
+            if (!isset($customers[(string) $knr])) {
+                $customers[(string) $knr] = (int) $acc;
+                $aliases++;
+            }
+        }
+
+        return [$customers, $aliases];
+    }
+
+    /**
+     * Zweite Kundennummern derselben Person aus dem Kundenvorschlag (var/altsystem-import/kunden-<mandant>.json):
+     * „alt" mit genau einem Kandidaten-Konto bzw. „archiv", dessen gelöschtes Konto schon eine andere Nummer hat.
+     *
+     * @return array<string, int> Kundennummer => Konto-ID
+     */
+    public static function customerHints(string $file): array
+    {
+        if (!is_file($file)) {
+            return [];
+        }
+        $out = [];
+        foreach (json_decode((string) file_get_contents($file), true)['customers'] ?? [] as $c) {
+            if ($c['status'] === 'alt' && count($c['kandidaten'] ?? []) === 1 && is_int($c['kandidaten'][0])) {
+                $out[(string) $c['knr']] = $c['kandidaten'][0];
+            } elseif ($c['status'] === 'archiv' && !empty($c['accountId'])) {
+                $out[(string) $c['knr']] = (int) $c['accountId'];
+            }
         }
 
         return $out;

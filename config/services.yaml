@@ -27,6 +27,8 @@ parameters:
     # Ablage der Datenbank-Backups auf dem Server (app:backup, docs/backup.md). Liegt im FlyRes-Ordner,
     # damit die Plesk-Datensicherung sie mit nach Dropbox nimmt.
     app.backup_dir: '%kernel.project_dir%/var/backups'
+    # Rechnungsarchiv (PDF/XML der Belege), Flysystem-Ablage invoices.storage (config/packages/flysystem.yaml).
+    app.invoice_dir: '%kernel.project_dir%/var/invoices'
 
 services:
     # default configuration for services in *this* file

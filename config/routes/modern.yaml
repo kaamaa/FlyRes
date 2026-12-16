@@ -459,3 +459,21 @@ modern_flights:
     path: /web/abrechnung/fluege
     controller: App\Controller\BillingFlightLogController::flights
     methods: GET
+
+# Abrechnung → Rechnungen (Belegarchiv, zunächst nur System-Admins / Recht BILLING)
+modern_invoices:
+    path: /web/abrechnung/rechnungen
+    controller: App\Controller\BillingInvoiceController::index
+    methods: GET
+
+modern_invoice_show:
+    path: /web/abrechnung/rechnungen/{id}
+    controller: App\Controller\BillingInvoiceController::show
+    methods: GET
+    requirements: { id: '\d+' }
+
+modern_invoice_file:
+    path: /web/abrechnung/rechnungen/{id}/{kind}
+    controller: App\Controller\BillingInvoiceController::download
+    methods: GET
+    requirements: { id: '\d+', kind: 'pdf|xml' }

@@ -1,0 +1,25 @@
+# Dateiablagen über Flysystem (league/flysystem-bundle).
+#
+# invoices.storage = Rechnungsarchiv (PDF, E-Rechnungs-XML). Liegt im FlyRes-Ordner unter var/invoices
+# (nicht öffentlich erreichbar), damit die Plesk-Datensicherung es mit nach Dropbox nimmt. Später ist ein
+# Objektspeicher mit Object Lock möglich: nur der Adapter hier ändert sich, der Code nicht.
+# Zugriff im Code nur über App\Billing\InvoiceArchive (schreibt nie über eine vorhandene Datei, prüft SHA-256).
+flysystem:
+    storages:
+        invoices.storage:
+            adapter: 'local'
+            options:
+                directory: '%app.invoice_dir%'
+                permissions:
+                    file: { public: 0o640, private: 0o600 }
+                    dir:  { public: 0o750, private: 0o700 }
+            visibility: private
+            directory_visibility: private
+
+when@test:
+    flysystem:
+        storages:
+            invoices.storage:
+                adapter: 'local'
+                options:
+                    directory: '%kernel.cache_dir%/invoices'   # Tests: nie ins echte Archiv
