@@ -725,12 +725,13 @@
       {% else %}
         {% if articles %}
           <table class="fr-dtable">
-            <tr><th>Kürzel</th><th>Name</th><th>Gruppe</th><th>Einheit</th><th class="num">Preis netto (heute)</th><th>Status</th><th></th></tr>
+            <tr><th>Kürzel</th><th>Name</th><th>Gruppe</th><th>Einheit</th><th class="num">Preis netto (heute)</th><th class="num">brutto</th><th>Status</th><th></th></tr>
             {% for x in articles %}
               {% set cp = currentPrice[x.id] ?? null %}
               <tr class="{{ x.active ? '' : 'off' }}">
                 <td><b>{{ x.code }}</b></td><td>{{ x.name }}</td><td>{{ x.groupName ?? '–' }}</td><td>{{ x.unit }}</td>
                 <td class="num">{{ cp ? m.num(cp.priceNet, 2) ~ ' €' : '–' }}</td>
+                <td class="num">{{ cp ? m.num(cp.priceNet * (1 + cp.vatRate / 100), 2) ~ ' €' : '–' }}</td>
                 <td>{% if x.active %}<span class="fr-ltag green">aktiv</span>{% else %}<span class="fr-ltag red">inaktiv</span>{% endif %}</td>
                 <td class="act"><a class="fr-iconbtn" href="{{ path('modern_billing', {tab: tab, bearbeiten: x.id}) }}" title="Bearbeiten und Preise">{{ icon.ic('edit') }}</a></td>
               </tr>

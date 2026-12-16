@@ -323,6 +323,7 @@ final class BillingMasterDataPagesTest extends DatabaseTestCase
 
         $this->get('/web/abrechnung/stammdaten/artikel');
         self::assertStringContainsString('49,00 €', $this->content());
+        self::assertStringContainsString('58,31 €', $this->content(), 'Liste zeigt auch brutto');
         $this->get('/web/abrechnung/stammdaten/artikel?q=mech');
         self::assertStringContainsString('Mechanikerstunde', $this->content());
         $this->get('/web/abrechnung/stammdaten/artikel?q=karte');
