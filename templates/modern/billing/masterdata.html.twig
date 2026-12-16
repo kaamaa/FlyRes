@@ -506,7 +506,7 @@
           <div class="fr-card">
             <div class="fr-f4">
               <div class="fr-frow"><label>Flugplatz (ICAO)</label><div class="fr-ctrl"><input type="text" name="airport_icao" maxlength="4" required value="{{ p.airport_icao|default(platz) }}" placeholder="z. B. EDFZ"></div></div>
-              <div class="fr-frow"><label>Gebühr je Landung (€)</label><div class="fr-ctrl"><input type="text" name="price" value="{{ p.price|default('') }}" placeholder="z. B. 12,50"></div></div>
+              <div class="fr-frow"><label>Gebühr je Landung (€)</label><div class="fr-ctrl"><input type="text" name="price" value="{{ p.price|default('') }}" placeholder="z. B. 12,50 oder 4,58333"></div></div>
               <div class="fr-frow"><label>Betrag ist</label><div class="fr-ctrl"><select name="price_basis">
                 <option value="netto" {{ p.price_basis|default('netto') == 'netto' ? 'selected' : '' }}>netto</option>
                 <option value="brutto" {{ p.price_basis|default('') == 'brutto' ? 'selected' : '' }}>brutto</option>
@@ -521,6 +521,7 @@
               </select></div></div>
               <div class="fr-frow"><label>Bemerkung</label><div class="fr-ctrl"><input type="text" name="remark" maxlength="255" value="{{ p.remark|default('') }}"></div></div>
             </div>
+            <label class="fr-check" style="font-weight:600;margin:6px 0 2px;"><input type="checkbox" name="is_flat" value="1" {{ p.is_flat|default('') ? 'checked' : '' }}><span>Pauschale – eingekaufte Landepauschale: gilt für alle Flugzeuge und Tage an diesem Platz und geht allen anderen Regeln vor (Bedingungen unten werden dann nicht verwendet). Zeitraum über „gültig ab/bis“.</span></label>
             <div class="fr-formsec" style="margin-top:6px;">Nur wenn … (leer = gilt immer)</div>
             <div class="fr-f4">
               <div class="fr-frow"><label>Flugzeug</label><div class="fr-ctrl"><select name="aircraft_id">
@@ -539,7 +540,7 @@
               <div style="display:flex;gap:16px;flex-wrap:wrap;">
                 {% for d, n in weekdays %}<label class="fr-check" style="font-weight:600;"><input type="checkbox" name="weekdays[]" value="{{ d }}" {{ d in pd ? 'checked' : '' }}><span>{{ n }}</span></label>{% endfor %}
               </div></div>
-            <small class="fr-hint">Passen mehrere Regeln, gilt die genaueste: bestimmtes Flugzeug vor Gewichtsklasse vor Lärmschutz vor Schule/Charter vor Uhrzeit vor Wochentagen.
+            <small class="fr-hint">Passen mehrere Regeln, gilt eine Pauschale vor allem anderen, sonst die genaueste: bestimmtes Flugzeug vor Gewichtsklasse vor Lärmschutz vor Schule/Charter vor Uhrzeit vor Wochentagen.
               Der Betrag ist ein Vorschlag – auf der Rechnung kann er noch geändert werden.</small>
           </div>
         </form>
@@ -593,7 +594,7 @@
                 {%- if r.mtowFrom is not null or r.mtowTo is not null %}{% set parts = parts|merge(['MTOW ' ~ (r.mtowFrom ?? 0) ~ '–' ~ (r.mtowTo ?? '…') ~ ' kg']) %}{% endif -%}
                 {%- if r.noiseClass %}{% set parts = parts|merge(['Lärm ' ~ r.noiseClass]) %}{% endif -%}
                 {%- if r.rateKind %}{% set parts = parts|merge([r.rateKind == 'school' ? 'Schule' : 'Charter']) %}{% endif -%}
-                {{ parts ? parts|join(' · ') : 'alle' }}
+                {% if r.flat %}<span class="fr-ltag green">Pauschale</span> alle{% else %}{{ parts ? parts|join(' · ') : 'alle' }}{% endif %}
               </td>
               <td>
                 {%- if r.weekdays == '1234567' %}täglich{% elseif r.weekdays == '12345' %}Mo–Fr{% elseif r.weekdays == '67' %}Sa, So{% else %}{% for d in r.weekdays|split('') %}{{ weekdays[d] }}{{ not loop.last ? ', ' : '' }}{% endfor %}{% endif -%}
@@ -602,8 +603,9 @@
               <td>{{ r.validFrom|date('d.m.Y') }} – {{ r.validTo ? r.validTo|date('d.m.Y') : 'offen' }}{% if r.superseded %}<br><span class="fr-hint">ersetzt am {{ r.supersededAt|date('d.m.Y') }}: {{ r.supersededNote }}</span>{% endif %}</td>
               {% set vat = 1 + r.vatRate / 100 %}
               {# erfasster Betrag fett, der andere umgerechnet #}
-              <td class="num">{% if r.priceBasis == 'netto' %}<b>{{ m.num(r.price, 2) }}</b>{% else %}{{ m.num(r.price / vat, 2) }}{% endif %}</td>
-              <td class="num">{% if r.priceBasis == 'brutto' %}<b>{{ m.num(r.price, 2) }}</b>{% else %}{{ m.num(r.price * vat, 2) }}{% endif %}</td>
+              {% set dec = (r.price|number_format(5, '.', '')|slice(-3)) == '000' ? 2 : 5 %}
+              <td class="num">{% if r.priceBasis == 'netto' %}<b>{{ m.num(r.price, dec) }}</b>{% else %}{{ m.num(r.price / vat, 2) }}{% endif %}</td>
+              <td class="num">{% if r.priceBasis == 'brutto' %}<b>{{ m.num(r.price, dec) }}</b>{% else %}{{ m.num(r.price * vat, 2) }}{% endif %}</td>
               <td><span class="fr-hint">{{ r.remark }}</span></td>
               <td class="act">
                 {% if not r.superseded %}

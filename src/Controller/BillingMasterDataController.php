@@ -370,7 +370,14 @@ final class BillingMasterDataController extends AbstractController
         $tTo      = $in->time('time_to', 'Uhrzeit bis');
         $from     = $in->date('valid_from', 'das Datum „gültig ab“');
         $to       = $in->date('valid_to', 'das Datum „gültig bis“', false);
-        $price    = $in->decimal('price', 'die Gebühr je Landung', 2, '0', '100000');
+        $price    = $in->decimal('price', 'die Gebühr je Landung', 5, '0', '100000');
+        $flat     = !empty($post['is_flat']);
+        if ($flat) {
+            // Pauschale gilt für den ganzen Platz: Bedingungen werden nicht verwendet
+            $acId = $mtowFrom = $mtowTo = $noise = $tFrom = $tTo = null;
+            $kind = '';
+            $days = '1234567';
+        }
         $basis    = $in->choice('price_basis', 'netto oder brutto', BillingConst::PRICE_BASES);
         $vat      = $in->decimal('vat_rate', 'den MwSt-Satz', 2, '0', '99');
 
@@ -402,17 +409,26 @@ final class BillingMasterDataController extends AbstractController
         $r = new LandingFeeRule($cid, $icao, $from, $price);
         $r->setAircraftId($acId)->setMtowRange($mtowFrom, $mtowTo)->setNoiseClass($noise)
           ->setRateKind($kind === '' ? null : $kind)->setWeekdays($days)->setTimeRange($tFrom, $tTo)
-          ->setValidTo($to)->setPriceBasis($basis)->setVatRate($vat)
+          ->setValidTo($to)->setPriceBasis($basis)->setVatRate($vat)->setFlat($flat)
           ->setRemark($in->text('remark', 'Die Bemerkung', 255))->touchBy($this->username());
         $this->em->persist($r);
         $this->em->flush();
         $this->audit->log('billing.landing_fee.create', [
             'id' => $r->getId(), 'airport' => $icao, 'aircraft' => $acId, 'valid_from' => $from->format('Y-m-d'),
-            'price' => $price, 'basis' => $basis,
+            'price' => $price, 'basis' => $basis, 'flat' => $flat,
         ]);
         $this->addFlash('billing', "Landegebühr-Regel für {$icao} gespeichert.");
 
         return $this->redirectToRoute('modern_billing', ['tab' => 'landegebuehren', 'platz' => $icao]);
+    }
+
+    /** Formatiert einen Preis für das Formular: zwei Nachkommastellen, mehr nur wenn nötig („4,58333“). */
+    private static function priceText(string $price): string
+    {
+        $text = rtrim(number_format((float) $price, 5, ',', ''), '0');
+        [$int, $dec] = explode(',', $text) + [1 => ''];
+
+        return $int . ',' . str_pad($dec, 2, '0');
     }
 
     // ------------------------------------------------------------------ Artikel
@@ -747,7 +763,7 @@ final class BillingMasterDataController extends AbstractController
                 'rate_kind' => $tpl->getRateKind() ?? '', 'weekdays' => str_split($tpl->getWeekdays()),
                 'time_from' => $tpl->getTimeFrom()?->format('H:i'), 'time_to' => $tpl->getTimeTo()?->format('H:i'),
                 'valid_from' => (new \DateTimeImmutable('today'))->format('Y-m-d'),
-                'price' => number_format((float) $tpl->getPrice(), 2, ',', ''), 'price_basis' => $tpl->getPriceBasis(),
+                'price' => self::priceText($tpl->getPrice()), 'price_basis' => $tpl->getPriceBasis(), 'is_flat' => $tpl->isFlat() ? '1' : '',
                 'vat_rate' => number_format((float) $tpl->getVatRate(), 2, ',', ''), 'remark' => $tpl->getRemark(),
             ];
             $vars['neu'] = true;

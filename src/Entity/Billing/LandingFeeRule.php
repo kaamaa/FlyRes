@@ -63,7 +63,8 @@ class LandingFeeRule
     #[ORM\Column(name: 'valid_to', type: 'date_immutable', nullable: true)]
     private ?\DateTimeImmutable $validTo = null;
 
-    #[ORM\Column(name: 'price', type: 'decimal', precision: 12, scale: 2)]
+    /** Betrag je Landung, bis 5 Nachkommastellen (Pauschalen wie 4,58333 €); gerundet wird erst auf der Rechnungszeile. */
+    #[ORM\Column(name: 'price', type: 'decimal', precision: 12, scale: 5)]
     private string $price;
 
     #[ORM\Column(name: 'price_basis', type: 'string', length: 6, options: ['default' => 'netto'])]
@@ -74,6 +75,10 @@ class LandingFeeRule
 
     #[ORM\Column(name: 'remark', type: 'string', length: 255, nullable: true)]
     private ?string $remark = null;
+
+    /** Pauschale: eingekaufte Landepauschale des Platzes – gilt für alle Flugzeuge/Tage und geht allen anderen Regeln vor. */
+    #[ORM\Column(name: 'is_flat', type: 'boolean', options: ['default' => 0])]
+    private bool $flat = false;
 
     /** Zeitpunkt, ab dem die Regel durch eine Entgeltordnung ersetzt ist (bleibt als Nachweis stehen, rechnet nicht mehr mit). */
     #[ORM\Column(name: 'superseded_at', type: 'datetime_immutable', nullable: true)]
@@ -147,6 +152,10 @@ class LandingFeeRule
     /** Setzt die Bemerkung. */
     public function setRemark(?string $v): static { $this->remark = $v; return $this; }
 
+    /** Liefert, ob die Regel eine Pauschale ist. */
+    public function isFlat(): bool { return $this->flat; }
+    /** Markiert die Regel als Pauschale (oder nicht). */
+    public function setFlat(bool $v): static { $this->flat = $v; return $this; }
     /** Liefert den Zeitpunkt der Ersetzung (null = Regel ist in Kraft). */
     public function getSupersededAt(): ?\DateTimeImmutable { return $this->supersededAt; }
     /** Liefert, wodurch die Regel ersetzt wurde. */

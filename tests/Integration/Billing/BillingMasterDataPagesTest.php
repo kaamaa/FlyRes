@@ -279,6 +279,39 @@ final class BillingMasterDataPagesTest extends DatabaseTestCase
         self::assertCount(1, $this->em->getRepository(LandingFeeRule::class)->findBy(['clientid' => $this->tenant->getId()]));
     }
 
+    /** Pauschale (Walldürn): 5 Nachkommastellen, Bedingungen werden ignoriert, geht genaueren Regeln vor. */
+    public function testFlatLandingFee(): void
+    {
+        $this->enable();
+        $base = ['airport_icao' => 'EDEW', 'price_basis' => 'netto', 'vat_rate' => '19', 'weekdays' => ['1', '2', '3', '4', '5', '6', '7']];
+        // genauere Regel nur für dieses Flugzeug
+        self::assertSame(302, $this->post('/web/abrechnung/landegebuehr/speichern', $base + ['price' => '6,72', 'valid_from' => '2026-01-01', 'aircraft_id' => $this->plane->getId()]));
+        // Pauschale mit (zu ignorierenden) Bedingungen
+        self::assertSame(302, $this->post('/web/abrechnung/landegebuehr/speichern', ['price' => '4,58333', 'valid_from' => '2026-06-01', 'valid_to' => '2026-12-31',
+            'is_flat' => '1', 'aircraft_id' => $this->plane->getId(), 'weekdays' => ['1'], 'rate_kind' => 'school'] + $base));
+        $flat = $this->em->getRepository(LandingFeeRule::class)->findOneBy(['clientid' => $this->tenant->getId(), 'flat' => true]);
+        self::assertSame('4.58333', $flat->getPrice());
+        self::assertNull($flat->getAircraftId());
+        self::assertNull($flat->getRateKind());
+        self::assertSame('1234567', $flat->getWeekdays());
+
+        $url = '/web/abrechnung/stammdaten/landegebuehren?t_platz=EDEW&t_flugzeug=' . $this->plane->getId() . '&t_art=charter&t_zeit=10:00&t_datum=';
+        $this->get($url . '2026-07-04');
+        self::assertStringContainsString('4,58 € netto', $this->content(), 'Pauschale geht der Flugzeug-Regel vor');
+        self::assertStringContainsString('5,45 € brutto', $this->content());
+        $this->get($url . '2027-01-04');
+        self::assertStringContainsString('6,72 € netto', $this->content(), 'nach Ablauf der Pauschale wieder die Regel');
+
+        $this->get('/web/abrechnung/stammdaten/landegebuehren?platz=EDEW');
+        self::assertStringContainsString('Pauschale', $this->content());
+        self::assertStringContainsString('4,58333', $this->content());
+
+        $this->em->clear();
+        $rules = $this->em->getRepository(LandingFeeRule::class)->findBy(['clientid' => $this->tenant->getId()]);
+        $res = \App\Billing\LandingFeeCalculator::calculate($rules, new \DateTimeImmutable('2026-07-04 10:00'), 'charter', $this->plane->getId(), null, null);
+        self::assertSame('4.58333', $res['netExact'], 'ungerundet für die Rechnungszeile');
+    }
+
     /** Lärmklassen: Liste in den Einstellungen, Auswahl beim Flugzeug, Wert außerhalb der Liste abgelehnt. */
     public function testNoiseClasses(): void
     {

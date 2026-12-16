@@ -22,8 +22,8 @@ final class LandingFeeCalculator
      * @param iterable<LandingFeeRule> $rules     Regeln des Mandanten fuer diesen Platz
      * @param \DateTimeImmutable       $landingAt Datum und Uhrzeit der Landung
      * @param string|null              $rateKind  charter oder school (null = unbekannt, nur Regeln fuer beide passen)
-     * @return array{rule: ?LandingFeeRule, net: ?string, gross: ?string, candidates: list<LandingFeeRule>}
-     *         rule/net/gross null = keine passende Regel; candidates = alle passenden, beste zuerst
+     * @return array{rule: ?LandingFeeRule, net: ?string, gross: ?string, netExact: ?string, candidates: list<LandingFeeRule>}
+     *         rule/net/gross null = keine passende Regel; net/gross je Landung auf Cent, netExact ungerundet; candidates = alle passenden, beste zuerst
      */
     public static function calculate(iterable $rules, \DateTimeImmutable $landingAt, ?string $rateKind, ?int $aircraftId, ?int $mtowKg, ?string $noiseClass): array
     {
@@ -38,11 +38,11 @@ final class LandingFeeCalculator
 
         $best = $matches[0] ?? null;
         if ($best === null) {
-            return ['rule' => null, 'net' => null, 'gross' => null, 'candidates' => []];
+            return ['rule' => null, 'net' => null, 'gross' => null, 'netExact' => null, 'candidates' => []];
         }
         [$net, $gross] = self::netGross($best);
 
-        return ['rule' => $best, 'net' => $net, 'gross' => $gross, 'candidates' => $matches];
+        return ['rule' => $best, 'net' => $net, 'gross' => $gross, 'netExact' => self::netExact($best), 'candidates' => $matches];
     }
 
     /** Prueft, ob eine Regel auf die Landung passt (alle gesetzten Bedingungen erfuellt). */
@@ -91,7 +91,8 @@ final class LandingFeeCalculator
      */
     public static function specificity(LandingFeeRule $r): int
     {
-        return ($r->getAircraftId() !== null ? 32 : 0)
+        return ($r->isFlat() ? 64 : 0)
+            + ($r->getAircraftId() !== null ? 32 : 0)
             + (($r->getMtowFrom() !== null || $r->getMtowTo() !== null) ? 16 : 0)
             + ($r->getNoiseClass() !== null ? 8 : 0)
             + ($r->getRateKind() !== null ? 4 : 0)
@@ -117,6 +118,19 @@ final class LandingFeeCalculator
         }
 
         return [self::money($net), self::money($gross)];
+    }
+
+    /**
+     * Netto je Landung ungerundet (5 Nachkommastellen) – für die Rechnungszeile, die erst Anzahl × Preis rundet
+     * (z. B. Pauschale 4,58333 € × 6 Landungen = 27,50 €).
+     */
+    public static function netExact(LandingFeeRule $r): string
+    {
+        if ($r->getPriceBasis() !== BillingConst::PRICE_GROSS) {
+            return number_format((float) $r->getPrice(), 5, '.', '');
+        }
+
+        return number_format(((float) $r->getPrice()) / (1 + ((float) $r->getVatRate()) / 100), 5, '.', '');
     }
 
     /** Wandelt Cent in einen Betrag mit zwei Nachkommastellen ("1250" -> "12.50"). */
