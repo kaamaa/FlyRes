@@ -1,0 +1,96 @@
+# Stufe 2: Flugbuch – Umsetzungsplan
+
+Stand: 2026-12-16 · Grundlage: `docs/abrechnung-gesamtdesign.md` (Abschnitt 4 Flüge erfassen, 11 Stufen).
+Stufe 2 bringt **Flüge erfassen** – noch ohne Rechnungen. Die Buchhaltung kann parallel zum Altsystem in
+FlyRes erfassen; wir vergleichen Zeiten und Beträge, bevor Stufe 3 (Rechnungen) kommt.
+
+## 1. Entscheidungen (Martin, 2026-12-16)
+
+| Thema | Entscheidung |
+|---|---|
+| Wer erfasst | **zentral die Buchhaltung** (Recht `BILLING`) |
+| Was wird eingegeben | **nur die Flugzeiten aus dem Bordbuch** (Start = Abheben, Landung = Aufsetzen). Die Blockzeit rechnet FlyRes selbst: + Rollzeit nach Regel (heute 5 Min. vor / 2 Min. nach, „gültig ab"); bei Weiterflug ohne Abstellen kein Zuschlag vor dem Start |
+| Leg-Tabelle in der Reservierung | Vorschlag Claude, siehe Abschnitt 3: **keine** Leg-Tabelle in der Reservierung selbst; Flüge sind eigene Datensätze mit Verweis auf die Reservierung, erfasst in der **Arbeitsliste je Flugzeug und Monat** |
+| Rechnungsnummern (für Stufe 3) | bisherige Nummerierung **weiterführen**, siehe Abschnitt 6 |
+| Rechnungsversand (für Stufe 3/5) | **Mail ohne Anhang**: „Neue Rechnung über 123,45 € liegt vor" + Link; Kunde meldet sich an und sieht/lädt sie im Portal. Ersetzt Vorschlag H im Gesamtdesign (Anhang bei „Rechnung per Mail") |
+
+## 2. Befunde aus den Altsystem-Daten
+
+- **Bordbuchzeiten sind UTC.** Vergleich Start laut Bordbuch mit Reservierungsbeginn (2024–2026, Tage mit genau
+  einer Reservierung): Sommer Median −59 Min., Winter −9 Min. – der Unterschied von einer Stunde ist genau die
+  Sommerzeit. → Eingabe in UTC wie im Bordbuch, FlyRes zeigt Ortszeit daneben (siehe Frage F1).
+- Das Altsystem speichert Start/Landung und rechnet Offblock/Onblock mit der Rollzeit-Regel dazu
+  (z. B. Start 12:00, Landung 12:54 → Offblock 11:58, Onblock 12:55, Dauer 0:57) – genau das Modell oben.
+- 36.591 Flüge seit 2013, 2025 rund 2.400.
+- Flugzwecke der Reservierungen seit 2025: Schulung 2.851, Charter 1.734, Schulung Solo 278, Wartung 50,
+  Rundflug 22 → Vorbelegung der Flugart: Schulung → A, Schulung Solo → S, Charter → C, Wartung → W,
+  Rundflug → R (Zuordnung im Reiter Flugarten einstellbar, Spalte `flight_purpose_id` gibt es schon).
+
+## 3. Vorschlag „Leg-Tabelle": Flüge als eigene Datensätze
+
+Die Reservierung bleibt, wie sie ist (Planung). Jeder geflogene Abschnitt ist ein **Flug** (`fres_flight`) mit
+optionalem Verweis auf die Reservierung. Eine Reservierung kann 0, 1 oder mehrere Flüge haben; Flüge ohne
+Reservierung sind normal (ein Drittel).
+
+Erfasst wird in der **Arbeitsliste** (Menü Flugbuch → Erfassen): Flugzeug + Monat wählen, FlyRes listet alle
+vergangenen, nicht stornierten Reservierungen in Bordbuch-Reihenfolge als vorbelegte Zeilen. Unter jeder
+Reservierung stehen ihre Flüge (Abschnitte); „+ Abschnitt" fügt einen weiteren an (Start = Landeplatz davor,
+Pilot/Lehrer/Flugart übernommen). „Kein Flug" vermerkt an der Reservierung, dass nicht geflogen wurde
+(Wetter, Technik …) – keine Kosten, die Zeile ist erledigt. „+ Flug ohne Reservierung" für den Rest.
+
+Je Flug einzugeben: **Start, Landung (UTC), Landeplatz, Landungen** – alles andere ist vorbelegt und änderbar
+(Pilot, Rechnung an, Lehrer, Flugart, Startplatz). Tab springt nur durch die Eingabefelder, Enter = nächste Zeile.
+
+Warum nicht als Tabelle in der Reservierung: Flüge brauchen eigenen Status, Preise und später Rechnungsbezug;
+Reservierungen ändern sich (Pilot getauscht, verschoben) – der Flug muss unabhängig davon stimmen. In der
+Reservierung zeigen wir später nur lesend „2 Flüge erfasst".
+
+## 4. Datenmodell (SQL-Skript vor dem Code)
+
+**`fres_flight`** – je Mandant, Löschmodell wie Stammdaten (`is_deleted`, nie hart löschen):
+
+| Spalte | Inhalt |
+|---|---|
+| `booking_id` | Reservierung (optional) |
+| `aircraft_id`, `flight_type_id` | Flugzeug, Flugart |
+| `pilot_account_id`, `invoice_account_id`, `instructor_account_id` | Pilot; Rechnung an (leer = Pilot); Lehrer |
+| `flight_date` | Flugtag (Ortszeit) |
+| `takeoff_utc`, `landing_utc` | aus dem Bordbuch |
+| `offblock_utc`, `onblock_utc`, `flight_minutes`, `block_minutes`, `instructor_minutes` | berechnet und gespeichert (Regel zum Zeitpunkt der Erfassung; Neuberechnung nur bewusst) |
+| `continued` | Weiterflug ohne Abstellen (kein Rollzuschlag vor dem Start) |
+| `dep_icao`, `arr_icao`, `landings` | Start-/Landeplatz, Anzahl Landungen |
+| `landing_fee`, `landing_fee_rule_id`, `landing_fee_state` | Vorschlag aus den Regeln oder von Hand; Zustand `regel` / `manuell` / `ausstehend` (fremde Rechnung abwarten) / `frei` |
+| `status` | `erfasst` → `geprueft` → `abgerechnet`; `gesperrt` (Klärung) |
+| `source`, `legacy_flight_no`, `legacy_invoice_no` | Herkunft (`erfasst` / `altsystem`), Schlüssel aus dem Altsystem |
+| `remark` + Änderungsspuren | wie bei den Stammdaten (`created_*`, `updated_*`) |
+
+**`FRes_booking`** bekommt `capture_state` (leer / `kein_flug`) und `capture_note`.
+
+## 5. Schritte
+
+| Schritt | Inhalt | Ergebnis |
+|---|---|---|
+| **2a** | Tabelle `fres_flight`, Felder an der Reservierung, Entity, Berechnung Block-/Lehrerzeit (Rollzeit-Regel, Weiterflug), Unit-Tests | Grundlage |
+| **2b** | Arbeitsliste je Flugzeug/Monat: Zeilen aus Reservierungen, Abschnitte, „kein Flug", Flug ohne Reservierung, Speichern aller Zeilen | Buchhaltung kann erfassen |
+| **2c** | Prüfungen (Überschneidung, Landung vor Start, > 6 h, weit außerhalb der Reservierung, kein Preis, Lizenz) als Warnung; Status erfasst/geprüft/gesperrt; Liste „Flugbuch" mit Filtern | Kontrolle |
+| **2d** | Kostenvorschau je Flug (Flugzeug, Lehrer, Landegebühr – Landegebühr-Regeln mit Ortszeit des Landeplatzes) | Vergleich mit dem Altsystem möglich |
+| **2e** | Import der Altsystem-Flüge (alle seit 2013, `source='altsystem'`, mit Verweis auf die Reservierung, wo eindeutig) + Abgleich Zeiten/Beträge | Historie vollständig |
+
+Jeder Schritt: Tests, Vergleich alt/neu, Upload-Liste; SQL vor Code.
+
+## 6. Rechnungsnummern (für Stufe 3)
+
+Befund Altsystem (`rechkopf`): **ein gemeinsamer Zähler `JJNNNN`** für Rechnungen (R), Gutschriften (G) und die
+selteneren Belegarten T und B – 2024, 2025, 2026 jeweils **lückenlos** (2026 bisher bis 260811). Lieferscheine
+haben einen eigenen Kreis `L` + `JJNNNN` (L260001). 163 vorläufige Belege tragen `@` vor der Nummer (in FlyRes
+nicht nötig: Entwürfe haben noch keine Nummer).
+→ FlyRes übernimmt das Format, Startwert = letzte Altsystem-Nummer am Umstellungstag + 1 (einstellbar),
+Jahreswechsel beginnt bei `JJ0001`.
+
+## 7. Offene Fragen
+
+| # | Frage | Vorschlag |
+|---|---|---|
+| F1 | Zeiten in der Erfassung: **UTC wie im Bordbuch** eintippen? | **entschieden Martin 2026-12-16: ja** – FlyRes zeigt die Ortszeit daneben; Flugtag und Landegebühr-Zeiten (z. B. „Sa ab 13 Uhr") rechnen mit Ortszeit |
+| F2 | Was bedeuten die Belegarten T und B im Altsystem? | für Stufe 3 klären |
+| F3 | Firmenkunden: reicht die Bereitstellung im Portal als E-Rechnung? | mit Steuerberater klären (Stufe 3) |

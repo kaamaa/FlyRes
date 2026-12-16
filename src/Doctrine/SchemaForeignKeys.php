@@ -83,6 +83,18 @@ final class SchemaForeignKeys
             'fk_account_billing_account'  => ['account_id', self::ACCOUNTS],
             'fk_account_billing_clientid' => ['clientid', self::CLIENT],
         ],
+
+        // Flugbuch (sql/2026-12-flugbuch-1-schema.sql)
+        'fres_flight' => [
+            'fk_flight_clientid'         => ['clientid', self::CLIENT],
+            'fk_flight_booking'          => ['booking_id', 'FRes_booking'],
+            'fk_flight_aircraft'         => ['aircraft_id', 'FRes_aircraft'],
+            'fk_flight_type'             => ['flight_type_id', 'fres_flight_type'],
+            'fk_flight_pilot'            => ['pilot_account_id', self::ACCOUNTS],
+            'fk_flight_invoice_account'  => ['invoice_account_id', self::ACCOUNTS],
+            'fk_flight_instructor'       => ['instructor_account_id', self::ACCOUNTS],
+            'fk_flight_landing_fee_rule' => ['landing_fee_rule_id', 'fres_landing_fee_rule'],
+        ],
     ];
 
     /**

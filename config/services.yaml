@@ -49,6 +49,8 @@ services:
             - '../src/Billing/FormInput.php'      # Werteobjekt je Formular, kein Dienst
             - '../src/Billing/PriceTimeline.php'  # nur statische Funktionen
             - '../src/Billing/LandingFeeCalculator.php'  # nur statische Funktionen
+            - '../src/Billing/FlightTimes.php'  # nur statische Funktionen
+            - '../src/Billing/FlightTimesResult.php'  # Werteobjekt je Flug
             - '../src/Legacy/DbfReader.php'  # Lesewerkzeug, Pfad je Aufruf
             - '../src/Legacy/PriceSteps.php'  # nur statische Funktionen
             - '../src/Legacy/MasterDataProposal.php'  # Werteobjekt je Lauf (Altsystem-Pfad)

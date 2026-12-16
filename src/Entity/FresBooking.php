@@ -155,6 +155,30 @@ class FresBooking
     #[ORM\Column(name: 'flightinstructor', type: 'integer', nullable: true)]
     private $flightinstructor;
 
+    /** Stand der Flugerfassung (Stufe 2): null = offen/erfasst über Flüge, 'kein_flug' = reserviert, aber nicht geflogen. */
+    #[ORM\Column(name: 'capture_state', type: 'string', length: 10, nullable: true)]
+    private ?string $captureState = null;
+
+    /** Grund zu „kein Flug" (Wetter, Technik …). */
+    #[ORM\Column(name: 'capture_note', type: 'string', length: 255, nullable: true)]
+    private ?string $captureNote = null;
+
+    public const CAPTURE_NO_FLIGHT = 'kein_flug';
+
+    /** Liefert den Stand der Flugerfassung. */
+    public function getCaptureState(): ?string { return $this->captureState; }
+    /** Liefert den Grund zu „kein Flug“. */
+    public function getCaptureNote(): ?string { return $this->captureNote; }
+    /** Vermerkt „kein Flug“ mit Grund oder hebt den Vermerk auf ($state = null). */
+    public function setCapture(?string $state, ?string $note = null): void
+    {
+        if ($state !== null && $state !== self::CAPTURE_NO_FLIGHT) {
+            throw new \InvalidArgumentException("Unbekannter Erfassungsstand: {$state}");
+        }
+        $this->captureState = $state;
+        $this->captureNote  = $state === null ? null : ($note === '' ? null : $note);
+    }
+
     /**
      * Set clientid
      *
