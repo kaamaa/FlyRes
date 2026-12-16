@@ -68,11 +68,33 @@ final class FlightSource
                 continue;
             }
             $out[$no][$pa] = ($out[$no][$pa] ?? 0) + (float) $p['GP'];
+            if ($pa === 'LD') {
+                $out[$no]['LDqty'] = ($out[$no]['LDqty'] ?? 0) + (float) $p['MENGE'];
+            }
             if ($pa === 'F1') {
                 $out[$no]['minutes']  = ($out[$no]['minutes'] ?? 0) + (float) $p['MENGE'];
                 $out[$no]['discount'] = max($out[$no]['discount'] ?? 0, (float) $p['RABATT']);
                 $out[$no]['ep']       = max($out[$no]['ep'] ?? 0, (float) $p['EP']);
             }
+        }
+
+        return $out;
+    }
+
+    /**
+     * Landegebühr-Positionen (PA LD) mit Preis je Landung > 0, je Flugnummer: Platz (LANDUNGAUS), Preis netto, Anzahl.
+     *
+     * @return array<int, list<array{airport: string, ep: float, qty: float}>>
+     */
+    public function landingPositions(): array
+    {
+        $out = [];
+        foreach ((new DbfReader($this->dir . '/daten/rechposi.DBF'))->rows(['FLUGNR', 'PA', 'MENGE', 'EP', 'LANDUNGAUS']) as $p) {
+            $no = (int) $p['FLUGNR'];
+            if (!$no || trim((string) $p['PA']) !== 'LD' || (float) $p['EP'] <= 0) {
+                continue;
+            }
+            $out[$no][] = ['airport' => strtoupper(trim((string) $p['LANDUNGAUS'])), 'ep' => (float) $p['EP'], 'qty' => (float) $p['MENGE']];
         }
 
         return $out;

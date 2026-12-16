@@ -55,6 +55,9 @@ final class PriceSteps
             $steps[] = ['month' => $month, 'price' => $top];
         }
         $steps = self::dropFlickers(self::mergeClose($steps, $tolerance));
+        if (!$steps) {
+            return [];   // kein Preis kommt oft genug vor
+        }
 
         // Stufen, denen am Ende zu wenige Positionen zugeordnet sind, entfallen (neu rechnen)
         do {

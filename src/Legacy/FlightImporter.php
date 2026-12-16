@@ -8,7 +8,9 @@ use App\Billing\FlightTimes;
 use App\Billing\FlightTimesResult;
 use App\Billing\LandingFeeCalculator;
 use App\Billing\MasterData;
+use App\Entity\Billing\AccountDiscount;
 use App\Entity\Billing\Flight;
+use App\Entity\Billing\LandingFeeRule;
 use App\Entity\FresAircraft;
 use Doctrine\ORM\EntityManagerInterface;
 
@@ -72,12 +74,19 @@ final class FlightImporter
         $positions  = $src->positions();
         $taxiRules  = $this->data->taxiRules($cid);
         $kinds      = FlightLog::typeKinds($this->log->typesById($cid));
+        // Rabatt-Geschichte zuerst, damit der Abgleich schon mit den damaligen Rabatten rechnet
+        [$discounts, $feeRules] = $this->histories($cid, $src, $customers, $positions, $from, $aircraft, $types, $kinds);
+        if ($write) {
+            $this->writeDiscounts($cid, $discounts, $user);
+            $this->writeFeeRules($cid, $feeRules, $user);
+        }
         $planes     = [];
         foreach ($this->em->getRepository(FresAircraft::class)->findBy(['clientid' => $cid]) as $p) {
             $planes[(int) $p->getId()] = ['mtow' => $p->getMtowKg(), 'noise' => $p->getNoiseClass()];
         }
 
-        $st = ['gelesen' => 0, 'neu' => 0, 'aktualisiert' => 0, 'mit Reservierung' => 0, 'abgerechnet' => 0, 'ohne Rechnung (blockiert, eingeordnet)' => 0, 'Klärung (blockiert)' => 0];
+        $st = ['gelesen' => 0, 'neu' => 0, 'aktualisiert' => 0, 'mit Reservierung' => 0, 'abgerechnet' => 0, 'ohne Rechnung (blockiert, eingeordnet)' => 0, 'Klärung (blockiert)' => 0,
+               'Charter mit Lehrer ohne Lehrerpreis' => 0];
         $skip = [];
         $unknown = ['Flugzeug' => [], 'Kunde' => 0, 'Flugart' => [], 'Lehrer' => []];
         $cmp  = ['n' => 0, 'price' => [], 'fee' => [], 'block' => [], 'both' => []];
@@ -121,8 +130,14 @@ final class FlightImporter
                     $unknown['Lehrer'][$r['instructor']] = ($unknown['Lehrer'][$r['instructor']] ?? 0) + 1;
                 }
             }
+            // Charterflug mit Lehrer, für den das Altsystem keinen Lehrer berechnet hat: bleibt so (Martin 2026-12-16)
+            $noInstrCharge = $instr && ($kinds[$type->getId()] ?? null) === 'charter' && $r['state'] === 'gedruckt'
+                && isset($positions[$r['no']]) && (float) ($positions[$r['no']]['FT'] ?? 0) == 0.0;
+            if ($noInstrCharge) {
+                $st['Charter mit Lehrer ohne Lehrerpreis']++;
+            }
             $times = new FlightTimesResult($times['date'], $times['takeoff'], $times['landing'], $times['off'], $times['on'],
-                $times['flight'], $times['block'], ($instr || $type->isWithInstructor()) ? $times['block'] : 0, 0, 0, false);
+                $times['flight'], $times['block'], ($instr || $type->isWithInstructor()) && !$noInstrCharge ? $times['block'] : 0, 0, 0, false);
 
             // In FlyRes erfasster Flug zur gleichen Zeit? Dann nicht übernehmen, sondern vergleichen.
             $clash = $this->clash($captured[$aid] ?? [], $times->takeoffUtc, $times->landingUtc);
@@ -207,7 +222,8 @@ final class FlightImporter
             $this->em->clear();
         }
 
-        return ['stats' => $st, 'skip' => $skip, 'unknown' => $unknown, 'instructors' => $instrReport, 'aliases' => $aliases, 'compare' => $cmp,
+        return ['stats' => $st, 'discounts' => ['konten' => count($discounts), 'zeitraeume' => array_sum(array_map('count', $discounts))],
+                'feeRules' => self::feeRuleSummary($feeRules), 'skip' => $skip, 'unknown' => $unknown, 'instructors' => $instrReport, 'aliases' => $aliases, 'compare' => $cmp,
                 'from' => $from, 'compareFrom' => $compareFrom, 'write' => $write];
     }
 
@@ -237,7 +253,8 @@ final class FlightImporter
             $legFee = round($pos['LD'] ?? 0, 2);
             $flyFee = $it['fee'];
             $whyFee = $flyFee === null ? 'keine Regel in FlyRes' : ($legFee == 0.0
-                ? ($r['arr'] === 'EDFV' ? 'Worms: nicht auf der Rechnung (meist bar bezahlt)' : 'im Altsystem keine Landegebühr berechnet') : 'Betrag');
+                ? ($r['arr'] === 'EDFV' ? 'Worms: nicht auf der Rechnung (meist bar bezahlt)' : 'im Altsystem keine Landegebühr berechnet')
+                : self::feeCause($flyFee, $legFee, (int) $r['landings'], (float) ($pos['LDqty'] ?? 0), $r['arr']));
             self::collect($cmp['fee'], abs(($flyFee ?? 0) - $legFee) > 0.02, $whyFee, ($flyFee ?? 0) - $legFee,
                 $ex + ['flyres' => $flyFee, 'legacy' => $legFee, 'arr' => $r['arr'], 'landings' => $r['landings']]);
 
@@ -290,11 +307,25 @@ final class FlightImporter
         if (abs($legBase - $base) <= $tol) {
             $flyPct = (float) ($c['discount']['pct'] ?? 0);
 
-            return abs($flyPct - $r) > 0.001 ? 'erklärt: Kundenrabatt damals anders (FlyRes kennt nur den heutigen Satz)'
+            return abs($flyPct - $r) > 0.001 ? 'erklärt: Einzelrabatt im Altsystem (weicht vom Rabatt-Zeitraum ab)'
                 : ($r > 0 ? 'erklärt: Rabatt auch auf den Lehreranteil (Altsystem)' : 'erklärt: Rundung');
         }
 
         return $r > 0 ? 'Minutenpreis abweichend (mit Rabatt)' : 'Minutenpreis abweichend';
+    }
+
+    /**
+     * Ursache einer abweichenden Landegebühr: andere Zahl berechneter Landungen (Preis je Landung gleich), sonst
+     * Betrag je Landung abweichend – je Platz, damit sich Muster zeigen.
+     */
+    private static function feeCause(float $fly, float $legacy, int $landings, float $legacyQty, string $arr): string
+    {
+        if ($legacyQty > 0 && (int) round($legacyQty) !== $landings && $landings > 0
+            && abs($fly / $landings - $legacy / $legacyQty) < 0.011) {
+            return 'erklärt: andere Zahl Landungen berechnet (Preis je Landung gleich)';
+        }
+
+        return "Preis je Landung abweichend ({$arr})";
     }
 
     /** Zählt eine Abweichung je Ursache (Anzahl, Summe, bis zu 8 Beispiele) bzw. einen Treffer. */
@@ -356,6 +387,107 @@ final class FlightImporter
         return array_flip(array_map('intval', $this->em->getConnection()->fetchFirstColumn(
             "SELECT DISTINCT af.userid FROM FRes_user2Functions af JOIN FRes_function f ON f.id = af.functionid
               JOIN FRes_accounts a ON a.id = af.userid WHERE a.clientid = ? AND f.role = 'ROLE_FI'", [$cid])));
+    }
+
+    // ------------------------------------------------------------------ Rabatt-Geschichte
+
+    /** Bemerkung der aus dem Altsystem abgeleiteten Rabatt-Zeiträume (nur diese ersetzt ein weiterer Lauf). */
+    public const DISCOUNT_REMARK = 'aus den Altsystem-Rechnungen ermittelt';
+
+    /**
+     * Leitet aus den abgerechneten Altflügen ab: je Kunde die Rabatt-Zeiträume (Rabatt der Flugzeug-Position, Stufen wie
+     * bei den Preisen, Einzelfälle zählen nicht; Kunden mit durchgehend gleichem Rabatt wie heute brauchen keinen
+     * Eintrag) und die früheren Landegebühr-Regeln (LandingFeeHistory, vor der ersten vorhandenen Regel je Platz).
+     *
+     * @return array{0: array<int, list<array{from: string, to: string, pct: string}>>, 1: list<array>} Rabatte je Konto, Regeln
+     */
+    private function histories(int $cid, FlightSource $src, array $customers, array $positions, string $from, array $aircraft, array $types, array $kinds): array
+    {
+        $items   = [];
+        $fees    = new LandingFeeHistory();
+        $landing = $src->landingPositions();
+        foreach ($src->flights() as $r) {
+            $acc = $customers[$r['customer']] ?? null;
+            if ($r['state'] !== 'gedruckt' || $r['date'] < $from) {
+                continue;
+            }
+            $pos = $positions[$r['no']] ?? null;
+            if ($acc && $pos && ($pos['ep'] ?? 0) > 0) {
+                $items[$acc][] = [$r['date'], (string) ($pos['discount'] ?? 0)];
+            }
+            $aid  = $aircraft[$r['aircraft']] ?? null;
+            $type = $types[$r['type']] ?? null;
+            $t    = isset($landing[$r['no']]) && $aid && $type ? self::times($r) : null;
+            if ($t) {
+                foreach ($landing[$r['no']] as $ld) {
+                    $fees->add($ld['airport'] ?: $r['arr'], $aid, $kinds[$type->getId()] ?? 'none', FlightTimes::toLocal($t['landing']), $ld['ep']);
+                }
+            }
+        }
+        $current = [];
+        foreach ($this->em->getConnection()->fetchAllKeyValue('SELECT account_id, discount_pct FROM fres_account_billing WHERE account_id IN ('
+            . (implode(',', array_map('intval', array_keys($items))) ?: '0') . ')') as $a => $p) {
+            $current[(int) $a] = (float) $p;
+        }
+
+        $out = [];
+        foreach ($items as $acc => $list) {
+            $steps = PriceSteps::derive($list, 2, 2, 0.001);
+            if (!$steps || (count($steps) === 1 && abs((float) $steps[0]['price'] - ($current[$acc] ?? 0.0)) < 0.001)) {
+                continue;
+            }
+            $last = max(array_column($list, 0));
+            foreach ($steps as $i => $s) {
+                $to = isset($steps[$i + 1]) ? (new \DateTimeImmutable($steps[$i + 1]['validFrom']))->modify('-1 day')->format('Y-m-d') : $last;
+                $out[$acc][] = ['from' => $i === 0 ? substr($s['validFrom'], 0, 7) . '-01' : $s['validFrom'], 'to' => $to, 'pct' => $s['price']];
+            }
+        }
+
+        // erste vorhandene (nicht abgeleitete, nicht ersetzte) Regel je Platz: davor wird ergänzt
+        $first = $this->em->getConnection()->fetchAllKeyValue('SELECT airport_icao, MIN(valid_from) FROM fres_landing_fee_rule
+             WHERE clientid = ? AND superseded_at IS NULL AND (remark IS NULL OR remark <> ?) GROUP BY airport_icao', [$cid, self::DISCOUNT_REMARK]);
+
+        return [$out, $fees->build($first)];
+    }
+
+    /** Ersetzt die abgeleiteten Landegebühr-Regeln (Bemerkung DISCOUNT_REMARK); alle anderen Regeln bleiben. */
+    private function writeFeeRules(int $cid, array $rules, string $user): void
+    {
+        $this->em->getConnection()->executeStatement('DELETE FROM fres_landing_fee_rule WHERE clientid = ? AND remark = ?', [$cid, self::DISCOUNT_REMARK]);
+        foreach ($rules as $r) {
+            $this->em->persist((new LandingFeeRule($cid, $r['airport'], new \DateTimeImmutable($r['validFrom']), $r['price']))
+                ->setAircraftId($r['aircraftId'])->setRateKind($r['rateKind'])->setWeekdays($r['weekdays'])
+                ->setTimeRange(null, $r['timeTo'] ? new \DateTimeImmutable('1970-01-01 ' . $r['timeTo']) : null)
+                ->setValidTo($r['validTo'] ? new \DateTimeImmutable($r['validTo']) : null)->setPriceBasis('netto')
+                ->setRemark(self::DISCOUNT_REMARK)->touchBy($user));
+        }
+        $this->em->flush();
+    }
+
+    /** Anzahl der abgeleiteten Landegebühr-Regeln je Platz (für den Bericht). */
+    private static function feeRuleSummary(array $rules): array
+    {
+        $out = [];
+        foreach ($rules as $r) {
+            $out[$r['airport']] = ($out[$r['airport']] ?? 0) + 1;
+        }
+        arsort($out);
+
+        return $out;
+    }
+
+    /** Ersetzt die abgeleiteten Rabatt-Zeiträume (von Hand entstandene bleiben). */
+    private function writeDiscounts(int $cid, array $discounts, string $user): void
+    {
+        $conn = $this->em->getConnection();
+        $conn->executeStatement('DELETE FROM fres_account_discount WHERE clientid = ? AND remark = ?', [$cid, self::DISCOUNT_REMARK]);
+        foreach ($discounts as $acc => $steps) {
+            foreach ($steps as $s) {
+                $this->em->persist((new AccountDiscount($cid, $acc, new \DateTimeImmutable($s['from']), new \DateTimeImmutable($s['to']), $s['pct']))
+                    ->setRemark(self::DISCOUNT_REMARK)->touchBy($user));
+            }
+        }
+        $this->em->flush();
     }
 
     // ------------------------------------------------------------------ Zuordnungen

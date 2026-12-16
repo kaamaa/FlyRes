@@ -8,6 +8,7 @@ use App\Billing\LandingFeeCalculator;
 use App\Billing\MasterData;
 use App\Billing\PriceTimeline;
 use App\Entity\Billing\AccountBilling;
+use App\Entity\Billing\AccountDiscount;
 use App\Entity\Billing\AircraftRate;
 use App\Entity\Billing\Article;
 use App\Entity\Billing\ArticlePrice;
@@ -631,6 +632,8 @@ final class BillingMasterDataController extends AbstractController
             if ($billing === null) {
                 $billing = new AccountBilling($account->getId(), $cid);
                 $this->em->persist($billing);
+            } elseif ((float) $billing->getDiscountPct() !== (float) $values['discount']) {
+                $this->keepOldDiscount($cid, $billing);
             }
             $billing->setCustomerNumber($number)->setAccessType($access)
                 ->setSalutation($values['salutation'])->setTitle($values['title'])->setCompany($values['company'])
@@ -653,6 +656,21 @@ final class BillingMasterDataController extends AbstractController
     }
 
     // ------------------------------------------------------------------ intern
+
+    /**
+     * Rabatt-Geschichte: Der bisherige Rabatt gilt bis gestern (ab dem Ende des letzten früheren Zeitraums), der neue
+     * ab heute. Wurde heute schon geändert, gab es den Zwischenstand an keinem Flugtag – dann kein neuer Eintrag.
+     */
+    private function keepOldDiscount(int $cid, AccountBilling $billing): void
+    {
+        $yesterday = new \DateTimeImmutable('yesterday');
+        $last = $this->em->getRepository(AccountDiscount::class)->findOneBy(['clientid' => $cid, 'accountId' => $billing->getAccountId()], ['validTo' => 'DESC']);
+        if ($last && $last->getValidTo() >= $yesterday) {
+            return;
+        }
+        $this->em->persist((new AccountDiscount($cid, $billing->getAccountId(), $last?->getValidTo()->modify('+1 day'), $yesterday, $billing->getDiscountPct()))
+            ->setRemark('bis zur Änderung am ' . (new \DateTimeImmutable())->format('d.m.Y'))->touchBy($this->username()));
+    }
 
     /**
      * Baut die Daten eines Reiters zusammen und zeigt die Seite.
@@ -837,6 +855,8 @@ final class BillingMasterDataController extends AbstractController
         $vars['filters']  = Customers::FILTERS;
         $vars['customerList'] = $this->customers->list($cid, $vars['q'], array_key_exists($vars['filter'], Customers::FILTERS) ? $vars['filter'] : '');
         $vars['editCustomer'] = $vars['editId'] ? $this->customers->find($cid, $vars['editId']) : null;
+        $vars['discountHistory'] = $vars['editId'] ? $this->em->getRepository(AccountDiscount::class)
+            ->findBy(['clientid' => $cid, 'accountId' => $vars['editId']], ['validTo' => 'DESC']) : [];
         if ($vars['editId'] && !$vars['editCustomer']) {
             throw $this->createNotFoundException('Kunde nicht gefunden.');
         }

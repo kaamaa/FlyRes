@@ -3,6 +3,7 @@
 namespace App\Tests\Integration\Billing;
 
 use App\Entity\Billing\AccountBilling;
+use App\Entity\Billing\AccountDiscount;
 use App\Entity\Billing\AircraftRate;
 use App\Entity\Billing\ClientBilling;
 use App\Entity\Billing\Flight;
@@ -325,6 +326,24 @@ final class FlightLogPagesTest extends DatabaseTestCase
         $this->loginAs($this->pilot);
         self::assertSame(403, $this->get('/web/abrechnung/fluege'));
         self::assertSame(403, $this->post('/web/abrechnung/flugbuch/pruefen', ['flugzeug' => $this->plane->getId(), 'monat' => '2026-11']));
+    }
+
+    /** Rabatt-Geschichte: für einen Flug im früheren Zeitraum gilt der damalige Rabatt, danach der aktuelle. */
+    public function testDiscountHistory(): void
+    {
+        $cid = $this->tenant->getId();
+        $this->em->persist((new AircraftRate($cid, $this->plane->getId(), null, 'charter', new \DateTimeImmutable('2026-01-01'), '2.00000'))->touchBy('test'));
+        $this->em->persist((new AccountBilling($this->pilot->getId(), $cid))->setDiscountPct('10.00'));
+        $this->em->persist((new AccountDiscount($cid, $this->pilot->getId(), null, new \DateTimeImmutable('2026-11-30'), '20.00'))->touchBy('test'));
+        $this->em->flush();
+
+        $this->save([$this->row(['takeoff' => '0905', 'landing' => '0950'])]);
+        $this->get($this->url());
+        self::assertStringContainsString('Rabatt 20 % = -20,00 €', $this->content(), 'Flug im November: damaliger Rabatt');
+
+        $this->em->getConnection()->executeStatement('UPDATE fres_account_discount SET valid_to = ? WHERE account_id = ?', ['2026-10-31', $this->pilot->getId()]);
+        $this->get($this->url());
+        self::assertStringContainsString('Rabatt 10 % = -10,00 €', $this->content(), 'nach dem Zeitraum: aktueller Rabatt');
     }
 
     /**

@@ -57,6 +57,7 @@ services:
             - '../src/Legacy/CustomerProposal.php'  # Werteobjekt je Lauf (Altsystem-Pfad)
             - '../src/Legacy/FlightSource.php'  # Werteobjekt je Lauf (Altsystem-Pfad)
             - '../src/Legacy/PriceHistory.php'  # Werteobjekt je Lauf (Altsystem-Pfad)
+            - '../src/Legacy/LandingFeeHistory.php'  # Werteobjekt je Lauf
             - '../src/ViewHelper.php'
 
     # CORS fuer die vertrauenswuerdigen Fremd-Origins (Cross-Site-iframe/Joomla)

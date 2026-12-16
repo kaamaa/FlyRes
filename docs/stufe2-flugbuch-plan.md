@@ -234,3 +234,16 @@ Martin hat **A** gewählt. Umsetzung in derselben Seite:
 - Altflüge: blockierte Flüge bis 2025 ordnet die Übernahme ein – Rundflug/Pilot für 1 Tag → Gutschein, Werkstattflug →
   Werkstatt, Bemerkung „ASW…“ → Vereinskonto. 2026 und der Rest bleiben Klärung (einzeln mit Martin prüfen).
   Was in FlyRes schon entschieden wurde, lässt ein weiterer Lauf unverändert.
+
+## Rabatt-Geschichte, Charter mit Lehrer, Landegebühren über alle Jahre (2026-12-16, Martin)
+
+- **Rabatt-Geschichte:** `fres_account_discount` (SQL `sql/2026-12-rabatt-geschichte.sql`) – frühere Rabatte mit Zeitraum, der
+  aktuelle bleibt in `fres_account_billing`. Die Kostenvorschau nimmt den Rabatt des Flugtags. Ändert man den Rabatt im
+  Kundenformular, gilt der alte bis gestern (Eintrag), der neue ab heute. Die Übernahme leitet die Zeiträume aus den
+  Altsystem-Rechnungen ab (Bemerkung „aus den Altsystem-Rechnungen ermittelt“, wird bei jedem Lauf ersetzt).
+- **Charter mit Lehrer:** Wo das Altsystem den Lehrer nicht berechnet hat (Lehrer-Position 0 €), bekommt der Altflug keine
+  Lehrerminuten. Neue Flüge: Lehrer wird berechnet.
+- **Landegebühren:** frühere Regeln je Platz, Flugzeug, Schulung/Charter und Tagesart (werktags, Samstag bis 13 Uhr,
+  Wochenende) aus den Landegebühr-Positionen, nur vor der ersten vorhandenen Regel des Platzes. Näherung: der am häufigsten
+  berechnete Preis; die echten Regeln waren vielfältiger (Abweichungen stehen im Abgleich je Platz). Am gespeicherten
+  Betrag der Altflüge ändert das nichts.

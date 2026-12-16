@@ -3,6 +3,7 @@
 namespace App\Billing;
 
 use App\Entity\Billing\AccountBilling;
+use App\Entity\Billing\AccountDiscount;
 use App\Entity\Billing\AircraftRate;
 use App\Entity\Billing\Flight;
 use App\Entity\Billing\InstructorRate;
@@ -17,7 +18,8 @@ use Doctrine\ORM\EntityManagerInterface;
  *
  * Preisregeln: erst die Preisgruppe des Piloten, sonst der Standardpreis (ohne Gruppe). Schulung ohne eigenen
  * Schulungspreis nimmt den Charterpreis – im Altsystem war der Schulungspreis genau Charter + Lehrer, in FlyRes steht
- * der Lehrer als eigene Position. Kundenrabatt gilt nur auf das Flugzeug (wie im Altsystem).
+ * der Lehrer als eigene Position. Kundenrabatt gilt nur auf das Flugzeug (wie im Altsystem); es zählt der Rabatt, der
+ * am Flugtag galt (Rabatt-Geschichte), sonst der aktuelle.
  */
 final class FlightCost
 {
@@ -48,7 +50,13 @@ final class FlightCost
         foreach (array_values($flights) as $idx => $f) {
             $day  = $f->getFlightDate();
             $kind = $typeKinds[$f->getFlightTypeId()] ?? 'none';
-            $cust = $customers[$f->getBilledAccountId()] ?? ['group' => null, 'discount' => 0.0];
+            $cust = $customers[$f->getBilledAccountId()] ?? ['group' => null, 'discount' => 0.0, 'history' => []];
+            foreach ($cust['history'] as $h) {
+                if ($h->covers($day)) {
+                    $cust['discount'] = (float) $h->getDiscountPct();
+                    break;
+                }
+            }
             $c    = ['aircraft' => null, 'discount' => null, 'instructor' => null, 'fee' => null, 'net' => 0.0, 'gross' => 0.0, 'missing' => []];
 
             if ($kind !== 'none') {
@@ -172,15 +180,19 @@ final class FlightCost
     }
 
     /**
-     * Preisgruppe und Rabatt der Rechnungsempfänger.
+     * Preisgruppe, aktueller Rabatt und frühere Rabatte (Zeiträume) der Rechnungsempfänger.
      *
-     * @return array<int, array{group: ?int, discount: float}>
+     * @return array<int, array{group: ?int, discount: float, history: list<AccountDiscount>}>
      */
     private function customers(int $cid, array $accountIds): array
     {
         $out = [];
         foreach ($this->em->getRepository(AccountBilling::class)->findBy(['clientid' => $cid, 'accountId' => $accountIds]) as $b) {
-            $out[$b->getAccountId()] = ['group' => $b->getPriceGroup()?->getId(), 'discount' => (float) $b->getDiscountPct()];
+            $out[$b->getAccountId()] = ['group' => $b->getPriceGroup()?->getId(), 'discount' => (float) $b->getDiscountPct(), 'history' => []];
+        }
+        foreach ($this->em->getRepository(AccountDiscount::class)->findBy(['clientid' => $cid, 'accountId' => $accountIds]) as $h) {
+            $out[$h->getAccountId()] ??= ['group' => null, 'discount' => 0.0, 'history' => []];
+            $out[$h->getAccountId()]['history'][] = $h;
         }
 
         return $out;

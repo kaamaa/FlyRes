@@ -3,6 +3,7 @@
 namespace App\Tests\Integration\Legacy;
 
 use App\Entity\Billing\AccountBilling;
+use App\Entity\Billing\AccountDiscount;
 use App\Entity\Billing\AircraftRate;
 use App\Entity\Billing\Flight;
 use App\Entity\Billing\FlightType;
@@ -97,7 +98,7 @@ final class LegacyFlightImportTest extends DatabaseTestCase
             // früherer Lehrer: nur noch als gelöschter Satz, Name im Format „Nachname, Vorname"
             ['LEHRER' => 'OL', 'NAME' => 'Test, Lehrer', 'VORNAME' => '', 'KNR' => '', '_deleted' => '1'],
         ]);
-        DbfWriter::write($this->dir . '/daten/rechposi.DBF', ['FLUGNR', 'PA', 'MENGE', 'EP', 'GP', 'RABATT', 'LEISTUNGSDATUM', 'DATUM'], [
+        DbfWriter::write($this->dir . '/daten/rechposi.DBF', ['FLUGNR', 'PA', 'MENGE', 'EP', 'GP', 'RABATT', 'LEISTUNGSDATUM', 'DATUM', 'LANDUNGAUS'], [
             ['FLUGNR' => '100', 'PA' => 'F1', 'MENGE' => '50', 'EP' => '2.50000', 'GP' => '125.00', 'RABATT' => '0', 'LEISTUNGSDATUM' => '20261110', 'DATUM' => '20261130'],
             ['FLUGNR' => '100', 'PA' => 'FT', 'MENGE' => '50', 'EP' => '0.00000', 'GP' => '0.00', 'RABATT' => '0', 'LEISTUNGSDATUM' => '20261110', 'DATUM' => '20261130'],
             ['FLUGNR' => '100', 'PA' => 'LD', 'MENGE' => '3', 'EP' => '10.00000', 'GP' => '30.00', 'RABATT' => '0', 'LEISTUNGSDATUM' => '20261110', 'DATUM' => '20261130'],
@@ -117,7 +118,8 @@ final class LegacyFlightImportTest extends DatabaseTestCase
     public function testImport(): void
     {
         $res = $this->run_(true);
-        self::assertSame(['gelesen' => 13, 'neu' => 11, 'aktualisiert' => 0, 'mit Reservierung' => 1, 'abgerechnet' => 6, 'ohne Rechnung (blockiert, eingeordnet)' => 3, 'Klärung (blockiert)' => 2], $res['stats']);
+        self::assertSame(['gelesen' => 13, 'neu' => 11, 'aktualisiert' => 0, 'mit Reservierung' => 1, 'abgerechnet' => 6, 'ohne Rechnung (blockiert, eingeordnet)' => 3, 'Klärung (blockiert)' => 2,
+            'Charter mit Lehrer ohne Lehrerpreis' => 0], $res['stats']);
         self::assertSame(1, $res['skip']['im Altsystem noch offen/vorläufig (kommt später)']);
         self::assertSame(1, $res['unknown']['Kunde']);
         self::assertSame(1, $res['aliases']);
@@ -188,12 +190,56 @@ final class LegacyFlightImportTest extends DatabaseTestCase
 
     // ------------------------------------------------------------------ Helfer
 
-    /** Startet die Übernahme (ab 2022-01-01, Abgleich ab 2026-01-01, Vorgabe: Kürzel TT wie TL). */
-    private function run_(bool $write): array
+    /**
+     * Charterflug mit Lehrer, Lehrer im Altsystem 0 € → keine Lehrerminuten; Rabatt-Zeiträume und frühere
+     * Landegebühr-Regeln (vor der vorhandenen Regel ab 2026) aus den Rechnungen.
+     */
+    public function testCharterWithInstructorAndHistories(): void
+    {
+        $f = ['FLUGNR', 'DATUM', 'KENNUNG', 'KUNDENNR', 'LEHRER', 'FLUGART', 'STARTZEIT', 'LANDEZEIT', 'OFFBLOCK', 'ONBLOCK', 'FLUGDAUER',
+              'STARTNACH', 'LANDUNGAUS', 'LANDUNGEN', 'RECHNUNGNR', 'RECHARTS', 'BEMERKUNG'];
+        $flights = $pos = [];
+        // September 2025: 10 % Rabatt, Oktober: 0 % (Werktage); Flug 200 Charter mit Lehrer
+        foreach (['20250902', '20250903', '20250904', '20251007', '20251008', '20251009'] as $i => $d) {
+            $no = (string) (200 + $i);
+            $flights[] = ['FLUGNR' => $no, 'DATUM' => $d, 'KENNUNG' => 'EASH', 'KUNDENNR' => '1234', 'LEHRER' => $i === 0 ? 'TL' : '', 'FLUGART' => 'C',
+                'STARTZEIT' => '09:05', 'LANDEZEIT' => '09:50', 'OFFBLOCK' => '09:02', 'ONBLOCK' => '09:52', 'FLUGDAUER' => '00:50',
+                'STARTNACH' => 'EDFV', 'LANDUNGAUS' => 'EDFV', 'LANDUNGEN' => '1', 'RECHNUNGNR' => 'R25' . $no, 'RECHARTS' => 'gedruckt', 'BEMERKUNG' => ''];
+            $pct = $i < 3 ? '10' : '0';
+            $pos[] = ['FLUGNR' => $no, 'PA' => 'F1', 'MENGE' => '50', 'EP' => '2.00000', 'GP' => '90.00', 'RABATT' => $pct, 'LEISTUNGSDATUM' => $d, 'DATUM' => $d, 'LANDUNGAUS' => ''];
+            $pos[] = ['FLUGNR' => $no, 'PA' => 'FT', 'MENGE' => '50', 'EP' => '0.00000', 'GP' => '0.00', 'RABATT' => '0', 'LEISTUNGSDATUM' => $d, 'DATUM' => $d, 'LANDUNGAUS' => ''];
+            $pos[] = ['FLUGNR' => $no, 'PA' => 'LD', 'MENGE' => '1', 'EP' => '8.00000', 'GP' => '8.00', 'RABATT' => '0', 'LEISTUNGSDATUM' => $d, 'DATUM' => $d, 'LANDUNGAUS' => 'EDFV'];
+        }
+        DbfWriter::write($this->dir . '/daten/flugbuch.DBF', $f, $flights);
+        DbfWriter::write($this->dir . '/daten/rechposi.DBF', ['FLUGNR', 'PA', 'MENGE', 'EP', 'GP', 'RABATT', 'LEISTUNGSDATUM', 'DATUM', 'LANDUNGAUS'], $pos);
+
+        $res = $this->run_(true, '2025-01-01');
+        self::assertSame(1, $res['stats']['Charter mit Lehrer ohne Lehrerpreis']);
+        $first = $this->flights()[0];
+        self::assertSame([true, 0], [$first->getInstructorAccountId() !== null, $first->getInstructorMinutes()]);
+
+        self::assertSame(['konten' => 1, 'zeitraeume' => 2], $res['discounts']);
+        $disc = $this->em->getRepository(AccountDiscount::class)->findBy(['clientid' => $this->tenant->getId()], ['validTo' => 'ASC']);
+        self::assertSame([['2025-09-01', '2025-09-30', '10.00'], ['2025-10-01', '2025-10-09', '0.00']],
+            array_map(static fn (AccountDiscount $d) => [$d->getValidFrom()->format('Y-m-d'), $d->getValidTo()->format('Y-m-d'), $d->getDiscountPct()], $disc));
+
+        self::assertSame(['EDFV' => 1], $res['feeRules']);
+        $rule = $this->em->getRepository(LandingFeeRule::class)->findOneBy(['clientid' => $this->tenant->getId(), 'remark' => FlightImporter::DISCOUNT_REMARK]);
+        self::assertSame(['2025-09-01', '2025-12-31', '8.00000', 'charter', '12345'],
+            [$rule->getValidFrom()->format('Y-m-d'), $rule->getValidTo()->format('Y-m-d'), $rule->getPrice(), $rule->getRateKind(), $rule->getWeekdays()]);
+        self::assertSame(6, $res['compare']['fee']['ok'] ?? 0, 'Landegebühr passt zur abgeleiteten Regel');
+
+        // zweiter Lauf ersetzt die abgeleiteten Einträge statt sie zu verdoppeln
+        $this->run_(true);
+        self::assertCount(2, $this->em->getRepository(AccountDiscount::class)->findBy(['clientid' => $this->tenant->getId()]));
+    }
+
+    /** Startet die Übernahme (ab 2022-01-01, Abgleich ab $compareFrom, Vorgabe: Kürzel TT wie TL). */
+    private function run_(bool $write, string $compareFrom = '2026-01-01'): array
     {
         $this->em->clear();
 
-        return self::getContainer()->get(FlightImporter::class)->run($this->tenant->getId(), new FlightSource($this->dir), '2022-01-01', '2026-01-01', $write, 'test', ['TT' => 'TL']);
+        return self::getContainer()->get(FlightImporter::class)->run($this->tenant->getId(), new FlightSource($this->dir), '2022-01-01', $compareFrom, $write, 'test', ['TT' => 'TL']);
     }
 
     /** @return list<Flight> Flüge des Mandanten nach Start */

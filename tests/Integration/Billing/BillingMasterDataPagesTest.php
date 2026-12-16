@@ -425,6 +425,19 @@ final class BillingMasterDataPagesTest extends DatabaseTestCase
         self::assertSame(['1', null, 'Musterfirma GmbH', 'keiner', 'DE', '5.00', '1', '0'],
             [(string) $row['islocked'], $row['password'], $row['lastname'], $row['access_type'], $row['country'], $row['discount_pct'], (string) $row['invoice_by_mail'], (string) $row['collective_invoice']]);
 
+        // Rabatt ändern: der alte gilt bis gestern (Rabatt-Geschichte); zweite Änderung am selben Tag ohne neuen Eintrag
+        $save = fn (string $pct) => $this->post('/web/abrechnung/kunde/speichern', [
+            'account_id' => $row['id'], 'customer_number' => '1', 'access_type' => 'keiner', 'lastname' => 'Musterfirma GmbH',
+            'email' => 'rechnung@example.org', 'country' => 'DE', 'discount_pct' => $pct,
+        ]);
+        self::assertSame(302, $save('8'));
+        self::assertSame(302, $save('9'));
+        $hist = $db->fetchAllAssociative('SELECT valid_from, valid_to, discount_pct FROM fres_account_discount WHERE account_id = ?', [$row['id']]);
+        self::assertSame([['valid_from' => null, 'valid_to' => (new \DateTimeImmutable('yesterday'))->format('Y-m-d'), 'discount_pct' => '5.00']], $hist);
+        self::assertSame('9.00', $db->fetchOne('SELECT discount_pct FROM fres_account_billing WHERE account_id = ?', [$row['id']]));
+        $this->get('/web/abrechnung/stammdaten/kunden?bearbeiten=' . $row['id']);
+        self::assertStringContainsString('Frühere Rabatte', $this->content());
+
         // Pilot ohne Kundendaten erscheint im Filter "ohne Kundendaten"
         $this->get('/web/abrechnung/stammdaten/kunden?zugang=ohne');
         self::assertStringContainsString('keine Kundendaten', $this->content());

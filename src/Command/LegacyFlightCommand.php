@@ -91,6 +91,11 @@ final class LegacyFlightCommand extends Command
 
         $io->success([($write ? 'Übernahme' : 'Probelauf (nichts geändert)') . ' fertig.', 'Bericht: ' . $file]);
         $io->listing(array_map(static fn ($k, $v) => "{$k}: {$v}", array_keys($res['stats']), $res['stats']));
+        $io->text(sprintf('Rabatt-Geschichte: %d Kunden mit %d Zeiträumen%s.', $res['discounts']['konten'], $res['discounts']['zeitraeume'],
+            $res['write'] ? ' gespeichert' : ' (Probelauf: nicht gespeichert, Abgleich rechnet noch ohne)'));
+        $io->text(sprintf('Frühere Landegebühr-Regeln: %d (%s)%s.', array_sum($res['feeRules']),
+            implode(', ', array_map(static fn ($k, $v) => "{$k} {$v}", array_keys($res['feeRules']), $res['feeRules'])),
+            $res['write'] ? ' gespeichert' : ' (Probelauf: nicht gespeichert)'));
 
         return Command::SUCCESS;
     }
@@ -133,6 +138,8 @@ final class LegacyFlightCommand extends Command
         }
         $md .= "| nicht übernommen: Kunde ohne FlyRes-Konto | {$r['unknown']['Kunde']} |\n";
         $md .= "| zweite Kundennummer derselben Person (über Namen bzw. Kundenvorschlag zugeordnet) | {$r['aliases']} Nummern |\n";
+        $md .= "| Rabatt-Geschichte aus den Rechnungen | {$r['discounts']['konten']} Kunden, {$r['discounts']['zeitraeume']} Zeiträume |\n";
+        $md .= '| frühere Landegebühr-Regeln aus den Rechnungen | ' . array_sum($r['feeRules']) . ' (' . implode(', ', array_map(static fn ($k, $v) => "{$k} {$v}", array_keys($r['feeRules']), $r['feeRules'])) . ") |\n";
         foreach (['Flugzeug' => 'Flugzeug nicht in FlyRes', 'Flugart' => 'Flugart nicht in FlyRes', 'Lehrer' => 'Lehrer-Kürzel ohne Konto (Flug ohne Lehrer übernommen)'] as $k => $label) {
             if ($r['unknown'][$k]) {
                 arsort($r['unknown'][$k]);
