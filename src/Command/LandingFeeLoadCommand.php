@@ -18,9 +18,9 @@ use Symfony\Component\Console\Style\SymfonyStyle;
 /**
  * Lädt Landegebühr-Regeln je Platz aus einer JSON-Datei (Entgeltordnung, z. B. data/landegebuehren/2026.json).
  * Bisherige Regeln des Platzes, die aus dem Altsystem oder dem Samstagsregel-Befehl stammen, enden am Vortag des neuen
- * „gültig ab"; solche, die erst ab diesem Tag beginnen würden, werden entfernt (sonst hätten sie als
+ * „gültig ab"; solche, die erst ab diesem Tag beginnen würden, werden als ersetzt markiert (sonst hätten sie als
  * flugzeugbezogene Regeln Vorrang). Regeln einer früheren Fassung derselben Ordnung (gleicher Platz und „gültig ab"),
- * die nicht mehr in der Datei stehen, werden entfernt. Von Hand angelegte Regeln bleiben unberührt und werden gemeldet.
+ * die nicht mehr in der Datei stehen, werden ebenfalls als ersetzt markiert. Gelöscht wird nichts. Von Hand angelegte Regeln bleiben unberührt und werden gemeldet.
  * Ohne --uebernehmen nur Anzeige. Wiederholbar: gleiche Regeln werden übersprungen.
  */
 #[AsCommand(name: 'app:abrechnung:landegebuehren-laden', description: 'Landegebuehr-Regeln nach Entgeltordnung aus JSON laden')]
@@ -79,7 +79,9 @@ final class LandingFeeLoadCommand extends Command
             $from   = new \DateTimeImmutable($p['gueltig_ab']);
             $basis  = $p['basis'] ?? BillingConst::PRICE_NET;
             $remark = mb_substr('Entgeltordnung: ' . $p['quelle'], 0, 255);
-            $existing = $this->data->landingFeeRules($cid, $icao);
+            // bereits ersetzte Regeln zählen nicht mehr mit (sie bleiben nur als Nachweis stehen)
+            $existing = array_filter($this->data->landingFeeRules($cid, $icao), static fn (LandingFeeRule $x) => !$x->isSuperseded());
+            $note     = sprintf('Entgeltordnung %s ab %s', $icao, $from->format('d.m.Y'));
             $matched  = [];
 
             foreach ($p['regeln'] as $i => $r) {
@@ -123,7 +125,7 @@ final class LandingFeeLoadCommand extends Command
                 if (str_starts_with((string) $x->getRemark(), 'Entgeltordnung: ')) {
                     // Regel aus einer früheren Fassung derselben Ordnung, die nicht mehr in der Datei steht
                     if ($x->getValidFrom() == $from && !isset($matched[$x->getId()])) {
-                        $drop[] = $x;
+                        $drop[] = [$x, $note . ' (neue Fassung)'];
                     }
                     continue;
                 }
@@ -131,7 +133,7 @@ final class LandingFeeLoadCommand extends Command
                 if (!$replaceable) {
                     $keep[] = $x;
                 } elseif ($x->getValidFrom() >= $from) {
-                    $drop[] = $x;
+                    $drop[] = [$x, $note];
                 } elseif ($x->getValidTo() === null || $x->getValidTo() >= $from) {
                     $end[] = [$x, $from->modify('-1 day')];
                 }
@@ -153,14 +155,14 @@ final class LandingFeeLoadCommand extends Command
         };
         $nN = $count($new, static fn ($r) => $r->getAirportIcao());
         $nE = $count($end, static fn ($e) => $e[0]->getAirportIcao());
-        $nD = $count($drop, static fn ($r) => $r->getAirportIcao());
+        $nD = $count($drop, static fn ($d) => $d[0]->getAirportIcao());
         $nK = $count($keep, static fn ($r) => $r->getAirportIcao());
         $nS = $count($skip, static fn ($s) => $s);
         $rows = [];
         foreach (array_unique(array_merge(array_keys($nN), array_keys($nE), array_keys($nD), array_keys($nK), array_keys($nS))) as $icao) {
             $rows[] = [$icao, $nN[$icao] ?? 0, $nS[$icao] ?? 0, $nE[$icao] ?? 0, $nD[$icao] ?? 0, $nK[$icao] ?? 0];
         }
-        $io->table(['Platz', 'neu', 'schon da', 'alte beendet', 'alte entfernt', 'von Hand (bleiben)'], $rows);
+        $io->table(['Platz', 'neu', 'schon da', 'alte beendet', 'alte ersetzt', 'von Hand (bleiben)'], $rows);
         if (!$save) {
             $io->note('Nur Anzeige – mit --uebernehmen ausführen.');
 
@@ -171,16 +173,16 @@ final class LandingFeeLoadCommand extends Command
             foreach ($end as [$x, $until]) {
                 $x->setValidTo($until)->touchBy($user);
             }
-            foreach ($drop as $x) {
-                $this->em->remove($x);
+            foreach ($drop as [$x, $why]) {
+                $x->supersede($why)->touchBy($user);
             }
             foreach ($new as $r) {
                 $this->em->persist($r);
             }
         });
         $this->audit->log('billing.landing_fee.load', ['clientid' => $cid, 'datei' => basename($file), 'neu' => count($new),
-            'beendet' => count($end), 'entfernt' => count($drop)], $user);
-        $io->success(count($new) . ' Regeln angelegt, ' . count($end) . ' alte beendet, ' . count($drop) . ' alte entfernt.');
+            'beendet' => count($end), 'ersetzt' => count($drop)], $user);
+        $io->success(count($new) . ' Regeln angelegt, ' . count($end) . ' alte beendet, ' . count($drop) . ' alte ersetzt.');
 
         return Command::SUCCESS;
     }

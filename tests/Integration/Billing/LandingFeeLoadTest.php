@@ -9,7 +9,7 @@ use App\Tests\DatabaseTestCase;
 use Symfony\Bundle\FrameworkBundle\Console\Application;
 use Symfony\Component\Console\Tester\CommandTester;
 
-/** Befehl app:abrechnung:landegebuehren-laden: Regeln nach Lärmklasse, alte Altsystem-Regeln beenden/entfernen, Handregeln bleiben. */
+/** Befehl app:abrechnung:landegebuehren-laden: Regeln nach Lärmklasse, alte Altsystem-Regeln beenden bzw. als ersetzt markieren, Handregeln bleiben. */
 final class LandingFeeLoadTest extends DatabaseTestCase
 {
     /** Legt eine bestehende Regel an. */
@@ -51,24 +51,25 @@ final class LandingFeeLoadTest extends DatabaseTestCase
         $cmd  = new CommandTester((new Application(static::$kernel))->find('app:abrechnung:landegebuehren-laden'));
         $args = ['mandant' => (string) $cid, 'datei' => $file, '--uebernehmen' => true];
         $cmd->execute($args);
-        self::assertStringContainsString('4 Regeln angelegt, 1 alte beendet, 1 alte entfernt', $cmd->getDisplay());
+        self::assertStringContainsString('4 Regeln angelegt, 1 alte beendet, 1 alte ersetzt', $cmd->getDisplay());
         $cmd->execute($args);
         self::assertStringContainsString('0 Regeln angelegt', $cmd->getDisplay());
 
-        // geänderte Fassung: Flugzeug-Ausnahme entfällt -> wird entfernt, Rest bleibt
+        // geänderte Fassung: Flugzeug-Ausnahme entfällt -> wird als ersetzt markiert, Rest bleibt
         $def = json_decode((string) file_get_contents($file), true);
         array_pop($def['plaetze'][0]['regeln']);
         file_put_contents($file, json_encode($def));
         $cmd->execute($args);
-        self::assertStringContainsString('0 Regeln angelegt, 0 alte beendet, 1 alte entfernt', $cmd->getDisplay());
-        self::assertSame(3, (int) $this->em->getConnection()->fetchOne("SELECT COUNT(*) FROM fres_landing_fee_rule WHERE clientid = ? AND remark LIKE 'Entgeltordnung:%'", [$cid]));
+        self::assertStringContainsString('0 Regeln angelegt, 0 alte beendet, 1 alte ersetzt', $cmd->getDisplay());
+        self::assertSame(3, (int) $this->em->getConnection()->fetchOne("SELECT COUNT(*) FROM fres_landing_fee_rule WHERE clientid = ? AND remark LIKE 'Entgeltordnung:%' AND superseded_at IS NULL", [$cid]));
         $def['plaetze'][0]['regeln'][] = ['flugzeug' => 'D-MBBB', 'art' => null, 'tage' => '1234567', 'preis' => '7.00'];
         file_put_contents($file, json_encode($def));
         $cmd->execute($args);
 
         $conn = $this->em->getConnection();
         self::assertSame('2026-01-31', $conn->fetchOne('SELECT valid_to FROM fres_landing_fee_rule WHERE id = ?', [$oldId]), 'Altsystem-Regel endet am Vortag');
-        self::assertFalse($conn->fetchOne('SELECT id FROM fres_landing_fee_rule WHERE id = ?', [$sameId]), 'gleichzeitig beginnende Altregel entfernt');
+        self::assertNotNull($conn->fetchOne('SELECT superseded_at FROM fres_landing_fee_rule WHERE id = ?', [$sameId]), 'gleichzeitig beginnende Altregel bleibt, ist aber ersetzt');
+        self::assertStringStartsWith('Entgeltordnung EDFV ab 01.02.2026', (string) $conn->fetchOne('SELECT superseded_note FROM fres_landing_fee_rule WHERE id = ?', [$sameId]));
         self::assertNull($conn->fetchOne('SELECT valid_to FROM fres_landing_fee_rule WHERE id = ?', [$handId]), 'Handregel unverändert');
 
         $this->em->clear();

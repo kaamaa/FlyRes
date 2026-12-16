@@ -265,6 +265,16 @@ final class BillingMasterDataPagesTest extends DatabaseTestCase
         $this->get('/web/abrechnung/stammdaten/landegebuehren?vorlage=' . $weekend->getId());
         self::assertStringContainsString('value="14,00"', $this->content());
 
+        // ersetzte Regel: nur unter „Auch ersetzte" sichtbar und im Testfeld nicht mehr gerechnet
+        $this->em->getConnection()->executeStatement("UPDATE fres_landing_fee_rule SET superseded_at = NOW(), superseded_note = 'Entgeltordnung EDFZ ab 01.04.2026' WHERE id = ?", [$weekend->getId()]);
+        $this->get('/web/abrechnung/stammdaten/landegebuehren?platz=EDFZ');
+        self::assertStringContainsString('1 Regel', $this->content());
+        $this->get('/web/abrechnung/stammdaten/landegebuehren?platz=EDFZ&ersetzte=1');
+        self::assertStringContainsString('2 Regeln', $this->content());
+        self::assertStringContainsString('Entgeltordnung EDFZ ab 01.04.2026', $this->content());
+        $this->get('/web/abrechnung/stammdaten/landegebuehren?t_platz=EDFZ&t_flugzeug=' . $this->plane->getId() . '&t_art=school&t_datum=2026-06-20&t_zeit=14:00');
+        self::assertStringContainsString('passt keine Regel', $this->content());
+
         self::assertSame(302, $this->post('/web/abrechnung/loeschen/landegebuehr/' . $weekend->getId()));
         self::assertCount(1, $this->em->getRepository(LandingFeeRule::class)->findBy(['clientid' => $this->tenant->getId()]));
     }

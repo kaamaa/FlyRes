@@ -93,4 +93,13 @@ Mit dem Rechner geprüft: alle sechs Flugzeuge haben an jedem Tag (Mi, Sa vor/na
 | EDSB | 01.01.2023, netto | UL 15,25; Schule −40 % auch für UL angenommen |
 
 EDEW Walldürn: weiterhin keine Ordnung gefunden – Altsystem-Regeln bleiben.
-Altsystem-Regeln der acht Plätze, die nach dem Gültig-ab der Ordnung begannen, sind entfernt (35); bei Bad Dürkheim enden 6 am 15.12.2026.
+Altsystem-Regeln der acht Plätze, die nach dem Gültig-ab der Ordnung begannen, sind als ersetzt markiert (35); bei Bad Dürkheim enden 6 am 15.12.2026.
+
+## Ersetzen statt Löschen (2026-12-16, entschieden Martin)
+
+Regeln, die eine Entgeltordnung ablöst, werden nicht mehr gelöscht, sondern markiert (`superseded_at`, `superseded_note`,
+z. B. „Entgeltordnung EDFM ab 01.01.2026"). Der Rechner überspringt sie; im Reiter Landegebühren sind sie unter
+„Anzeigen → Auch ersetzte" sichtbar. Die 20 vorher gelöschten Altsystem-Regeln (Mannheim 12, Aschaffenburg 8) sind aus dem
+Altsystem-Vorschlag wiederhergestellt und als ersetzt markiert. Stand Mandant 1: 282 Regeln, davon 55 ersetzt.
+Produktion: `sql/2026-12-landegebuehr-ersetzt-1-schema.sql`, dann `…-2-daten.sql` (aus dem lokalen Stand erzeugt, gleiche IDs;
+bricht ab, wenn Produktion nicht 174 Regeln mit höchster ID 225 hat).

@@ -48,6 +48,9 @@ final class LandingFeeCalculator
     /** Prueft, ob eine Regel auf die Landung passt (alle gesetzten Bedingungen erfuellt). */
     public static function matches(LandingFeeRule $r, \DateTimeImmutable $at, ?string $rateKind, ?int $aircraftId, ?int $mtowKg, ?string $noiseClass): bool
     {
+        if ($r->isSuperseded()) {
+            return false;
+        }
         $day = $at->setTime(0, 0);
         if ($r->getValidFrom() > $day || ($r->getValidTo() !== null && $r->getValidTo() < $day)) {
             return false;

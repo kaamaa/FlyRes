@@ -730,7 +730,11 @@ final class BillingMasterDataController extends AbstractController
         $icao                 = strtoupper(trim((string) ($query['platz'] ?? '')));
         $vars['platz']        = $icao;
         $vars['airports']     = $this->data->landingFeeAirports($cid);
-        $vars['rules']        = $this->data->landingFeeRules($cid, $icao ?: null);
+        $all                  = $this->data->landingFeeRules($cid, $icao ?: null);
+        // ersetzte Regeln (durch eine Entgeltordnung) nur auf Wunsch zeigen
+        $vars['showReplaced'] = !empty($query['ersetzte']);
+        $vars['replacedCount'] = count(array_filter($all, static fn ($r) => $r->isSuperseded()));
+        $vars['rules']        = $vars['showReplaced'] ? $all : array_values(array_filter($all, static fn ($r) => !$r->isSuperseded()));
         $vars['aircraftList'] = $this->data->aircraft($cid);
         $vars['weekdays']     = self::WEEKDAYS;
 

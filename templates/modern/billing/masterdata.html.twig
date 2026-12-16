@@ -478,6 +478,12 @@
           {% for ap in airports %}<option value="{{ path('modern_billing', {tab: tab, platz: ap}) }}" {{ platz == ap ? 'selected' : '' }}>{{ ap }}</option>{% endfor %}
         </select>
       </label>
+      <label class="fr-fl">Anzeigen
+        <select onchange="location.href=this.value">
+          <option value="{{ path('modern_billing', {tab: tab, platz: platz ?: null}) }}">Geltende Regeln</option>
+          <option value="{{ path('modern_billing', {tab: tab, platz: platz ?: null, ersetzte: 1}) }}" {{ showReplaced ? 'selected' : '' }}>Auch ersetzte ({{ replacedCount }})</option>
+        </select>
+      </label>
       <span class="fr-phspring"></span>
       <span class="fr-fl">{{ rules|length }} {{ rules|length == 1 ? 'Regel' : 'Regeln' }}</span>
     </div>
@@ -578,7 +584,7 @@
         <table class="fr-dtable">
           <tr><th>Platz</th><th>Gilt für</th><th>Tage / Zeit</th><th>Gültig</th><th class="num">netto</th><th class="num">brutto</th><th>Bemerkung</th><th></th></tr>
           {% for r in rules %}
-            {% set ended = r.validTo and r.validTo < today %}
+            {% set ended = r.superseded or (r.validTo and r.validTo < today) %}
             <tr class="{{ ended ? 'old' : '' }}">
               <td><b>{{ r.airportIcao }}</b></td>
               <td>
@@ -593,15 +599,17 @@
                 {%- if r.weekdays == '1234567' %}täglich{% elseif r.weekdays == '12345' %}Mo–Fr{% elseif r.weekdays == '67' %}Sa, So{% else %}{% for d in r.weekdays|split('') %}{{ weekdays[d] }}{{ not loop.last ? ', ' : '' }}{% endfor %}{% endif -%}
                 {%- if r.timeFrom or r.timeTo %} · {{ r.timeFrom ? r.timeFrom|date('H:i') : '0:00' }}–{{ r.timeTo ? r.timeTo|date('H:i') : '24:00' }}{% endif -%}
               </td>
-              <td>{{ r.validFrom|date('d.m.Y') }} – {{ r.validTo ? r.validTo|date('d.m.Y') : 'offen' }}</td>
+              <td>{{ r.validFrom|date('d.m.Y') }} – {{ r.validTo ? r.validTo|date('d.m.Y') : 'offen' }}{% if r.superseded %}<br><span class="fr-hint">ersetzt am {{ r.supersededAt|date('d.m.Y') }}: {{ r.supersededNote }}</span>{% endif %}</td>
               {% set vat = 1 + r.vatRate / 100 %}
               {# erfasster Betrag fett, der andere umgerechnet #}
               <td class="num">{% if r.priceBasis == 'netto' %}<b>{{ m.num(r.price, 2) }}</b>{% else %}{{ m.num(r.price / vat, 2) }}{% endif %}</td>
               <td class="num">{% if r.priceBasis == 'brutto' %}<b>{{ m.num(r.price, 2) }}</b>{% else %}{{ m.num(r.price * vat, 2) }}{% endif %}</td>
               <td><span class="fr-hint">{{ r.remark }}</span></td>
               <td class="act">
+                {% if not r.superseded %}
                 <a class="fr-btn" style="padding:5px 10px;font-size:13px;white-space:nowrap;" href="{{ path('modern_billing', {tab: tab, vorlage: r.id, platz: platz ?: null}) }}" title="Neue Regel mit diesen Werten anlegen – die alte gilt für frühere Flüge weiter">{{ icon.ic('repeat') }} Ändern ab Datum</a>
                 {{ m.del('landegebuehr', r.id) }}
+                {% endif %}
               </td>
             </tr>
           {% endfor %}

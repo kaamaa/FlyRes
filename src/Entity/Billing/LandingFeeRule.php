@@ -10,6 +10,7 @@ use Doctrine\ORM\Mapping as ORM;
  * gilt fuer alle. Bei mehreren passenden Regeln gilt die spezifischste. Ergebnis ist immer ein Vorschlag,
  * den die Buchhaltung aendern kann (Altsystem-Befund: viele Landegebuehren werden von Hand korrigiert).
  * weekdays: Ziffern 1 (Mo) … 7 (So). valid_to: letzter gueltiger Tag oder null.
+ * superseded_at: ersetzte Regel – wird nicht geloescht, sondern nur markiert und vom Rechner uebersprungen.
  */
 #[ORM\Entity]
 #[ORM\Table(name: 'fres_landing_fee_rule')]
@@ -74,6 +75,14 @@ class LandingFeeRule
     #[ORM\Column(name: 'remark', type: 'string', length: 255, nullable: true)]
     private ?string $remark = null;
 
+    /** Zeitpunkt, ab dem die Regel durch eine Entgeltordnung ersetzt ist (bleibt als Nachweis stehen, rechnet nicht mehr mit). */
+    #[ORM\Column(name: 'superseded_at', type: 'datetime_immutable', nullable: true)]
+    private ?\DateTimeImmutable $supersededAt = null;
+
+    /** Wodurch die Regel ersetzt wurde, z. B. „Entgeltordnung EDFM ab 01.01.2026". */
+    #[ORM\Column(name: 'superseded_note', type: 'string', length: 255, nullable: true)]
+    private ?string $supersededNote = null;
+
     /** Legt eine Landegebühr-Regel für einen Platz ab einem Datum an; weitere Bedingungen per Setter. */
     public function __construct(int $clientid, string $airportIcao, \DateTimeImmutable $validFrom, string $price)
     {
@@ -137,4 +146,19 @@ class LandingFeeRule
     public function getRemark(): ?string { return $this->remark; }
     /** Setzt die Bemerkung. */
     public function setRemark(?string $v): static { $this->remark = $v; return $this; }
+
+    /** Liefert den Zeitpunkt der Ersetzung (null = Regel ist in Kraft). */
+    public function getSupersededAt(): ?\DateTimeImmutable { return $this->supersededAt; }
+    /** Liefert, wodurch die Regel ersetzt wurde. */
+    public function getSupersededNote(): ?string { return $this->supersededNote; }
+    /** Liefert, ob die Regel ersetzt ist. */
+    public function isSuperseded(): bool { return $this->supersededAt !== null; }
+    /** Markiert die Regel als ersetzt (statt sie zu löschen). */
+    public function supersede(string $note, ?\DateTimeImmutable $at = null): static
+    {
+        $this->supersededAt   = $at ?? new \DateTimeImmutable();
+        $this->supersededNote = mb_substr($note, 0, 255);
+
+        return $this;
+    }
 }
