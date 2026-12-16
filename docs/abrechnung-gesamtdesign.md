@@ -157,6 +157,7 @@ Erfassungsdatum). Nichts wird überschrieben – daraus entsteht automatisch die
 | **Landegebühren** | Regelmodell (Platz, Flugzeug oder Gewichtsklasse, Lärmschutzklasse, Schule/Charter, Wochentag, Uhrzeit); Ergebnis ist ein **Vorschlag**, Buchhaltung kann ändern; ohne Regel kein Abschluss |
 | **Artikel** | Preis je Artikel × Preisgruppe, „gültig ab"; freie Positionen ohne Artikel möglich |
 | **Rabatt** | Prozent je Kunde (heute 5 % bei einzelnen Kunden) |
+| **Vorauszahlungsrabatt** | *Vorgabe Martin 2026-12-16, Entwurf:* Wer eine Vorauszahlung leistet (ab 1.000 € bzw. bar – genaue Bedingung offen), bekommt Rabatt (z. B. 5 %), **bis diese Einzahlung verbraucht ist**. Umsetzung: einstellbare Rabattregel (Mindestbetrag, Zahlungsarten, Prozent, betroffene Positionen, gültig ab). Jede passende Einzahlung bekommt ein *Rabattbudget* = ihr Betrag; beim Abrechnen verbrauchen rabattfähige Positionen das Budget (älteste Einzahlung zuerst), eine nur teilweise gedeckte Position wird nur anteilig rabattiert; Budget 0 → kein Rabatt mehr. Storno der Einzahlung nimmt das Restbudget weg. Rechnung zeigt Rabatt und Restbudget. FSM-Befund: fester Rabatt bei 46 Kunden, meist nur auf den Flugzeugpreis, nicht an Einzahlungen gekoppelt (166 Kunden mit Einzahlung ≥ 1.000 € seit 2023 ohne Rabatt). |
 
 **Folge „Lehrer separat":** Schulflug = Flugzeug zum *Charterpreis* (oder eigener Schulpreis, falls gewünscht –
 Abschnitt 12) + Lehrerposition. Heute ist der Lehrer mit 0,63 €/Min. im Schulpreis enthalten; der neue
