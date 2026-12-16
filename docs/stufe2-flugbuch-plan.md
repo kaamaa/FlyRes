@@ -71,7 +71,7 @@ Reservierung zeigen wir später nur lesend „2 Flüge erfasst".
 | Schritt | Inhalt | Ergebnis |
 |---|---|---|
 | **2a** | Tabelle `fres_flight`, Felder an der Reservierung, Entity, Berechnung Block-/Lehrerzeit (Rollzeit-Regel, Weiterflug), Unit-Tests | Grundlage |
-| **2b** | Arbeitsliste je Flugzeug/Monat: Zeilen aus Reservierungen, Abschnitte, „kein Flug", Flug ohne Reservierung, Speichern aller Zeilen | Buchhaltung kann erfassen |
+| **2b** | Arbeitsliste je Flugzeug/Monat: Zeilen aus Reservierungen, Abschnitte, „kein Flug", Flug ohne Reservierung, Speichern aller Zeilen | Buchhaltung kann erfassen – **lokal erledigt 2026-12-16** (Menü Abrechnung → Flugbuch, `/web/abrechnung/flugbuch`) |
 | **2c** | Prüfungen (Überschneidung, Landung vor Start, > 6 h, weit außerhalb der Reservierung, kein Preis, Lizenz) als Warnung; Status erfasst/geprüft/gesperrt; Liste „Flugbuch" mit Filtern | Kontrolle |
 | **2d** | Kostenvorschau je Flug (Flugzeug, Lehrer, Landegebühr – Landegebühr-Regeln mit Ortszeit des Landeplatzes) | Vergleich mit dem Altsystem möglich |
 | **2e** | Import der Altsystem-Flüge (alle seit 2013, `source='altsystem'`, mit Verweis auf die Reservierung, wo eindeutig) + Abgleich Zeiten/Beträge | Historie vollständig |
@@ -94,3 +94,20 @@ Jahreswechsel beginnt bei `JJ0001`.
 | F1 | Zeiten in der Erfassung: **UTC wie im Bordbuch** eintippen? | **entschieden Martin 2026-12-16: ja** – FlyRes zeigt die Ortszeit daneben; Flugtag und Landegebühr-Zeiten (z. B. „Sa ab 13 Uhr") rechnen mit Ortszeit |
 | F2 | Was bedeuten die Belegarten T und B im Altsystem? | für Stufe 3 klären |
 | F3 | Firmenkunden: reicht die Bereitstellung im Portal als E-Rechnung? | mit Steuerberater klären (Stufe 3) |
+
+## Umsetzung 2b – Details (2026-12-16)
+
+- Code: `src/Billing/FlightLog.php` (Laden/Prüfen/Speichern), `src/Controller/BillingFlightLogController.php`,
+  `templates/modern/billing/flightlog.html.twig`; Recht `BILLING`. Keine Schemaänderung (Schema aus 2a reicht).
+- Reservierungen: Status aktiv, Beginn im Monat und nicht in der Zukunft. Vorbelegung: Pilot = Inhaber, Lehrer aus der
+  Reservierung, Flugart über den Flugzweck (Stammdaten → Flugarten „Vorbelegt aus Flugzweck"); ist keiner zugeordnet:
+  mit Lehrer → erste Flugart mit Lehrer, sonst erste ohne. **Zuordnung in den Flugarten pflegen**, dann passt es genauer.
+- Plätze: Heimatplatz = häufigster Platz der Reservierungen des letzten Jahres; Startplatz = Landeplatz des Flugs davor.
+  „+ Abschnitt": von = Landeplatz davor, nach = Startplatz davor.
+- Speichern: alle Zeilen gemeinsam; bei einem Fehler wird nichts gespeichert, die Eingaben bleiben mit Meldung an der
+  Zeile stehen. Prüfungen: Zeiten, ICAO, Flugart, Pilot/Lehrer/Rechnung an aus dem Mandanten, Lehrer bei Flugart mit
+  Lehrer, Überschneidung mit anderen Flügen des Flugzeugs, „kein Flug" nur ohne Flüge. Landung vor Start = über
+  Mitternacht UTC (max. 12 h).
+- Landegebühr beim Speichern: Regel am Landeplatz zur Ortszeit der Landung × Landungen; Flugart ohne Landegebühr oder
+  0 Landungen = frei; keine Regel = „ausstehend" (gelb „keine Regel" in der Liste); manuell gesetzte bleiben.
+- Löschen markiert nur (`is_deleted`); abgerechnete Flüge sind gesperrt.

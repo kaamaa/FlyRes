@@ -438,3 +438,14 @@ modern_billing_delete:
     requirements:
         kind: 'flugzeugpreis|lehrerpreis|rollzeit|landegebuehr|artikelpreis'
         id: '\d+'
+
+# --- Abrechnung: Flugbuch-Arbeitsliste (Stufe 2b, src/Controller/BillingFlightLogController.php) ---
+modern_flightlog:
+    path: /web/abrechnung/flugbuch
+    controller: App\Controller\BillingFlightLogController::index
+    methods: GET
+
+modern_flightlog_save:
+    path: /web/abrechnung/flugbuch/speichern
+    controller: App\Controller\BillingFlightLogController::save
+    methods: POST

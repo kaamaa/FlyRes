@@ -1,0 +1,238 @@
+{#
+  Abrechnung → Flugbuch (Stufe 2b): Arbeitsliste je Flugzeug und Monat.
+  Daten: src/Controller/BillingFlightLogController.php, src/Billing/FlightLog.php.
+  Je Reservierung ein Block mit ihren Flügen (Abschnitten); Flüge ohne Reservierung stehen einzeln dazwischen.
+  Alle Zeilen stehen in EINEM Formular (rows[n][…]) und werden gemeinsam gespeichert. Zeiten sind UTC (Bordbuch).
+#}
+{% extends 'modern/layout.html.twig' %}
+{% import 'modern/_pagehead.html.twig' as ph %}
+{% import 'modern/_icons.html.twig' as icon %}
+{% import _self as m %}
+
+{# Auswahl eines Kontos (Pilot, Lehrer, Rechnung an) #}
+{% macro account(name, value, accounts, emptyLabel, cls) %}
+  <select name="{{ name }}" class="{{ cls }}" tabindex="-1">
+    <option value="">{{ emptyLabel }}</option>
+    {% for id, n in accounts %}<option value="{{ id }}" {{ value == id ~ '' ? 'selected' : '' }}>{{ n }}</option>{% endfor %}
+    {% if value and accounts[value] is not defined %}<option value="{{ value }}" selected>(Konto {{ value }} gelöscht)</option>{% endif %}
+  </select>
+{% endmacro %}
+
+{# Eine Flugzeile; n = Zeilennummer im Formular, r = Werte #}
+{% macro row(n, r, types, accounts) %}
+  {% import _self as m %}
+  {% import 'modern/_icons.html.twig' as icon %}
+  {% set dis = r.locked ? 'disabled' : '' %}
+  <tr class="fl-row{{ r.err|default(false) ? ' fl-err' : '' }}{{ r.locked ? ' off' : '' }}" data-n="{{ n }}">
+    <td>
+      <input type="hidden" name="rows[{{ n }}][id]" value="{{ r.id }}" {{ dis }}>
+      <input type="hidden" name="rows[{{ n }}][booking]" value="{{ r.booking }}" class="fl-booking" {{ dis }}>
+      <input type="date" name="rows[{{ n }}][date]" value="{{ r.date }}" class="fl-date" tabindex="-1" {{ dis }}>
+    </td>
+    <td><input name="rows[{{ n }}][takeoff]" value="{{ r.takeoff }}" class="fl-time fl-takeoff" placeholder="hh:mm" inputmode="numeric" autocomplete="off" {{ dis }}></td>
+    <td><input name="rows[{{ n }}][landing]" value="{{ r.landing }}" class="fl-time" placeholder="hh:mm" inputmode="numeric" autocomplete="off" {{ dis }}></td>
+    <td><input name="rows[{{ n }}][dep]" value="{{ r.dep }}" class="fl-icao fl-dep" maxlength="4" tabindex="-1" {{ dis }}></td>
+    <td><input name="rows[{{ n }}][arr]" value="{{ r.arr }}" class="fl-icao fl-arr" maxlength="4" {{ dis }}></td>
+    <td><input name="rows[{{ n }}][landings]" value="{{ r.landings }}" class="fl-num" maxlength="2" inputmode="numeric" {{ dis }}></td>
+    <td><select name="rows[{{ n }}][type]" class="fl-type" tabindex="-1" {{ dis }}>
+      <option value="">–</option>
+      {% for t in types %}{% if t.active or r.type == t.id ~ '' %}<option value="{{ t.id }}" {{ r.type == t.id ~ '' ? 'selected' : '' }} title="{{ t.name }}">{{ t.code }} {{ t.name }}</option>{% endif %}{% endfor %}
+    </select></td>
+    <td>{{ m.account('rows[' ~ n ~ '][pilot]', r.pilot, accounts, '– Pilot –', 'fl-pilot') }}</td>
+    <td>{{ m.account('rows[' ~ n ~ '][instructor]', r.instructor, accounts, '– ohne –', 'fl-instructor') }}</td>
+    <td>{{ m.account('rows[' ~ n ~ '][invoice]', r.invoice, accounts, '= Pilot', 'fl-invoice') }}</td>
+    <td style="text-align:center"><input type="checkbox" name="rows[{{ n }}][continued]" value="1" {{ r.continued ? 'checked' : '' }} tabindex="-1" title="Weiterflug ohne Abstellen: keine Rollzeit vor dem Start" {{ dis }}></td>
+    <td><input name="rows[{{ n }}][remark]" value="{{ r.remark }}" class="fl-remark" maxlength="255" tabindex="-1" {{ dis }}></td>
+    <td class="num">{% if r.block is not null %}{{ (r.block // 60) }}:{{ '%02d'|format(r.block % 60) }}{% endif %}</td>
+    <td class="num">
+      {%- if r.feeState == 'ausstehend' %}<span class="fr-ltag amber" title="Für diesen Platz gibt es keine passende Regel – bitte unter Stammdaten → Landegebühren ergänzen">keine Regel</span>
+      {%- elseif r.feeState == 'frei' %}–
+      {%- elseif r.fee is not null %}{{ r.fee|number_format(2, ',', '.') }} €{% if r.feeState == 'manuell' %} <span class="fr-hint">manuell</span>{% endif %}
+      {%- endif -%}
+    </td>
+    <td class="act">
+      {% if r.locked %}<span class="fr-ltag inf">abgerechnet</span>
+      {% elseif r.id %}<label class="fl-del" title="Flug löschen (beim Speichern)"><input type="checkbox" name="rows[{{ n }}][delete]" value="1" tabindex="-1"> {{ icon.ic('trash') }}</label>
+      {% else %}<button type="button" class="fr-iconbtn fl-remove" title="Zeile entfernen" tabindex="-1">{{ icon.ic('x') }}</button>{% endif %}
+    </td>
+  </tr>
+  {% if r.err|default(false) %}<tr class="fl-errmsg"><td colspan="15">{{ r.err }}</td></tr>{% endif %}
+{% endmacro %}
+
+{% block title %}Flugbuch – FlyRes{% endblock %}
+{% block pagehead %}{% endblock %}
+
+{% block content %}
+  {{ ph.tabs([{label: 'Flugbuch erfassen', icon: 'list', active: true}]) }}
+
+  <style>
+    .fl-wrap{overflow-x:auto;}
+    .fl-table{min-width:1250px;}
+    .fl-table td{padding:4px 5px;}
+    .fl-table input,.fl-table select{font:inherit;font-size:13px;padding:4px 6px;border:1px solid var(--fr-line);border-radius:6px;background:#fff;}
+    .fl-table input:disabled,.fl-table select:disabled{background:#f4f6f8;color:var(--fr-mut);}
+    .fl-date{width:122px;} .fl-time{width:62px;text-align:center;font-variant-numeric:tabular-nums;}
+    .fl-icao{width:58px;text-transform:uppercase;} .fl-num{width:38px;text-align:center;}
+    .fl-type{width:110px;} .fl-pilot,.fl-instructor,.fl-invoice{width:135px;} .fl-remark{width:110px;}
+    .fl-takeoff:focus,.fl-time:focus,.fl-arr:focus,.fl-num:focus{outline:2px solid #2f7bd8;outline-offset:0;}
+    tr.fl-head td{background:#f6f8fb;font-size:12.5px;color:var(--fr-ink);padding:7px 8px;}
+    tr.fl-head .fl-meta{color:var(--fr-mut);margin-left:6px;}
+    tr.fl-head select{font-size:12.5px;padding:3px 6px;}
+    tbody.fl-noflight tr.fl-row{display:none;}
+    tbody.fl-noflight tr.fl-head td{color:var(--fr-mut);}
+    tr.fl-err td{background:#fff3f3;}
+    tr.fl-errmsg td{background:#fff3f3;color:#c62828;font-size:12.5px;padding:2px 10px 8px;}
+    .fl-del{display:inline-flex;align-items:center;gap:3px;color:var(--fr-mut);cursor:pointer;}
+    .fl-headact{display:flex;gap:8px;align-items:center;justify-content:flex-end;}
+    .fl-headact .fr-btn{padding:4px 10px;font-size:12px;}
+  </style>
+
+  <div class="fr-panel">
+    <form class="fr-phead" method="get" action="{{ path('modern_flightlog') }}">
+      <label class="fr-fl">Flugzeug
+        <select name="flugzeug" onchange="this.form.submit()">
+          {% for a in aircraft %}<option value="{{ a.id }}" {{ plane and plane.id == a.id ? 'selected' : '' }}>{{ a.kennung }}</option>{% endfor %}
+        </select>
+      </label>
+      <label class="fr-fl">Monat
+        <input type="month" name="monat" value="{{ month|date('Y-m') }}" onchange="this.form.submit()">
+      </label>
+      {% if plane %}
+        <a class="fr-btn" href="{{ path('modern_flightlog', {flugzeug: plane.id, monat: prev|date('Y-m')}) }}" title="Monat davor">{{ icon.ic('chevleft') }}</a>
+        <a class="fr-btn" href="{{ path('modern_flightlog', {flugzeug: plane.id, monat: next|date('Y-m')}) }}" title="Monat danach" style="transform:scaleX(-1)">{{ icon.ic('chevleft') }}</a>
+      {% endif %}
+      {{ ph.spring() }}
+      <span class="fr-fl">{{ stats.flights }} {{ stats.flights == 1 ? 'Flug' : 'Flüge' }} · {{ stats.block // 60 }}:{{ '%02d'|format(stats.block % 60) }} h Block{% if stats.open %} · <b>{{ stats.open }} {{ stats.open == 1 ? 'Reservierung' : 'Reservierungen' }} offen</b>{% endif %}</span>
+    </form>
+
+    {% if plane %}
+    <div class="fr-pactions">
+      <button type="submit" form="fl_form" class="fr-btn">Alles speichern</button>
+      <button type="button" class="fr-btn" id="fl_addloose">{{ icon.ic('plus') }} Flug ohne Reservierung</button>
+      <a class="fr-btn" href="{{ path('modern_flightlog', {flugzeug: plane.id, monat: month|date('Y-m')}) }}">Abbrechen</a>
+    </div>
+    {% endif %}
+
+    <div class="fr-pbody">
+      {% include 'modern/billing/_messages.html.twig' %}
+      {% if not enabled %}
+        <div class="fr-msg" style="margin:0 0 14px;">Die Abrechnung ist für deinen Verein noch ausgeschaltet – schalte sie unter Stammdaten → Einstellungen ein.</div>
+      {% elseif not plane %}
+        <div class="fr-empty">Es gibt noch keine aktiven Flugzeuge.</div>
+      {% else %}
+        <p class="fr-hint" style="margin:0 0 12px;">
+          Trag die Zeiten aus dem Bordbuch in <b>UTC</b> ein (Start = Abheben, Landung = Aufsetzen, z. B. <code>0905</code>).
+          Blockzeit, Lehrerzeit und Landegebühr rechnet FlyRes beim Speichern. <kbd>Tab</kbd> springt durch Start, Landung,
+          Landeplatz und Landungen, <kbd>Enter</kbd> in die nächste Zeile. Leere Zeilen werden nicht gespeichert.
+        </p>
+
+        <form id="fl_form" method="post" action="{{ path('modern_flightlog_save') }}" autocomplete="off">
+          <input type="hidden" name="flugzeug" value="{{ plane.id }}">
+          <input type="hidden" name="monat" value="{{ month|date('Y-m') }}">
+          <div class="fl-wrap">
+          <table class="fr-dtable fl-table" id="fl_table">
+            <thead><tr>
+              <th>Datum</th><th>Start UTC</th><th>Landung UTC</th><th>von</th><th>nach</th><th>Ldg.</th><th>Flugart</th>
+              <th>Pilot</th><th>Lehrer</th><th>Rechnung an</th><th title="Weiterflug ohne Abstellen">WF</th><th>Bemerkung</th>
+              <th class="num">Block</th><th class="num">Landegeb.</th><th></th>
+            </tr></thead>
+            {% set n = 0 %}
+            {% for it in items %}
+              {% set b = it.booking %}
+              <tbody class="fl-item{{ it.noFlight ? ' fl-noflight' : '' }}" {% if b %}data-booking="{{ b.id }}"{% endif %}>
+                {% if b %}
+                  <tr class="fl-head"><td colspan="15">
+                    <div style="display:flex;gap:12px;align-items:center;flex-wrap:wrap;">
+                      <b>{{ ['Mo','Di','Mi','Do','Fr','Sa','So'][b.start|date('N') - 1] }} {{ b.start|date('d.m.') }} {{ b.start|date('H:i') }}–{{ b.end|date('H:i') }}</b>
+                      <span>{{ accounts[b.pilot]|default('–') }}</span>
+                      {% if b.instructor %}<span class="fl-meta">Lehrer: {{ accounts[b.instructor]|default('?') }}</span>{% endif %}
+                      {% if b.icao %}<span class="fl-meta">{{ b.icao }}</span>{% endif %}
+                      {% if b.description %}<span class="fl-meta">„{{ b.description|length > 60 ? b.description|slice(0, 60) ~ '…' : b.description }}“</span>{% endif %}
+                      <span class="fr-hint" style="margin:0">Reservierung (Ortszeit)</span>
+                      <span class="fl-headact">
+                        <label class="fr-hint" style="margin:0">kein Flug:
+                          <select name="noflight[{{ b.id }}]" class="fl-nf" tabindex="-1">
+                            <option value="">– geflogen / offen –</option>
+                            {% for rs in reasons %}<option value="{{ rs }}" {{ it.noFlight == rs ? 'selected' : '' }}>{{ rs }}</option>{% endfor %}
+                            {% if it.noFlight and it.noFlight not in reasons %}<option value="{{ it.noFlight }}" selected>{{ it.noFlight }}</option>{% endif %}
+                          </select>
+                        </label>
+                        <button type="button" class="fr-btn fl-addleg" tabindex="-1">{{ icon.ic('plus') }} Abschnitt</button>
+                      </span>
+                    </div>
+                  </td></tr>
+                {% endif %}
+                {% for r in it.rows %}
+                  {{ m.row(n, r, types, accounts) }}
+                  {% set n = n + 1 %}
+                {% endfor %}
+              </tbody>
+            {% else %}
+              <tbody><tr><td colspan="15" class="fr-empty">Keine Reservierungen und Flüge in diesem Monat – mit „Flug ohne Reservierung“ kannst du trotzdem erfassen.</td></tr></tbody>
+            {% endfor %}
+          </table>
+          </div>
+        </form>
+
+        <template id="fl_tpl">{{ m.row('__N__', emptyRow, types, accounts) }}</template>
+        <script>
+          /* Arbeitsliste: Zeilen anfügen/entfernen, Enter = nächste Zeile, „kein Flug" blendet Zeilen aus. */
+          (function () {
+            var table = document.getElementById('fl_table'), tpl = document.getElementById('fl_tpl');
+            var next = {{ n }};
+            var homeIcao = {{ (items|length and items[0].rows|length ? items[0].rows[0].dep : '')|json_encode|raw }};
+
+            /* Legt eine neue Zeile an, vorbelegt aus der Zeile davor (Datum, Pilot, Lehrer, Flugart, Plätze). */
+            function newRow(tbody, prev, bookingId) {
+              var html = tpl.innerHTML.replace(/__N__/g, String(next++));
+              var t = document.createElement('tbody'); t.innerHTML = html;
+              var tr = t.querySelector('tr');
+              if (prev) {
+                ['fl-date', 'fl-type', 'fl-pilot', 'fl-instructor', 'fl-invoice'].forEach(function (c) {
+                  tr.querySelector('.' + c).value = prev.querySelector('.' + c).value;
+                });
+                /* Abschnitt: von = Landeplatz davor, nach = Startplatz davor (Rückflug ist der häufigste Fall) */
+                tr.querySelector('.fl-dep').value = prev.querySelector('.fl-arr').value;
+                tr.querySelector('.fl-arr').value = prev.querySelector('.fl-dep').value;
+              } else {
+                tr.querySelector('.fl-dep').value = homeIcao; tr.querySelector('.fl-arr').value = homeIcao;
+              }
+              tr.querySelector('.fl-booking').value = bookingId || '';
+              tbody.appendChild(tr);
+              tr.querySelector('.fl-takeoff').focus();
+              return tr;
+            }
+            /* Letzte Flugzeile der ganzen Tabelle (für Vorbelegung bei „Flug ohne Reservierung"). */
+            function lastRow() { var r = table.querySelectorAll('tr.fl-row'); return r.length ? r[r.length - 1] : null; }
+
+            table.addEventListener('click', function (e) {
+              var add = e.target.closest('.fl-addleg');
+              if (add) {
+                var tb = add.closest('tbody'), rows = tb.querySelectorAll('tr.fl-row');
+                tb.classList.remove('fl-noflight'); tb.querySelector('.fl-nf').value = '';
+                newRow(tb, rows.length ? rows[rows.length - 1] : null, tb.dataset.booking);
+              }
+              var rm = e.target.closest('.fl-remove');
+              if (rm) { var tr = rm.closest('tr'); var nx = tr.nextElementSibling; if (nx && nx.classList.contains('fl-errmsg')) nx.remove(); tr.remove(); }
+            });
+            table.addEventListener('change', function (e) {
+              if (e.target.classList.contains('fl-nf')) e.target.closest('tbody').classList.toggle('fl-noflight', e.target.value !== '');
+            });
+            document.getElementById('fl_addloose').addEventListener('click', function () {
+              var prev = lastRow(), tb = document.createElement('tbody'); tb.className = 'fl-item';
+              table.appendChild(tb); newRow(tb, prev, '');
+            });
+            /* Enter springt in die Startzeit der nächsten sichtbaren Zeile statt abzuschicken. */
+            table.addEventListener('keydown', function (e) {
+              if (e.key !== 'Enter' || e.target.tagName !== 'INPUT') return;
+              e.preventDefault();
+              var all = Array.prototype.filter.call(table.querySelectorAll('tr.fl-row .fl-takeoff'), function (i) { return i.offsetParent && !i.disabled; });
+              var cur = e.target.closest('tr').querySelector('.fl-takeoff'), i = all.indexOf(cur);
+              if (all[i + 1]) all[i + 1].focus();
+            });
+          })();
+        </script>
+      {% endif %}
+    </div>
+  </div>
+{% endblock %}
