@@ -49,11 +49,12 @@ final class FlightLog
             }
         }
         foreach ($bookings as $id => $b) {
-            $rows = array_map(self::rowFromFlight(...), $byBooking[$id] ?? []);
+            $rows  = array_map(self::rowFromFlight(...), $byBooking[$id] ?? []);
+            $proto = $this->rowFromBooking($b, $home, $types);
             if (!$rows && !$b['noFlight']) {
-                $rows[] = $this->rowFromBooking($b, $home, $types);
+                $rows[] = $proto;
             }
-            $items[] = ['sort' => $b['start']->getTimestamp(), 'booking' => $b, 'noFlight' => $b['noFlight'], 'rows' => $rows];
+            $items[] = ['sort' => $b['start']->getTimestamp(), 'booking' => $b, 'noFlight' => $b['noFlight'], 'rows' => $rows, 'proto' => $proto];
         }
         usort($items, static fn ($a, $b) => $a['sort'] <=> $b['sort']);
 
@@ -61,7 +62,7 @@ final class FlightLog
         $last = $home;
         foreach ($items as &$it) {
             foreach ($it['rows'] as &$r) {
-                if ($r['id'] === '' && $r['takeoff'] === '') {
+                if ($r['id'] === '' && $r['times'] === '') {
                     $r['dep'] = $last;
                     $r['arr'] = $home ?: $last;
                 }
@@ -111,9 +112,8 @@ final class FlightLog
                     continue;
                 }
             }
-            $takeoffIn = trim((string) ($r['takeoff'] ?? ''));
-            $landingIn = trim((string) ($r['landing'] ?? ''));
-            if (!$old && $takeoffIn === '' && $landingIn === '') {
+            $r = self::withTimes($r);
+            if (!$old && $r['takeoff'] === '' && $r['landing'] === '') {
                 continue;       // vorbelegte, aber nicht ausgefüllte Zeile
             }
 
@@ -219,6 +219,38 @@ final class FlightLog
         return $out;
     }
 
+    /**
+     * Teilt die Eingabe im Zeitfeld in Start und Landung: „0910 0958", „09:10-09:58", „0910/0958", „09100958",
+     * „910 958". Liefert null, wenn es nicht genau zwei Uhrzeiten sind.
+     *
+     * @return array{0: string, 1: string}|null
+     */
+    public static function splitTimes(string $in): ?array
+    {
+        $in = trim($in);
+        if (preg_match('/^(\d{4})(\d{4})$/', $in, $m)) {
+            return [$m[1], $m[2]];
+        }
+        $parts = preg_split('/[\s\-–\/,;]+/u', $in, -1, PREG_SPLIT_NO_EMPTY);
+
+        return count($parts) === 2 ? [$parts[0], $parts[1]] : null;
+    }
+
+    /** Übernimmt das Zeitfeld („times") in takeoff/landing; ohne Zeitfeld bleiben die Einzelfelder. */
+    private static function withTimes(array $r): array
+    {
+        if (!array_key_exists('times', $r)) {
+            return $r + ['takeoff' => '', 'landing' => ''];
+        }
+        $t = trim((string) $r['times']);
+        if ($t === '') {
+            return ['takeoff' => '', 'landing' => ''] + $r;
+        }
+        [$r['takeoff'], $r['landing']] = self::splitTimes($t) ?? [$t, ''];
+
+        return $r;
+    }
+
     /** Liefert ersten und letzten Tag (exklusiv) eines Monats. */
     public static function monthRange(\DateTimeImmutable $month): array
     {
@@ -230,7 +262,7 @@ final class FlightLog
     /** Leere Zeile für „+ Flug ohne Reservierung" bzw. „+ Abschnitt" (Vorlage für das Formular). */
     public static function emptyRow(string $dep = '', string $date = ''): array
     {
-        return ['id' => '', 'booking' => '', 'date' => $date, 'takeoff' => '', 'landing' => '', 'dep' => $dep, 'arr' => $dep,
+        return ['id' => '', 'booking' => '', 'date' => $date, 'times' => '', 'takeoff' => '', 'landing' => '', 'dep' => $dep, 'arr' => $dep,
                 'landings' => '1', 'type' => '', 'pilot' => '', 'instructor' => '', 'invoice' => '', 'continued' => '',
                 'remark' => '', 'delete' => '', 'block' => null, 'fee' => null, 'feeState' => null, 'locked' => false];
     }
@@ -251,7 +283,7 @@ final class FlightLog
         $takeoff = FlightTimes::parseUtc($day, (string) ($r['takeoff'] ?? ''));
         $landing = FlightTimes::parseUtc($day, (string) ($r['landing'] ?? ''));
         if (!$takeoff || !$landing) {
-            return 'Bitte gib Start und Landung als Uhrzeit (UTC) an, z. B. 09:05 oder 0905.';
+            return 'Bitte gib Start und Landung als Uhrzeiten (UTC) an, z. B. „0905 0950".';
         }
         if ($landing <= $takeoff) {
             $landing = $landing->modify('+1 day');     // über Mitternacht UTC
@@ -430,7 +462,9 @@ final class FlightLog
     private static function rowFromFlight(Flight $f): array
     {
         return ['id' => (string) $f->getId(), 'booking' => (string) ($f->getBookingId() ?? ''),
-                'date' => $f->getTakeoffUtc()->format('Y-m-d'), 'takeoff' => $f->getTakeoffUtc()->format('H:i'),
+                'date' => $f->getTakeoffUtc()->format('Y-m-d'),
+                'times' => $f->getTakeoffUtc()->format('H:i') . ' ' . $f->getLandingUtc()->format('H:i'),
+                'takeoff' => $f->getTakeoffUtc()->format('H:i'),
                 'landing' => $f->getLandingUtc()->format('H:i'), 'dep' => $f->getDepIcao(), 'arr' => $f->getArrIcao(),
                 'landings' => (string) $f->getLandings(), 'type' => (string) $f->getFlightTypeId(),
                 'pilot' => (string) $f->getPilotAccountId(), 'instructor' => (string) ($f->getInstructorAccountId() ?? ''),

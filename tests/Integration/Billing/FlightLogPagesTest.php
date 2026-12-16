@@ -72,7 +72,8 @@ final class FlightLogPagesTest extends DatabaseTestCase
         self::assertSame(200, $this->get($this->url()));
         $html = $this->content();
         self::assertStringContainsString('name="noflight[' . $this->booking . ']"', $html);
-        self::assertStringContainsString('1 Reservierung offen', $html);
+        self::assertStringContainsString('<b>1 offen</b>', $html);
+        self::assertStringContainsString('fl-pill amber">Vorschlag', $html);
         self::assertMatchesRegularExpression('/name="rows\[0\]\[pilot\]".*?<option value="' . $this->pilot->getId() . '" selected/s', $html);
         self::assertMatchesRegularExpression('/name="rows\[0\]\[instructor\]".*?<option value="' . $this->fi->getId() . '" selected/s', $html);
         self::assertMatchesRegularExpression('/name="rows\[0\]\[type\]".*?<option value="' . $this->school->getId() . '" selected/s', $html);
@@ -89,7 +90,7 @@ final class FlightLogPagesTest extends DatabaseTestCase
         ]));
         $this->client->followRedirect();
         self::assertStringContainsString('Gespeichert: 3 Flüge.', $this->content());
-        self::assertStringNotContainsString('Reservierung offen', $this->content());
+        self::assertStringNotContainsString('offen</b>', $this->content());
 
         $f = $this->flights();
         self::assertCount(3, $f);
@@ -104,8 +105,32 @@ final class FlightLogPagesTest extends DatabaseTestCase
 
         // Seite zeigt die gespeicherten Flüge wieder an
         self::assertSame(200, $this->get($this->url()));
-        self::assertStringContainsString('value="09:05"', $this->content());
+        self::assertStringContainsString('value="09:05 09:50"', $this->content());
+        self::assertStringContainsString('übernommen', $this->content());
+        self::assertStringContainsString('↳ Abschnitt', $this->content());
+        self::assertStringContainsString('ohne Reserv.', $this->content());
         self::assertStringContainsString('keine Regel', $this->content());
+    }
+
+    /** Das kombinierte Zeitfeld „Start Landung" (wie es die Seite schickt) in verschiedenen Schreibweisen. */
+    public function testCombinedTimesField(): void
+    {
+        $rows = [];
+        foreach (['0905 0950', '10:00-10:30', '1100/1145', '12001230', ''] as $i => $t) {
+            $r = $this->row(['booking' => $i ? '' : (string) $this->booking, 'times' => $t, 'type' => $this->charter->getId(), 'instructor' => '']);
+            unset($r['takeoff'], $r['landing']);
+            $rows[] = $r;
+        }
+        self::assertSame(302, $this->save($rows));
+        $f = $this->flights();
+        self::assertSame(['09:05', '10:00', '11:00', '12:00'], array_map(static fn (Flight $x) => $x->getTakeoffUtc()->format('H:i'), $f));
+        self::assertSame([45, 30, 45, 30], array_map(static fn (Flight $x) => $x->getFlightMinutes(), $f));
+
+        $bad = $this->row(['booking' => '', 'times' => '0905']);
+        unset($bad['takeoff'], $bad['landing']);
+        self::assertSame(200, $this->save([$bad]));
+        self::assertStringContainsString('Bitte gib Start und Landung als Uhrzeiten', $this->content());
+        self::assertStringContainsString('value="0905"', $this->content(), 'Eingabe bleibt stehen');
     }
 
     /** Fehlerhafte Zeile: nichts gespeichert, Meldung an der Zeile, Eingaben bleiben stehen; Überschneidung wird erkannt. */
@@ -137,7 +162,7 @@ final class FlightLogPagesTest extends DatabaseTestCase
         self::assertSame('kein_flug', $this->bookingCol('capture_state'));
         self::assertSame('Wetter', $this->bookingCol('capture_note'));
         $this->get($this->url());
-        self::assertStringNotContainsString('Reservierung offen', $this->content());
+        self::assertStringNotContainsString('offen</b>', $this->content());
 
         self::assertSame(302, $this->save([$this->row(['takeoff' => '0905', 'landing' => '0950'])], [$this->booking => '']));
         self::assertNull($this->bookingCol('capture_state'));

@@ -111,3 +111,16 @@ Jahreswechsel beginnt bei `JJ0001`.
 - Landegebühr beim Speichern: Regel am Landeplatz zur Ortszeit der Landung × Landungen; Flugart ohne Landegebühr oder
   0 Landungen = frei; keine Regel = „ausstehend" (gelb „keine Regel" in der Liste); manuell gesetzte bleiben.
 - Löschen markiert nur (`is_deleted`); abgerechnete Flüge sind gesperrt.
+
+## Bedienung nach Variante A „Bestätigungsliste" (Martin 2026-12-16)
+
+Drei Mockups verglichen (A Bestätigungsliste, B Bordbuch abtippen mit Auto-Zuordnung, C Piloten tragen ein);
+Martin hat **A** gewählt. Umsetzung in derselben Seite:
+
+- Jede Reservierung ist ein Flug-Vorschlag mit Status (Vorschlag · eingetragen · übernommen · nicht geflogen ·
+  ohne Reserv. · ↳ Abschnitt). Zeiten in **einem** Feld „Start Landung" (`0910 0958`, auch `09:10-09:58`, `0910/0958`,
+  `09100958`).
+- Tasten im Zeitfeld: Enter = nächste Zeile, `+` = Abschnitt darunter, Entf im leeren Feld = nicht geflogen,
+  Alt+N = Flug ohne Reservierung. Knopf „Alle offenen als nicht geflogen" (Grund „Sonstiges", änderbar).
+- Datum, Flugart, Pilot, Lehrer, Rechnung an, Weiterflug, Bemerkung, Löschen in einer aufklappbaren Detailzeile
+  (offen bei Fehlern und bei neuen Flügen ohne Reservierung).

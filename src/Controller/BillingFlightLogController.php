@@ -84,7 +84,9 @@ final class BillingFlightLogController extends AbstractController
         $flights = 0;
         $block   = 0;
         $open    = 0;
+        $booked  = 0;
         foreach ($items as $it) {
+            $booked += $it['booking'] ? 1 : 0;
             foreach ($it['rows'] as $r) {
                 if (($r['id'] ?? '') !== '') {
                     $flights++;
@@ -113,7 +115,7 @@ final class BillingFlightLogController extends AbstractController
             'accounts'  => $this->log->accounts($cid),
             'reasons'   => FlightLog::NO_FLIGHT_REASONS,
             'errors'    => $errors,
-            'stats'     => ['flights' => $flights, 'block' => $block, 'open' => $open],
+            'stats'     => ['flights' => $flights, 'block' => $block, 'open' => $open, 'bookings' => $booked, 'done' => $booked - $open],
             'emptyRow'  => FlightLog::emptyRow(),
         ]);
     }
@@ -138,6 +140,9 @@ final class BillingFlightLogController extends AbstractController
                 $bid             = (string) $it['booking']['id'];
                 $it['rows']      = $byBooking[$bid] ?? [];
                 $it['noFlight']  = trim((string) ($noFlight[$bid] ?? '')) ?: null;
+                if (!$it['rows'] && !$it['noFlight']) {
+                    $it['rows'] = [$it['proto']];
+                }
                 unset($byBooking[$bid]);
                 $out[] = $it;
             }
