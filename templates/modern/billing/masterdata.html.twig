@@ -479,6 +479,7 @@
         {% set pd = p.weekdays is defined ? p.weekdays : ['1','2','3','4','5','6','7'] %}
         <form id="bill_ldg" class="fr-form wide" method="post" action="{{ path('modern_billing_landingfee_save') }}" style="margin-bottom:18px;">
           <div class="fr-formsec">Neue Landegebühr-Regel</div>
+          {% if app.request.query.get('vorlage') %}<small class="fr-hint" style="display:block;margin-bottom:8px;">Werte der bisherigen Regel übernommen. Passe an, was sich ändert, und setze „Gültig ab“ – Flüge davor rechnen weiter mit der alten Regel, danach gilt diese.</small>{% endif %}
           <div class="fr-card">
             <div class="fr-f4">
               <div class="fr-frow"><label>Flugplatz (ICAO)</label><div class="fr-ctrl"><input type="text" name="airport_icao" maxlength="4" required value="{{ p.airport_icao|default(platz) }}" placeholder="z. B. EDFZ"></div></div>
@@ -556,6 +557,7 @@
       </form>
 
       {% if rules %}
+        <small class="fr-hint" style="display:block;margin-bottom:8px;">Regeln werden nicht überschrieben, damit frühere Flüge ihren Preis behalten. Ändert sich etwas, nimm „Ändern ab Datum“; eine falsch erfasste Regel löschst du und legst sie neu an.</small>
         <table class="fr-dtable">
           <tr><th>Platz</th><th>Gilt für</th><th>Tage / Zeit</th><th>Gültig</th><th class="num">netto</th><th class="num">brutto</th><th>Bemerkung</th><th></th></tr>
           {% for r in rules %}
@@ -581,7 +583,7 @@
               <td class="num">{% if r.priceBasis == 'brutto' %}<b>{{ m.num(r.price, 2) }}</b>{% else %}{{ m.num(r.price * vat, 2) }}{% endif %}</td>
               <td><span class="fr-hint">{{ r.remark }}</span></td>
               <td class="act">
-                <a class="fr-iconbtn" href="{{ path('modern_billing', {tab: tab, vorlage: r.id, platz: platz ?: null}) }}" title="Als Vorlage für eine neue Regel">{{ icon.ic('repeat') }}</a>
+                <a class="fr-btn" style="padding:5px 10px;font-size:13px;white-space:nowrap;" href="{{ path('modern_billing', {tab: tab, vorlage: r.id, platz: platz ?: null}) }}" title="Neue Regel mit diesen Werten anlegen – die alte gilt für frühere Flüge weiter">{{ icon.ic('repeat') }} Ändern ab Datum</a>
                 {{ m.del('landegebuehr', r.id) }}
               </td>
             </tr>
