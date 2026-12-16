@@ -330,6 +330,7 @@ final class BillingMasterDataPagesTest extends DatabaseTestCase
         // Filter Status: aktiv/inaktiv
         $this->get('/web/abrechnung/stammdaten/artikel?status=aktiv');
         self::assertStringContainsString('Mechanikerstunde', $this->content());
+        self::assertStringContainsString('<option value="inaktiv"', $this->content(), 'Status-Filter wird angezeigt');
         $this->get('/web/abrechnung/stammdaten/artikel?status=inaktiv');
         self::assertStringContainsString('Keine passenden Artikel', $this->content());
         $this->em->getConnection()->executeStatement('UPDATE fres_article SET active = 0 WHERE id = ?', [$a->getId()]);
