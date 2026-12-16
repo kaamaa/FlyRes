@@ -2624,7 +2624,8 @@ class ModernPreviewController extends AbstractController
                 'active'   => $c->isActive(),
                 // Loeschmodell: geloeschte Nutzer nicht mitzaehlen; Flugzeuge = aktive Flotte
                 // (Flugzeuge werden nur noch inaktiv gesetzt, docs/flugzeug-inaktiv-plan.md)
-                'users'    => (int) $em->getRepository('App\Entity\FresAccounts')->count(['clientid' => $c->getId(), 'isDeleted' => false]),
+                'users'    => (int) $em->createQuery("SELECT COUNT(b.id) FROM App\Entity\FresAccounts b WHERE b.clientid = :cid AND " . SoftDelete::notDeleted('b') . " AND " . AccountAccess::withLogin('b'))
+                    ->setParameter('cid', $c->getId())->getSingleScalarResult(),
                 'aircraft' => (int) $em->createQuery("SELECT COUNT(b.id) FROM App\Entity\FresAircraft b WHERE b.clientid = :cid AND " . SoftDelete::notDeleted('b') . " AND b.status <> :inactive")
                                        ->setParameters(['cid' => $c->getId(), 'inactive' => Planes::const_inactive])->getSingleScalarResult(),
                 'bookings' => $bookings,

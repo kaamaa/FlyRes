@@ -106,13 +106,13 @@ done
 for f in ${SQL_NEU[@]+"${SQL_NEU[@]}"}; do "$MYSQL" -h"$DB_HOST" -u"$DB_USER" "$DB_NEU" < "$f" >/dev/null || { log "FEHLER: $f auf $DB_NEU"; exit 2; }; done
 for db in $DB_ALT $DB_NEU; do
   m "$db" "SET SESSION sql_mode='';
-    DELETE FROM fres_user2functions WHERE userid BETWEEN 990 AND 993; DELETE FROM fres_accounts WHERE id BETWEEN 990 AND 993;
+    DELETE FROM fres_user2functions WHERE userid BETWEEN 99990 AND 99993; DELETE FROM fres_accounts WHERE id BETWEEN 99990 AND 99993;
     INSERT INTO fres_accounts (id,clientid,firstname,lastname,username,password,email,status,getbookingmails,getlicencemails) VALUES
-      (990,$CLIENT_ID,'Vergleich','Pilot','zz_vgl_pilot','$HASH','','0',0,0),(991,$CLIENT_ID,'Vergleich','FI','zz_vgl_fi','$HASH','','0',0,0),
-      (992,$CLIENT_ID,'Vergleich','Admin','zz_vgl_admin','$HASH','','0',0,0),(993,$CLIENT_ID,'Vergleich','Global','zz_vgl_global','$HASH','','0',0,0);
-    INSERT INTO fres_user2functions VALUES (990,4),(991,1),(991,4),(992,3),(992,4),(993,7),(993,6),(993,3),(993,4);
+      (99990,$CLIENT_ID,'Vergleich','Pilot','zz_vgl_pilot','$HASH','','0',0,0),(99991,$CLIENT_ID,'Vergleich','FI','zz_vgl_fi','$HASH','','0',0,0),
+      (99992,$CLIENT_ID,'Vergleich','Admin','zz_vgl_admin','$HASH','','0',0,0),(99993,$CLIENT_ID,'Vergleich','Global','zz_vgl_global','$HASH','','0',0,0);
+    INSERT INTO fres_user2functions VALUES (99990,4),(99991,1),(99991,4),(99992,3),(99992,4),(99993,7),(99993,6),(99993,3),(99993,4);
     INSERT INTO fres_userlicences (clientid,accountid,licenceid,validuntil,comment,status,validunlimited)
-      SELECT clientid,990,licenceid,validuntil,'Vergleichstest',status,validunlimited FROM fres_userlicences WHERE accountid=$OWNER AND status<>'geloescht';" \
+      SELECT clientid,99990,licenceid,validuntil,'Vergleichstest',status,validunlimited FROM fres_userlicences WHERE accountid=$OWNER AND status<>'geloescht';" \
     || { log "FEHLER: Testkonten in $db"; exit 2; }
 done
 
@@ -225,11 +225,11 @@ schreib(){ # seite port
     echo "$1 HTTP=$(head -1 "$O/$1.hdr" | awk '{print $2}') empfaenger=[$rc]" >> "$O/_log"
   }
   jid(){ php -r '$j=json_decode(file_get_contents($argv[1]),true); echo $j["id"] ?? "";' "$O/$1.body"; }
-  step s1_pilot_bucht c_p POST /api/bookings "{\"aircraftId\":$AIRCRAFT,\"start\":\"$D2 14:00\",\"end\":\"$D2 16:00\",\"flightpurposeId\":1,\"airfieldId\":104,\"description\":\"Vergleich S1\",\"createdForUserId\":990,\"emailInternUserIds\":[],\"emailInfoExtern\":\"\"}"
+  step s1_pilot_bucht c_p POST /api/bookings "{\"aircraftId\":$AIRCRAFT,\"start\":\"$D2 14:00\",\"end\":\"$D2 16:00\",\"flightpurposeId\":1,\"airfieldId\":104,\"description\":\"Vergleich S1\",\"createdForUserId\":99990,\"emailInternUserIds\":[],\"emailInfoExtern\":\"\"}"
   local id1; id1="$(jid s1_pilot_bucht)"
   step s2_admin_fuer_owner c_g POST /api/bookings "{\"aircraftId\":$AIRCRAFT,\"start\":\"$D2 10:00\",\"end\":\"$D2 12:00\",\"flightpurposeId\":1,\"airfieldId\":104,\"description\":\"Vergleich S2\",\"createdForUserId\":$OWNER,\"emailInternUserIds\":[],\"emailInfoExtern\":\"\"}"
   local id2; id2="$(jid s2_admin_fuer_owner)"
-  step s3_inhaberwechsel c_g PATCH "/api/bookings/$id2" "{\"aircraftId\":$AIRCRAFT,\"start\":\"$D2 10:00\",\"end\":\"$D2 12:30\",\"flightpurposeId\":1,\"airfieldId\":104,\"description\":\"Vergleich S2 geaendert\",\"createdForUserId\":990,\"emailInternUserIds\":[],\"emailInfoExtern\":\"\"}"
+  step s3_inhaberwechsel c_g PATCH "/api/bookings/$id2" "{\"aircraftId\":$AIRCRAFT,\"start\":\"$D2 10:00\",\"end\":\"$D2 12:30\",\"flightpurposeId\":1,\"airfieldId\":104,\"description\":\"Vergleich S2 geaendert\",\"createdForUserId\":99990,\"emailInternUserIds\":[],\"emailInfoExtern\":\"\"}"
   step s4_pilot_storniert c_p DELETE "/api/bookings/$id1" ""
   step s5_admin_storniert c_g DELETE "/api/bookings/$id2" ""
   step s6_nochmal_storniert c_g DELETE "/api/bookings/$id2" ""
@@ -240,7 +240,7 @@ schreib(){ # seite port
   echo "s8_token_storniert HTTP=$(curl -s -o /dev/null -w '%{http_code}' -X DELETE -H "Authorization: Bearer $tok" "$B/api/bookings/$id3")" >> "$O/_log"
   # Lizenzpruefung muss ablehnen: Fluglehrer-Testkonto hat keine Lizenzen
   login $2 zz_vgl_fi "$O/c_f"
-  step s9_ohne_lizenz_abgelehnt c_f POST /api/bookings "{\"aircraftId\":$AIRCRAFT,\"start\":\"$D2 19:00\",\"end\":\"$D2 19:30\",\"flightpurposeId\":1,\"airfieldId\":104,\"description\":\"Vergleich S9\",\"createdForUserId\":991,\"emailInternUserIds\":[],\"emailInfoExtern\":\"\"}"
+  step s9_ohne_lizenz_abgelehnt c_f POST /api/bookings "{\"aircraftId\":$AIRCRAFT,\"start\":\"$D2 19:00\",\"end\":\"$D2 19:30\",\"flightpurposeId\":1,\"airfieldId\":104,\"description\":\"Vergleich S9\",\"createdForUserId\":99991,\"emailInternUserIds\":[],\"emailInfoExtern\":\"\"}"
   head -c 300 "$O/s9_ohne_lizenz_abgelehnt.body" >> "$O/_log"; echo >> "$O/_log"
   echo "$id1 $id2 $id3" > "$O/ids"
 }

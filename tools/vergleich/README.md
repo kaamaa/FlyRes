@@ -46,7 +46,7 @@ Unterschied auf: Jeden Punkt im Bericht kurz ansehen.
   bleiben unberührt.
 - **Kein Mailversand:** `MAILER_DSN=null://null` gilt für beide Instanzen, unabhängig von
   `.env.local`.
-- Testkonten `zz_vgl_*` (IDs 990–993, Passwort `Test1234!`) existieren nur in den
+- Testkonten `zz_vgl_*` (IDs 99990–99993 – weit über den echten Konten, Passwort `Test1234!`) existieren nur in den
   Vergleichs-Datenbanken.
 - Am Ende werden Datenbanken, Arbeitskopie und Server wieder entfernt bzw. beendet.
 
