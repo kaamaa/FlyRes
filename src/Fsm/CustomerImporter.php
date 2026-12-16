@@ -2,6 +2,7 @@
 
 namespace App\Fsm;
 
+use App\Billing\Customers;
 use App\Entity\Billing\AccountBilling;
 use App\Entity\Billing\BillingConst;
 use App\Entity\FresAccounts;
@@ -21,6 +22,7 @@ final class CustomerImporter
     public function __construct(
         private readonly EntityManagerInterface $em,
         private readonly AuditLogger $audit,
+        private readonly Customers $customers,
     ) {
     }
 
@@ -55,7 +57,8 @@ final class CustomerImporter
                 }
 
                 if ($c['status'] === CustomerProposal::NEW) {
-                    $account = $this->createAccount($clientid, $knr, $c['data']);
+                    $d = $c['data'];
+                    $account = $this->customers->createAccountWithoutLogin($clientid, $knr, $d['firstname'], $d['lastname'] ?? $d['company'] ?? ('Kunde ' . $knr), $d['email']);
                     $access = BillingConst::ACCESS_NONE;
                     $stats['neu']++;
                 } else {
@@ -79,34 +82,6 @@ final class CustomerImporter
         $this->audit->log('billing.fsm_customer_import', ['clientid' => $clientid, 'stats' => $stats], $username);
 
         return $stats;
-    }
-
-    /** Legt ein Konto ohne Login an (gesperrt, kein Passwort, keine Rolle, keine Mails). */
-    private function createAccount(int $clientid, string $knr, array $d): FresAccounts
-    {
-        $login = 'kunde-' . $knr;
-        if ($this->em->getRepository(FresAccounts::class)->findOneBy(['clientid' => $clientid, 'username' => $login])) {
-            $login .= '-' . substr(bin2hex(random_bytes(3)), 0, 4);
-        }
-        $a = new FresAccounts();
-        $a->setClientid($clientid);
-        $a->setFirstname($d['firstname']);
-        $a->setLastname($d['lastname'] ?? $d['company'] ?? ('Kunde ' . $knr));
-        $a->setUsername($login);
-        $a->setEmail($d['email']);
-        $a->setPassword(null);
-        $a->setStatus(0);
-        $a->setIslocked(true);
-        $a->setGetbookingmails(0);
-        $a->setGetlicencemails(0);
-        $a->setGeticsattachment(0);
-        $a->setFiparallelbookings(false);
-        $a->setFiallwaysavailable(0);
-        $a->setFibookableifonrequest(false);
-        $this->em->persist($a);
-        $this->em->flush();   // ID fuer die Kundendaten
-
-        return $a;
     }
 
     /** Baut den Kundendatensatz aus den aufbereiteten FSM-Feldern. */

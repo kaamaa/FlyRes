@@ -372,7 +372,7 @@ modern_billing:
     defaults:
         tab: einstellungen
     requirements:
-        tab: 'einstellungen|preisgruppen|flugarten|flugzeuge|lehrer|rollzeit|landegebuehren|artikel'
+        tab: 'einstellungen|preisgruppen|flugarten|flugzeuge|lehrer|rollzeit|landegebuehren|artikel|kunden'
 
 modern_billing_settings_save:
     path: /web/abrechnung/einstellungen/speichern
@@ -414,6 +414,11 @@ modern_billing_taxirule_save:
 modern_billing_landingfee_save:
     path: /web/abrechnung/landegebuehr/speichern
     controller: App\Controller\BillingMasterDataController::landingFeeSave
+    methods: POST
+
+modern_billing_customer_save:
+    path: /web/abrechnung/kunde/speichern
+    controller: App\Controller\BillingMasterDataController::customerSave
     methods: POST
 
 modern_billing_article_save:

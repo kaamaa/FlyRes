@@ -2167,6 +2167,7 @@ class ModernPreviewController extends AbstractController
                 . SoftDelete::notDeleted('a') . ' ORDER BY a.lastname ASC, a.firstname ASC'
             )->setParameters(['cid' => $clientid, 'none' => \App\Entity\Billing\BillingConst::ACCESS_NONE])->getArrayResult() as $c) {
                 $customers[] = [
+                    'id'     => (int) $c['id'],
                     'name'   => trim($c['firstname'] . ' ' . $c['lastname']),
                     'number' => (string) $c['customerNumber'],
                     'email'  => (string) $c['email'],

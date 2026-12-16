@@ -42,14 +42,16 @@
         {% if showCustomers|default(false) %}
         {% for c in customers %}
           <div class="fr-acard" data-s="{{ (c.name ~ ' ' ~ c.number ~ ' ' ~ c.email ~ ' ' ~ c.info)|lower }}">
-            <div class="fr-acard-main">
+            {# mit Abrechnungsrecht direkt zu den Kundendaten #}
+            {% set canBill = is_granted('BILLING') %}
+            {% if canBill %}<a class="fr-acard-main" href="{{ path('modern_billing', {tab: 'kunden', bearbeiten: c.id}) }}">{% else %}<div class="fr-acard-main">{% endif %}
               <span class="fr-uava">{{ c.name|split(' ')|map(p => p|first)|join|slice(0, 2)|upper }}</span>
               <div class="fr-acard-info">
                 <div class="fr-acard-t">{{ c.name }} <span class="fr-ltag amber" title="Rechnungsempfänger ohne Anmeldung – erscheint nicht in Nutzer- und Mail-Auswahllisten.">kein Login</span></div>
                 <div class="fr-acard-meta">Kundennr. {{ c.number }}{% if c.email %} · {{ c.email }}{% endif %}</div>
                 {% if c.info %}<div class="fr-acard-meta">{{ c.info }}</div>{% endif %}
               </div>
-            </div>
+            {% if canBill %}<span class="fr-lchev">›</span></a>{% else %}</div>{% endif %}
           </div>
         {% else %}
           <div class="fr-empty">Keine Kunden ohne Login.</div>
