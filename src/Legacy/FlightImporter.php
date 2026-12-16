@@ -86,7 +86,8 @@ final class FlightImporter
         }
 
         $st = ['gelesen' => 0, 'neu' => 0, 'aktualisiert' => 0, 'mit Reservierung' => 0, 'abgerechnet' => 0, 'ohne Rechnung (blockiert, eingeordnet)' => 0, 'Klärung (blockiert)' => 0,
-               'Charter mit Lehrer ohne Lehrerpreis' => 0];
+               'Charter mit Lehrer ohne Lehrerpreis' => 0,
+               'offen: ohne Rechnung (bis 2022)' => 0, 'offen: Klärung' => 0, 'offen: erfasst (2026)' => 0];
         $skip = [];
         $unknown = ['Flugzeug' => [], 'Kunde' => 0, 'Flugart' => [], 'Lehrer' => []];
         $cmp  = ['n' => 0, 'price' => [], 'fee' => [], 'block' => [], 'both' => []];
@@ -99,8 +100,8 @@ final class FlightImporter
                 $r['date'] === '' ? $skip['ungültiges Datum'] = ($skip['ungültiges Datum'] ?? 0) + 1 : null;
                 continue;
             }
-            if (!in_array($r['state'], ['gedruckt', 'blockiert'], true)) {
-                $skip['im Altsystem noch offen/vorläufig (kommt später)'] = ($skip['im Altsystem noch offen/vorläufig (kommt später)'] ?? 0) + 1;
+            if (!in_array($r['state'], ['gedruckt', 'blockiert', 'offen', 'vorläufig'], true)) {
+                $skip['unbekannter Status im Altsystem'] = ($skip['unbekannter Status im Altsystem'] ?? 0) + 1;
                 continue;
             }
             $aid = $aircraft[$r['aircraft']] ?? null;
@@ -159,6 +160,11 @@ final class FlightImporter
                 $skip['in FlyRes schon entschieden (unverändert)'] = ($skip['in FlyRes schon entschieden (unverändert)'] ?? 0) + 1;
                 continue;
             }
+            // Offener Altflug, den in FlyRes schon jemand bearbeitet hat (geprüft, abgerechnet, Grund …): bleibt, wie er ist
+            if ($old && in_array($r['state'], ['offen', 'vorläufig'], true) && ($old->getUpdatedBy() ?? $old->getCreatedBy()) !== $user) {
+                $skip['in FlyRes schon bearbeitet (unverändert)'] = ($skip['in FlyRes schon bearbeitet (unverändert)'] ?? 0) + 1;
+                continue;
+            }
             $f = $old ?? new Flight($cid, $aid, $type->getId(), $pilot, $r['dep'] ?: 'XXXX', $r['arr'] ?: 'XXXX');
             $f->setAircraftId($aid)->setFlightTypeId($type->getId())->setPilotAccountId($pilot)->setInstructorAccountId($instr)
               ->setDepIcao(substr($r['dep'] ?: 'XXXX', 0, 4))->setArrIcao(substr($r['arr'] ?: 'XXXX', 0, 4))
@@ -178,6 +184,8 @@ final class FlightImporter
             if ($r['state'] === 'gedruckt') {
                 $f->setStatus(Flight::STATUS_BILLED)->setLegacyInvoiceNo(substr(ltrim($r['invoice'], 'R'), 0, 12) ?: null);
                 $st['abgerechnet']++;
+            } elseif ($r['state'] !== 'blockiert') {
+                $this->openFlight($cid, $f, $r, $type, $aid, $planes[$aid] ?? ['mtow' => null, 'noise' => null], $ld !== null, $st);
             } elseif ($reason = self::noChargeReason($r, $type->getCode(),
                 isset($fiAccounts[$pilot]) || (isset($legacyTeachers[$pilot]) && $instr === null))) {
                 $f->setLegacyInvoiceNo(null)->setNoCharge($reason);
@@ -370,6 +378,38 @@ final class FlightImporter
         $res = LandingFeeCalculator::calculate($rules[$key], FlightTimes::toLocal($f->getLandingUtc()), $type->getRateKind(), $aid, $plane['mtow'], $plane['noise']);
 
         return $res['rule'] ? round((float) $res['netExact'] * $f->getLandings(), 2) : null;
+    }
+
+    /**
+     * Im Altsystem offener bzw. vorläufig abgerechneter Flug (Martin 2026-12-16): bis 2022 ohne Rechnung (verjährt),
+     * 2023–2025 und vorläufige aus 2026 zur Klärung, offene aus 2026 erfasst zur Abrechnung in FlyRes (Landegebühr dann
+     * nach FlyRes-Regel, außer das Altsystem hatte schon eine Position).
+     */
+    private function openFlight(int $cid, Flight $f, array $r, $type, int $aid, array $plane, bool $hasFee, array &$st): void
+    {
+        $f->setLegacyInvoiceNo(null);
+        $note = $r['state'] === 'vorläufig' ? 'im Altsystem vorläufig abgerechnet (Entwurf ' . $r['invoice'] . ')' : 'im Altsystem nie abgerechnet';
+        $f->setRemark(mb_substr($f->getRemark() ? $f->getRemark() . ' · ' . $note : $note, 0, 255));
+        if ($r['date'] < '2023-01-01') {
+            $f->setNoCharge('sonstiges');
+            $st['offen: ohne Rechnung (bis 2022)']++;
+        } elseif ($r['date'] < '2026-01-01' || $r['state'] === 'vorläufig') {
+            $f->setStatus(Flight::STATUS_BLOCKED);
+            $st['offen: Klärung']++;
+        } else {
+            $f->setStatus(Flight::STATUS_CAPTURED);
+            $st['offen: erfasst (2026)']++;
+            if (!$hasFee) {
+                if ($type->isNoLandingFee() || $f->getLandings() === 0) {
+                    $f->setLandingFee(null, Flight::FEE_NONE);
+                } else {
+                    $res = LandingFeeCalculator::calculate($this->data->landingFeeRules($cid, $f->getArrIcao()), FlightTimes::toLocal($f->getLandingUtc()),
+                        $type->getRateKind(), $aid, $plane['mtow'], $plane['noise']);
+                    $res['rule'] ? $f->setLandingFee(number_format((float) $res['netExact'] * $f->getLandings(), 5, '.', ''), Flight::FEE_RULE, $res['rule']->getId())
+                        : $f->setLandingFee(null, Flight::FEE_PENDING);
+                }
+            }
+        }
     }
 
     /**

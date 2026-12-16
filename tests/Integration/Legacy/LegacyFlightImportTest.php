@@ -118,21 +118,23 @@ final class LegacyFlightImportTest extends DatabaseTestCase
     public function testImport(): void
     {
         $res = $this->run_(true);
-        self::assertSame(['gelesen' => 13, 'neu' => 11, 'aktualisiert' => 0, 'mit Reservierung' => 1, 'abgerechnet' => 6, 'ohne Rechnung (blockiert, eingeordnet)' => 3, 'Klärung (blockiert)' => 2,
-            'Charter mit Lehrer ohne Lehrerpreis' => 0], $res['stats']);
-        self::assertSame(1, $res['skip']['im Altsystem noch offen/vorläufig (kommt später)']);
+        self::assertSame(['gelesen' => 13, 'neu' => 12, 'aktualisiert' => 0, 'mit Reservierung' => 1, 'abgerechnet' => 6, 'ohne Rechnung (blockiert, eingeordnet)' => 3, 'Klärung (blockiert)' => 2,
+            'Charter mit Lehrer ohne Lehrerpreis' => 0, 'offen: ohne Rechnung (bis 2022)' => 0, 'offen: Klärung' => 0, 'offen: erfasst (2026)' => 1], $res['stats']);
         self::assertSame(1, $res['unknown']['Kunde']);
         self::assertSame(1, $res['aliases']);
         self::assertSame(['XX' => 1], $res['unknown']['Lehrer']);
 
         $f = $this->flights();
-        self::assertCount(11, $f);
+        self::assertCount(12, $f);
         [$z, $x, $y, $v] = array_splice($f, 0, 4);   // die Flüge von 2022 und 2025 zuerst
         self::assertSame([Flight::STATUS_NO_CHARGE, 'lehrer'], [$v->getStatus(), $v->getNoChargeReason()]);
         self::assertSame([Flight::STATUS_NO_CHARGE, 'sonstiges', 'im Altsystem blockiert'], [$z->getStatus(), $z->getNoChargeReason(), $z->getRemark()]);
         self::assertSame([Flight::STATUS_NO_CHARGE, 'verein'], [$x->getStatus(), $x->getNoChargeReason()]);
         self::assertSame(Flight::STATUS_BLOCKED, $y->getStatus());
-        [$a, $b, $c, $d, $e, $g, $h] = $f;
+        [$a, $open, $b, $c, $d, $e, $g, $h] = $f;
+        // im Altsystem offen (2026): erfasst zur Abrechnung in FlyRes, Landegebühr nach FlyRes-Regel (3 × 10)
+        self::assertSame([Flight::STATUS_CAPTURED, 'im Altsystem nie abgerechnet', Flight::FEE_RULE, 30.0],
+            [$open->getStatus(), $open->getRemark(), $open->getLandingFeeState(), (float) $open->getLandingFee()]);
         // Schulflug ohne Kürzel: Lehrerminuten wie im Altsystem (Schulpreis), berechnet zum Lehrerpreis für alle
         self::assertSame([null, 50], [$h->getInstructorAccountId(), $h->getInstructorMinutes()]);
         $kinds = \App\Billing\FlightLog::typeKinds(self::getContainer()->get(\App\Billing\FlightLog::class)->typesById($this->tenant->getId()));
@@ -163,10 +165,10 @@ final class LegacyFlightImportTest extends DatabaseTestCase
 
         // Zweiter Lauf: aktualisiert, keine Doppel
         $res = $this->run_(true);
-        self::assertSame([0, 10], [$res['stats']['neu'], $res['stats']['aktualisiert']]);
+        self::assertSame([0, 11], [$res['stats']['neu'], $res['stats']['aktualisiert']]);
         self::assertSame(1, $res['skip']['in FlyRes schon entschieden (unverändert)']);
         self::assertSame(3, $res['stats']['ohne Rechnung (blockiert, eingeordnet)'], 'eigene Einordnung wird erneuert');
-        self::assertCount(11, $this->flights());
+        self::assertCount(12, $this->flights());
         self::assertSame(Flight::STATUS_CAPTURED, $this->em->find(Flight::class, $y->getId())->getStatus());
     }
 
@@ -174,7 +176,7 @@ final class LegacyFlightImportTest extends DatabaseTestCase
     public function testDryRunAndCapturedFlight(): void
     {
         $res = $this->run_(false);
-        self::assertSame(11, $res['stats']['neu']);
+        self::assertSame(12, $res['stats']['neu']);
         self::assertCount(0, $this->flights());
 
         $this->em->getConnection()->insert('fres_flight', ['clientid' => $this->tenant->getId(), 'aircraft_id' => $this->plane->getId(),
@@ -183,7 +185,7 @@ final class LegacyFlightImportTest extends DatabaseTestCase
             'offblock_utc' => '2026-11-14 14:02:00', 'onblock_utc' => '2026-11-14 14:37:00', 'flight_minutes' => 30, 'block_minutes' => 35,
             'dep_icao' => 'EDFV', 'arr_icao' => 'EDFV', 'landings' => 1, 'status' => 'erfasst', 'source' => 'erfasst', 'created_at' => '2026-11-20 10:00:00']);
         $res = $this->run_(true);
-        self::assertSame(10, $res['stats']['neu']);
+        self::assertSame(11, $res['stats']['neu']);
         self::assertCount(1, $res['compare']['both']);
         self::assertSame(104, $res['compare']['both'][0]['no']);
     }
