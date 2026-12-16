@@ -87,7 +87,7 @@ final class FlightChecks
                     : 'Medical ohne Gültigkeitsdatum eingetragen.';
             }
 
-            if ($w) {
+            if ($w && $f->getStatus() !== Flight::STATUS_BILLED) {   // abgerechnete Flüge (auch aus dem Altsystem) brauchen keine Hinweise
                 $out[(int) $f->getId()] = $w;
             }
         }

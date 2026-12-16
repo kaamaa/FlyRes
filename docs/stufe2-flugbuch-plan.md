@@ -74,7 +74,7 @@ Reservierung zeigen wir später nur lesend „2 Flüge erfasst".
 | **2b** | Arbeitsliste je Flugzeug/Monat: Zeilen aus Reservierungen, Abschnitte, „kein Flug", Flug ohne Reservierung, Speichern aller Zeilen | Buchhaltung kann erfassen – **lokal erledigt 2026-12-16** (Menü Abrechnung → Flugbuch, `/web/abrechnung/flugbuch`) |
 | **2c** | Prüfungen (Überschneidung, Landung vor Start, > 6 h, weit außerhalb der Reservierung, kein Preis, Lizenz) als Warnung; Status erfasst/geprüft/gesperrt; Liste „Flugbuch" mit Filtern | Kontrolle – **lokal erledigt 2026-12-16**, siehe „Umsetzung 2c“ |
 | **2d** | Kostenvorschau je Flug (Flugzeug, Lehrer, Landegebühr – Landegebühr-Regeln mit Ortszeit des Landeplatzes) | Vergleich mit dem Altsystem möglich – **lokal erledigt 2026-12-16**, siehe „Umsetzung 2d“ |
-| **2e** | Import der Altsystem-Flüge (alle seit 2013, `source='altsystem'`, mit Verweis auf die Reservierung, wo eindeutig) + Abgleich Zeiten/Beträge | Historie vollständig |
+| **2e** | Import der Altsystem-Flüge (alle seit 2013, `source='altsystem'`, mit Verweis auf die Reservierung, wo eindeutig) + Abgleich Zeiten/Beträge | Historie vollständig – **Werkzeug fertig, lokal übernommen 2026-12-16**, siehe „Umsetzung 2e“ |
 
 Jeder Schritt: Tests, Vergleich alt/neu, Upload-Liste; SQL vor Code.
 
@@ -178,3 +178,21 @@ Martin hat **A** gewählt. Umsetzung in derselben Seite:
 - Anzeige: Spalte „Kosten" (brutto, Maus drauf = Aufstellung) in der Arbeitsliste; in „Flüge & Prüfung" Spalten
   Flugzeug, Lehrer, Landegebühr, netto, brutto mit Summen und „Kosten brutto" je Flugzeug.
 - Vorschau – die Rechnung (Stufe 3) rechnet beim Abschließen mit `bcmath`/Cent und speichert die Beträge.
+
+## Umsetzung 2e – Details (2026-12-16)
+
+- Befehl `php bin/console app:altsystem:fluege 1 --quelle=<Altsystem>` (Probelauf, ändert nichts) bzw. `--uebernehmen`
+  (fragt nach, zeigt Ziel-DB; wiederholbar über `legacy_flight_no`). Bericht `var/altsystem-import/fluege-1.md`.
+  Code: `src/Legacy/FlightSource.php` (Lesen), `src/Legacy/FlightImporter.php` (Zuordnen, Schreiben, Abgleich).
+- Übernommen: abgerechnete Flüge („gedruckt" → `abgerechnet`, Rechnungsnummer) und blockierte (→ Klärung). Offene und
+  vorläufige bleiben im Altsystem und kommen mit einem späteren Lauf. Zeiten, Off-/Onblock und Blockzeit wie im
+  Altsystem; Landegebühr = LD-Positionen der Rechnung (manuell); Reservierung verknüpft, wenn eindeutig (±60 Min.).
+  In FlyRes erfasste Flüge zur selben Zeit werden nicht überschrieben, sondern im Bericht gegenübergestellt.
+- Felder: STARTNACH = Start-, LANDUNGAUS = Landeplatz (Kette 99,5 %); FLUGDAUER = Blockzeit; Lehrer-Kürzel über
+  `lehrer.DBF` (Kundennummer oder Name, Vorname-Varianten).
+- Lokaler Lauf: 36.303 gelesen, 21.459 übernommen (20.812 abgerechnet, 647 Klärung), 14.946 mit Reservierung.
+  Nicht übernommen: 1.528 im Altsystem noch offen, ~9.000 Flüge von 469 Altkunden ohne FlyRes-Konto (2013–2023),
+  Flüge von 6 alten Flugzeugen, die es in FlyRes nicht gibt.
+- Abgleich 2026 (1.830 abgerechnete Flüge): offene Punkte für Martin siehe Abschnitt 7 / Antwort 2026-12-16
+  (Landegebühr Worms seit 02/2026 nicht berechnet, Weiterflug ohne Rollzeit im Altsystem, Lehrerpreis vor 03/2026,
+  Rabatt auf Schulpreis, Lehrer-Kürzel JG/MM/HB, Altkunden und alte Flugzeuge).

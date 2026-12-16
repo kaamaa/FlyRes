@@ -1,0 +1,161 @@
+<?php
+
+namespace App\Tests\Integration\Legacy;
+
+use App\Entity\Billing\AccountBilling;
+use App\Entity\Billing\AircraftRate;
+use App\Entity\Billing\Flight;
+use App\Entity\Billing\FlightType;
+use App\Entity\Billing\InstructorRate;
+use App\Entity\Billing\LandingFeeRule;
+use App\Entity\Billing\TaxiRule;
+use App\Entity\FresAccounts;
+use App\Entity\FresAircraft;
+use App\Entity\FresClient;
+use App\Legacy\FlightImporter;
+use App\Legacy\FlightSource;
+use App\Tests\DatabaseTestCase;
+use App\Tests\Support\DbfWriter;
+
+/**
+ * Übernahme der Altsystem-Flüge (Stufe 2e): abgerechnete und blockierte Flüge werden übernommen (Zeiten, Lehrer über
+ * lehrer.DBF, Landegebühr aus der Rechnung, Reservierung verknüpft), offene und unbekannte Kunden nicht; in FlyRes erfasste
+ * Flüge werden verglichen statt überschrieben; ein zweiter Lauf aktualisiert statt zu verdoppeln; Abgleich mit der Rechnung.
+ */
+final class LegacyFlightImportTest extends DatabaseTestCase
+{
+    private string $dir;
+    private FresClient $tenant;
+    private FresAccounts $pilot;
+    private FresAccounts $fi;
+    private FresAircraft $plane;
+    private int $booking;
+
+    /** Mandant mit Flugarten, Preisen, Rollzeit 3/2, Landegebühr EDFV 10 €, Kunde 1234, Reservierung und Altsystem-Dateien. */
+    protected function setUp(): void
+    {
+        parent::setUp();
+        $this->tenant = $this->createTenant();
+        $cid          = $this->tenant->getId();
+        $this->pilot  = $this->createUser($this->tenant, 'pilot');
+        $this->fi     = $this->createUser($this->tenant, 'lehrer', ['ROLE_FI']);
+        $this->plane  = $this->createAircraft($this->tenant, 'D-EASH');
+        foreach ([
+            (new FlightType($cid, 'A', 'Ausbildung'))->setWithInstructor(true)->setRateKind('school')->touchBy('t'),
+            (new FlightType($cid, 'C', 'Charter'))->setRateKind('charter')->touchBy('t'),
+            (new AircraftRate($cid, $this->plane->getId(), null, 'charter', new \DateTimeImmutable('2026-01-01'), '2.00000'))->touchBy('t'),
+            (new InstructorRate($cid, null, new \DateTimeImmutable('2026-01-01'), '0.50000'))->touchBy('t'),
+            (new LandingFeeRule($cid, 'EDFV', new \DateTimeImmutable('2026-01-01'), '10.00000'))->setPriceBasis('netto')->touchBy('t'),
+            new TaxiRule($cid, new \DateTimeImmutable('2021-02-01'), 3, 2),
+            (new AccountBilling($this->pilot->getId(), $cid))->setLegacyCustomerNumber('1234'),
+        ] as $e) {
+            $this->em->persist($e);
+        }
+        $this->em->flush();
+        $conn = $this->em->getConnection();
+        $conn->insert('FRes_booking', ['clientid' => $cid, 'aircraftID' => $this->plane->getId(), 'itemstart' => '2026-11-10 10:00:00',
+            'itemstop' => '2026-11-10 12:00:00', 'status' => '0', 'createdDate' => '2026-11-01 08:00:00',
+            'owner_user_id' => $this->pilot->getId(), 'createdByUserID' => $this->pilot->getId()]);
+        $this->booking = (int) $conn->lastInsertId();
+
+        $this->dir = sys_get_temp_dir() . '/flyres-fluege-' . bin2hex(random_bytes(4));
+        mkdir($this->dir . '/daten', 0777, true);
+        $f = ['FLUGNR', 'DATUM', 'KENNUNG', 'KUNDENNR', 'LEHRER', 'FLUGART', 'STARTZEIT', 'LANDEZEIT', 'OFFBLOCK', 'ONBLOCK', 'FLUGDAUER',
+              'STARTNACH', 'LANDUNGAUS', 'LANDUNGEN', 'RECHNUNGNR', 'RECHARTS', 'BEMERKUNG'];
+        $row = static fn (array $o) => $o + ['DATUM' => '20261110', 'KENNUNG' => 'EASH', 'KUNDENNR' => '1234', 'LEHRER' => 'TL', 'FLUGART' => 'A',
+            'STARTZEIT' => '09:05', 'LANDEZEIT' => '09:50', 'OFFBLOCK' => '09:02', 'ONBLOCK' => '09:52', 'FLUGDAUER' => '00:50',
+            'STARTNACH' => 'EDFV', 'LANDUNGAUS' => 'EDFV', 'LANDUNGEN' => '3', 'RECHNUNGNR' => 'R260001', 'RECHARTS' => 'gedruckt', 'BEMERKUNG' => ''];
+        DbfWriter::write($this->dir . '/daten/flugbuch.DBF', $f, [
+            $row(['FLUGNR' => '100']),
+            $row(['FLUGNR' => '101', 'DATUM' => '20261111', 'RECHNUNGNR' => '', 'RECHARTS' => 'offen']),
+            $row(['FLUGNR' => '102', 'DATUM' => '20261112', 'KUNDENNR' => '9999']),
+            $row(['FLUGNR' => '103', 'DATUM' => '20261113', 'LEHRER' => '', 'FLUGART' => 'C', 'RECHNUNGNR' => '', 'RECHARTS' => 'blockiert', 'LANDUNGAUS' => 'EDFM']),
+            $row(['FLUGNR' => '104', 'DATUM' => '20261114', 'LEHRER' => 'XX', 'FLUGART' => 'C', 'STARTZEIT' => '14:00', 'LANDEZEIT' => '14:30', 'OFFBLOCK' => '13:57', 'ONBLOCK' => '14:32', 'FLUGDAUER' => '00:35']),
+            $row(['FLUGNR' => '105', 'DATUM' => '20261115', '_deleted' => '1']),
+        ]);
+        DbfWriter::write($this->dir . '/daten/lehrer.DBF', ['LEHRER', 'NAME', 'VORNAME', 'KNR'], [['LEHRER' => 'TL', 'NAME' => 'Test', 'VORNAME' => 'Lehrer', 'KNR' => '']]);
+        DbfWriter::write($this->dir . '/daten/rechposi.DBF', ['FLUGNR', 'PA', 'MENGE', 'GP', 'RABATT', 'LEISTUNGSDATUM', 'DATUM'], [
+            ['FLUGNR' => '100', 'PA' => 'F1', 'MENGE' => '50', 'GP' => '125.00', 'RABATT' => '0', 'LEISTUNGSDATUM' => '20261110', 'DATUM' => '20261130'],
+            ['FLUGNR' => '100', 'PA' => 'FT', 'MENGE' => '50', 'GP' => '0.00', 'RABATT' => '0', 'LEISTUNGSDATUM' => '20261110', 'DATUM' => '20261130'],
+            ['FLUGNR' => '100', 'PA' => 'LD', 'MENGE' => '3', 'GP' => '30.00', 'RABATT' => '0', 'LEISTUNGSDATUM' => '20261110', 'DATUM' => '20261130'],
+        ]);
+    }
+
+    /** Räumt die Altsystem-Testdateien weg. */
+    protected function tearDown(): void
+    {
+        array_map('unlink', glob($this->dir . '/daten/*') ?: []);
+        @rmdir($this->dir . '/daten');
+        @rmdir($this->dir);
+        parent::tearDown();
+    }
+
+    /** Übernahme, Abgleich und Wiederholung. */
+    public function testImport(): void
+    {
+        $res = $this->run_(true);
+        self::assertSame(['gelesen' => 5, 'neu' => 3, 'aktualisiert' => 0, 'mit Reservierung' => 1, 'abgerechnet' => 2, 'Klärung (blockiert)' => 1], $res['stats']);
+        self::assertSame(1, $res['skip']['im Altsystem noch offen/vorläufig (kommt später)']);
+        self::assertSame(1, $res['unknown']['Kunde']);
+        self::assertSame(['XX' => 1], $res['unknown']['Lehrer']);
+
+        $f = $this->flights();
+        self::assertCount(3, $f);
+        [$a, $b, $c] = $f;
+        self::assertSame([Flight::STATUS_BILLED, '260001', 100, Flight::SOURCE_LEGACY], [$a->getStatus(), $a->getLegacyInvoiceNo(), $a->getLegacyFlightNo(), $a->getSource()]);
+        self::assertSame($this->booking, $a->getBookingId(), 'Reservierung 10–12 Uhr Ortszeit = 09–11 UTC');
+        self::assertSame($this->fi->getId(), $a->getInstructorAccountId(), 'Lehrer über lehrer.DBF (Name)');
+        self::assertSame(['09:02', '09:52', 50, 45, 50], [$a->getOffblockUtc()->format('H:i'), $a->getOnblockUtc()->format('H:i'),
+            $a->getBlockMinutes(), $a->getFlightMinutes(), $a->getInstructorMinutes()]);
+        self::assertSame([30.0, Flight::FEE_MANUAL], [(float) $a->getLandingFee(), $a->getLandingFeeState()]);
+        self::assertSame([Flight::STATUS_BLOCKED, 'im Altsystem blockiert', 'EDFM', null], [$b->getStatus(), $b->getRemark(), $b->getArrIcao(), $b->getInstructorAccountId()]);
+        self::assertNull($c->getInstructorAccountId(), 'unbekanntes Kürzel → ohne Lehrer');
+
+        // Abgleich: 2,00 × 50 + 0,50 × 50 = 125,00 = Rechnung; 3 × 10 = 30 = Rechnung; Block 45 + 3 + 2 = 50
+        self::assertSame(1, $res['compare']['n']);
+        self::assertSame(1, $res['compare']['price']['ok']);
+        self::assertSame(1, $res['compare']['fee']['ok']);
+        self::assertSame(1, $res['compare']['block']['ok']);
+
+        // Zweiter Lauf: aktualisiert, keine Doppel
+        $res = $this->run_(true);
+        self::assertSame([0, 3], [$res['stats']['neu'], $res['stats']['aktualisiert']]);
+        self::assertCount(3, $this->flights());
+    }
+
+    /** Probelauf schreibt nichts; ein in FlyRes erfasster Flug zur gleichen Zeit wird verglichen statt übernommen. */
+    public function testDryRunAndCapturedFlight(): void
+    {
+        $res = $this->run_(false);
+        self::assertSame(3, $res['stats']['neu']);
+        self::assertCount(0, $this->flights());
+
+        $this->em->getConnection()->insert('fres_flight', ['clientid' => $this->tenant->getId(), 'aircraft_id' => $this->plane->getId(),
+            'flight_type_id' => $this->em->getRepository(FlightType::class)->findOneBy(['code' => 'C', 'clientid' => $this->tenant->getId()])->getId(),
+            'pilot_account_id' => $this->pilot->getId(), 'flight_date' => '2026-11-14', 'takeoff_utc' => '2026-11-14 14:05:00', 'landing_utc' => '2026-11-14 14:35:00',
+            'offblock_utc' => '2026-11-14 14:02:00', 'onblock_utc' => '2026-11-14 14:37:00', 'flight_minutes' => 30, 'block_minutes' => 35,
+            'dep_icao' => 'EDFV', 'arr_icao' => 'EDFV', 'landings' => 1, 'status' => 'erfasst', 'source' => 'erfasst', 'created_at' => '2026-11-20 10:00:00']);
+        $res = $this->run_(true);
+        self::assertSame(2, $res['stats']['neu']);
+        self::assertCount(1, $res['compare']['both']);
+        self::assertSame(104, $res['compare']['both'][0]['no']);
+    }
+
+    // ------------------------------------------------------------------ Helfer
+
+    /** Startet die Übernahme (ab 2026-01-01, Abgleich ab 2026-01-01). */
+    private function run_(bool $write): array
+    {
+        $this->em->clear();
+
+        return self::getContainer()->get(FlightImporter::class)->run($this->tenant->getId(), new FlightSource($this->dir), '2026-01-01', '2026-01-01', $write, 'test');
+    }
+
+    /** @return list<Flight> Flüge des Mandanten nach Start */
+    private function flights(): array
+    {
+        $this->em->clear();
+
+        return $this->em->getRepository(Flight::class)->findBy(['clientid' => $this->tenant->getId(), 'isDeleted' => false], ['takeoffUtc' => 'ASC']);
+    }
+}

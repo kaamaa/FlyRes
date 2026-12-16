@@ -1,0 +1,114 @@
+<?php
+
+namespace App\Legacy;
+
+/**
+ * Liest die Flüge des Altsystems (daten/flugbuch.DBF) und die zugehörigen Rechnungspositionen (daten/rechposi.DBF)
+ * in eine einheitliche Form – ohne Zuordnung zu FlyRes. Werteobjekt je Lauf (Pfad zum Altsystem).
+ *
+ * Befunde (Auswertung 2026-12-16): Zeiten sind UTC („HH:MM"); STARTNACH = Startplatz, LANDUNGAUS = Landeplatz
+ * (Bordbuch-Kette passt bei 99,5 %); FLUGDAUER = abgerechnete Blockzeit = ONBLOCK − OFFBLOCK; RECHARTS
+ * gedruckt/offen/vorläufig/blockiert; RECHNUNGNR „R260811", „260811" oder mit „@" (vorläufig). Positionen hängen über
+ * FLUGNR am Flug: PA F1 = Flugzeug (Minuten × EP, GP netto nach Rabatt), FT = Lehrer, LD = Landungen.
+ */
+final class FlightSource
+{
+    /** Merkt sich das Altsystem-Verzeichnis (mit Unterordner daten/). */
+    public function __construct(private readonly string $dir)
+    {
+    }
+
+    /**
+     * Liefert die Flüge (nicht gelöschte Sätze) mit Rohwerten in einheitlicher Form.
+     *
+     * @return \Generator<array{no: int, date: string, aircraft: string, customer: string, instructor: string, type: string,
+     *                    takeoff: string, landing: string, offblock: string, onblock: string, block: ?int, dep: string, arr: string,
+     *                    landings: int, invoice: string, state: string, remark: string}>
+     */
+    public function flights(): \Generator
+    {
+        $fields = ['FLUGNR', 'DATUM', 'KENNUNG', 'KUNDENNR', 'LEHRER', 'FLUGART', 'STARTZEIT', 'LANDEZEIT', 'OFFBLOCK', 'ONBLOCK',
+                   'FLUGDAUER', 'STARTNACH', 'LANDUNGAUS', 'LANDUNGEN', 'RECHNUNGNR', 'RECHARTS', 'BEMERKUNG'];
+        foreach ((new DbfReader($this->dir . '/daten/flugbuch.DBF'))->rows($fields) as $r) {
+            yield [
+                'no'         => (int) $r['FLUGNR'],
+                'date'       => self::date((string) $r['DATUM']),
+                'aircraft'   => strtoupper(trim((string) $r['KENNUNG'])),
+                'customer'   => trim((string) $r['KUNDENNR']),
+                'instructor' => strtoupper(trim((string) $r['LEHRER'])),
+                'type'       => strtoupper(trim((string) $r['FLUGART'])),
+                'takeoff'    => trim((string) $r['STARTZEIT']),
+                'landing'    => trim((string) $r['LANDEZEIT']),
+                'offblock'   => trim((string) $r['OFFBLOCK']),
+                'onblock'    => trim((string) $r['ONBLOCK']),
+                'block'      => self::minutes((string) $r['FLUGDAUER']),
+                'dep'        => strtoupper(trim((string) $r['STARTNACH'])),
+                'arr'        => strtoupper(trim((string) $r['LANDUNGAUS'])),
+                'landings'   => max(0, (int) $r['LANDUNGEN']),
+                'invoice'    => trim((string) $r['RECHNUNGNR']),
+                'state'      => trim((string) $r['RECHARTS']),
+                'remark'     => trim((string) $r['BEMERKUNG']),
+            ];
+        }
+    }
+
+    /**
+     * Rechnungspositionen mit Flugbezug, summiert je Flugnummer und Art (netto): F1 Flugzeug (mit Minuten und Rabatt),
+     * FT Lehrer, LD Landungen. Nur Positionen mit Leistungsdatum ab $from.
+     *
+     * @return array<int, array{F1?: float, FT?: float, LD?: float, minutes?: float, discount?: float}>
+     */
+    public function positions(string $from = '0000-00-00'): array
+    {
+        $out = [];
+        foreach ((new DbfReader($this->dir . '/daten/rechposi.DBF'))->rows(['FLUGNR', 'PA', 'MENGE', 'GP', 'RABATT', 'LEISTUNGSDATUM', 'DATUM']) as $p) {
+            $no = (int) $p['FLUGNR'];
+            $pa = trim((string) $p['PA']);
+            if (!$no || !in_array($pa, ['F1', 'FT', 'LD'], true) || self::date((string) ($p['LEISTUNGSDATUM'] ?: $p['DATUM'])) < $from) {
+                continue;
+            }
+            $out[$no][$pa] = ($out[$no][$pa] ?? 0) + (float) $p['GP'];
+            if ($pa === 'F1') {
+                $out[$no]['minutes']  = ($out[$no]['minutes'] ?? 0) + (float) $p['MENGE'];
+                $out[$no]['discount'] = max($out[$no]['discount'] ?? 0, (float) $p['RABATT']);
+            }
+        }
+
+        return $out;
+    }
+
+    /**
+     * Fluglehrer des Altsystems (daten/lehrer.DBF): Kürzel => Name, Vorname, Kundennummer.
+     *
+     * @return array<string, array{lastname: string, firstname: string, customer: string}>
+     */
+    public function instructors(): array
+    {
+        $out = [];
+        foreach ((new DbfReader($this->dir . '/daten/lehrer.DBF'))->rows(['LEHRER', 'NAME', 'VORNAME', 'KNR']) as $r) {
+            $code = strtoupper(trim((string) $r['LEHRER']));
+            if ($code !== '') {
+                $out[$code] = ['lastname' => trim((string) $r['NAME']), 'firstname' => trim((string) $r['VORNAME']), 'customer' => trim((string) $r['KNR'])];
+            }
+        }
+
+        return $out;
+    }
+
+    /** Wandelt ein dBASE-Datum (JJJJMMTT) in JJJJ-MM-TT; ungültige Daten werden zu ''. */
+    public static function date(string $d): string
+    {
+        $d = trim($d);
+        if (!preg_match('/^(\d{4})(\d{2})(\d{2})$/', $d, $m) || (int) $m[1] < 2000 || !checkdate((int) $m[2], (int) $m[3], (int) $m[1])) {
+            return '';
+        }
+
+        return "{$m[1]}-{$m[2]}-{$m[3]}";
+    }
+
+    /** Wandelt „H:MM" bzw. „HH:MM" in Minuten; sonst null. */
+    public static function minutes(string $t): ?int
+    {
+        return preg_match('/^(\d{1,2}):(\d{2})$/', trim($t), $m) ? (int) $m[1] * 60 + (int) $m[2] : null;
+    }
+}

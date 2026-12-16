@@ -55,6 +55,7 @@ services:
             - '../src/Legacy/PriceSteps.php'  # nur statische Funktionen
             - '../src/Legacy/MasterDataProposal.php'  # Werteobjekt je Lauf (Altsystem-Pfad)
             - '../src/Legacy/CustomerProposal.php'  # Werteobjekt je Lauf (Altsystem-Pfad)
+            - '../src/Legacy/FlightSource.php'  # Werteobjekt je Lauf (Altsystem-Pfad)
             - '../src/ViewHelper.php'
 
     # CORS fuer die vertrauenswuerdigen Fremd-Origins (Cross-Site-iframe/Joomla)

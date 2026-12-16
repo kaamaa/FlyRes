@@ -31,9 +31,10 @@ final class FlightCost
      *
      * @param list<Flight>        $flights
      * @param array<int,string>   $typeKinds Flugart-ID => Preisart (school/charter/none)
+     * @param bool                $byIndex   Ergebnis nach Listenposition statt Flug-ID (für noch nicht gespeicherte Flüge)
      * @return array<int, array{aircraft: ?array, discount: ?array, instructor: ?array, fee: ?array, net: float, gross: float, missing: list<string>}>
      */
-    public function forFlights(int $cid, array $flights, array $typeKinds): array
+    public function forFlights(int $cid, array $flights, array $typeKinds, bool $byIndex = false): array
     {
         if (!$flights) {
             return [];
@@ -44,7 +45,7 @@ final class FlightCost
         $feeVat    = $this->feeVat($cid, array_values(array_unique(array_filter(array_map(static fn (Flight $f) => $f->getLandingFeeRuleId(), $flights)))));
 
         $out = [];
-        foreach ($flights as $f) {
+        foreach (array_values($flights) as $idx => $f) {
             $day  = $f->getFlightDate();
             $kind = $typeKinds[$f->getFlightTypeId()] ?? 'none';
             $cust = $customers[$f->getBilledAccountId()] ?? ['group' => null, 'discount' => 0.0];
@@ -91,7 +92,7 @@ final class FlightCost
             }
             $c['net']   = round($c['net'], 2);
             $c['gross'] = round($c['gross'], 2);
-            $out[(int) $f->getId()] = $c;
+            $out[$byIndex ? $idx : (int) $f->getId()] = $c;
         }
 
         return $out;
