@@ -103,11 +103,13 @@ Jahreswechsel beginnt bei `JJ0001`.
 |---|---|---|---|
 | R | 14.911 | Rechnung (Flüge, Artikel) | Rechnung |
 | T | 165 (~10/Jahr, zuletzt 2026) | **Storno** – Gegenbeleg mit negativem Betrag; 151 heben eine R auf (148 auf den Cent), 3 eine B. Positionen = Kopie der Originalrechnung | Storno (vollständiger Gegenbeleg, eigene Nummer, Verweis) |
-| B | 26 (zuletzt 2024) | **Barverkauf** – Werkstatt-/Ersatzteile, nie Flüge; jeder Beleg mit Kassenbuch-Nummer, 10 ohne Kunde | Rechnung mit Zahlungsart bar (Kasse); kein eigener Typ |
+| B | 26 (zuletzt 2024) | **Barverkauf** – Werkstatt-/Ersatzteile, nie Flüge; jeder Beleg mit Kassenbuch-Nummer, 10 ohne Kunde | **Barverkauf** in Stufe 3: Rechnung, beim Abschließen gleich bar bezahlt (Kasse); auch ohne Kundenkonto |
 | G | 6 | Gutschrift | Gutschrift |
-| L | 329 | Lieferschein (eigener Kreis `L…`, ohne Betrag) | später (Werkstatt) |
-| A | 8 (2015–2023) | Werkstatt-Teile, nicht im Hauptbuch → vermutlich **Angebot** | später (Werkstatt) |
-| C | 7 (2014–2022) | Werkstatt-Teile, nicht im Hauptbuch → vermutlich Auftrag/Kostenvoranschlag | später (Werkstatt) |
+| L | 329 | Lieferschein (eigener Kreis `L…`, ohne Betrag) | Stufe 3 |
+| A | 8 (2015–2023) | Werkstatt-Teile, nicht im Hauptbuch → vermutlich **Angebot** | Stufe 3: Angebot, „in Rechnung umwandeln“ |
+| C | 7 (2014–2022) | Werkstatt-Teile, nicht im Hauptbuch → vermutlich Auftrag/Kostenvoranschlag | Stufe 3 (wie Angebot) |
+
+FlyRes ist das Rechnungssystem des ganzen Vereins (Ersatzteile, Werkstatt, Shop, Barverkauf, Flüge; Käufer auch ohne Login) – Martin 2026-12-16, Details `docs/abrechnung-gesamtdesign.md` 6.2.
 
 Früher wurde auch per negativer R storniert (18 Fälle) – beim Import als Storno behandeln.
 

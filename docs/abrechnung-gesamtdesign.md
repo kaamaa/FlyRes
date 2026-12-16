@@ -198,6 +198,24 @@ Preis ab …" (alter bleibt bis zum Vortag gültig).
 (Text, Menge, Einheit, Preis, MwSt). Optional offene Flüge des Kunden dazunehmen. Danach wie 6.1.
 Lieferschein = gleiches Formular, Art „Lieferschein", ohne Betrag im Kontostand.
 
+**FlyRes ist das Rechnungssystem des ganzen Vereins, nicht nur der Flugschule** (Martin 2026-12-16): Ersatzteile,
+Werkstatt, Shop-Artikel, Barverkäufe und Flüge laufen alle über denselben Nummernkreis, dieselbe Rechnung und
+dasselbe Kundenkonto. Käufer sind Flugschüler und Piloten (Konto mit Login) **oder unabhängige Personen und
+Firmen** (Kunde ohne Login).
+
+- **Artikel auf die Monatsrechnung:** Verkäufe an Piloten/Schüler können als *offene Position* am Kunden erfasst
+  werden (Datum, Artikel, Menge, Preis) und landen beim nächsten Abrechnungslauf mit auf der Rechnung – genau
+  wie offene Flüge. Alternativ sofort als Einzelrechnung.
+- **Barverkauf** (Altsystem Art B): Rechnung, die beim Abschließen gleich als **bar bezahlt** gebucht wird
+  (Zahlung + Kassenbuchung in einem Schritt, Beleg für den Kunden). Gleicher Nummernkreis.
+- **Laufkunde / unabhängige Person:** im Formular „Neuer Kunde" direkt anlegen (Name, Anschrift, optional
+  USt-IdNr./Firma, Zugangsart „keiner"). Für Kleinstbeträge bar auch **ohne Kundenkonto** möglich (Altsystem:
+  10 von 26 Barverkäufen ohne Kunde) – Anschrift steht dann nur auf der Rechnung. E-Rechnung an Firmen
+  braucht Anschrift und ggf. Leitweg-ID/USt-IdNr.
+- **Angebot / Auftrag** (Altsystem A und C, Werkstatt): gleiches Formular ohne Nummer im Rechnungskreis und
+  ohne Wirkung aufs Konto; „in Rechnung umwandeln" übernimmt die Positionen. Eigener Nummernkreis (z. B. `A…`).
+- **Lieferschein** (Art L) wie oben.
+
 ### 6.3 Regeln (GoBD)
 
 - Nummer: fortlaufend, lückenlos, je Mandant und Jahr (Format einstellbar, Standard `JJNNNN` wie FSM: 260001).
@@ -298,7 +316,7 @@ Jede Stufe ist für sich nutzbar und wird einzeln abgestimmt, getestet und hochg
 | **0 Vorarbeiten** | doppelte Konten zusammenführen; Buchungsstatus als Enum; Mail erst nach Commit; Recht `ROLE_BILLING`; Abrechnung je Mandant an/aus | saubere Basis |
 | **1 Stammdaten & Preise** | Kundenfelder an Konten (+ Zugangsart), Preisgruppen, Flugarten, Preise mit Historie, Rollzeit, Landegebühr-Regeln, Artikel; Import Stammdaten + Kunden-Zuordnung | Preise sind in FlyRes gepflegt |
 | **2 Flugbuch** | Arbeitsliste je Flugzeug/Monat aus Reservierungen, Abschnitte, „kein Flug", Prüfungen, Status; Import aller FSM-Flüge | Buchhaltung kann **parallel zu FSM** in FlyRes erfassen und vergleichen |
-| **3 Rechnungen** | Abrechnungslauf, Einzelrechnung, Abschluss, Nummernkreis, PDF/ZUGFeRD, Archiv, Storno/Gutschrift; Import Altrechnungen | Rechnungen aus FlyRes (Probebetrieb) |
+| **3 Rechnungen** | Abrechnungslauf, Einzelrechnung (Ersatzteile, Werkstatt, Shop), offene Artikel-Positionen am Kunden, Barverkauf, Laufkunden, Angebot/Lieferschein, Abschluss, Nummernkreis, PDF/ZUGFeRD, Archiv, Storno/Gutschrift; Import **aller** Altbelege (R, T, B, G, L, A, C) | Rechnungen aus FlyRes (Probebetrieb) |
 | **4 Konto & Zahlungen** | Zahlungen, Kasse, Kontostand, Kontoauszug, offene Posten; Import Hauptbuch; Saldo-Abnahme | FSM-Abrechnung kann abgeschaltet werden |
 | **5 Portal** | Mein Konto (Web + iPhone), Mail mit Link, Abrufprotokoll, Einladung Nur-Portal-Kunden | Kunden sehen alles selbst |
 | **6 Umstellung** | Stichtag, Restübernahme, FSM nur noch lesend | FSM abgelöst |
