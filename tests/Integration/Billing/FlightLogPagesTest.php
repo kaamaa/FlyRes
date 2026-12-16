@@ -138,6 +138,18 @@ final class FlightLogPagesTest extends DatabaseTestCase
         self::assertStringContainsString('value="0905"', $this->content(), 'Eingabe bleibt stehen');
     }
 
+    /** Datum außerhalb des angezeigten Monats oder in der Zukunft wird abgelehnt. */
+    public function testDateChecks(): void
+    {
+        self::assertSame(200, $this->save([$this->row(['booking' => '', 'date' => '2026-10-31', 'takeoff' => '0905', 'landing' => '0950'])]));
+        self::assertStringContainsString('liegt nicht im angezeigten Monat 11/2026', $this->content());
+        $future = (new \DateTimeImmutable('+3 days'))->format('Y-m-d');
+        $this->post('/web/abrechnung/flugbuch/speichern', ['flugzeug' => $this->plane->getId(), 'monat' => substr($future, 0, 7),
+            'rows' => [$this->row(['booking' => '', 'date' => $future, 'takeoff' => '0905', 'landing' => '0950'])]]);
+        self::assertStringContainsString('liegt in der Zukunft', $this->content());
+        self::assertCount(0, $this->flights());
+    }
+
     /** Fehlerhafte Zeile: nichts gespeichert, Meldung an der Zeile, Eingaben bleiben stehen; Überschneidung wird erkannt. */
     public function testErrorsSaveNothing(): void
     {

@@ -38,18 +38,29 @@
   {% import 'modern/_icons.html.twig' as icon %}
   {% set dis = r.locked ? 'disabled' : '' %}
   {% set err = r.err|default(false) %}
-  <tr class="fl-row{{ err ? ' fl-err' : '' }}{{ r.locked ? ' off' : '' }}" data-n="{{ n }}" data-saved="{{ r.id ? 1 : 0 }}">
+  {# inl: Flug ohne Reservierung – Datum, Flugart, Pilot und Lehrer stehen direkt in der Zeile statt in den Details #}
+  {% set inl = not b and not r.locked %}
+  {% set typeSelect %}<select name="rows[{{ n }}][type]" class="fl-type" aria-label="Flugart" {{ dis }}>
+          <option value="">– Flugart –</option>
+          {% for t in types %}{% if t.active or r.type == t.id ~ '' %}<option value="{{ t.id }}" {{ r.type == t.id ~ '' ? 'selected' : '' }}>{{ t.code }} {{ t.name }}</option>{% endif %}{% endfor %}
+        </select>{% endset %}
+  {% set dateInput %}<input type="date" name="rows[{{ n }}][date]" value="{{ r.date }}" class="fl-date" aria-label="Datum (UTC)" {{ dis }}>{% endset %}
+  {# Flug ohne Reservierung: nur der Tag wird getippt („18"), Monat/Jahr kommen aus dem angezeigten Monat #}
+  {% set dayInput %}<input type="hidden" name="rows[{{ n }}][date]" value="{{ r.date }}" class="fl-date">
+    <input class="fl-day" value="{{ r.date ? ['Mo','Di','Mi','Do','Fr','Sa','So'][r.date|date('N') - 1] ~ ' ' ~ r.date|date('d.m.') : '' }}" placeholder="Tag" maxlength="12" autocomplete="off" aria-label="Tag (UTC)" {{ dis }}>{% endset %}
+  {% set instrSelect %}{{ m.account('rows[' ~ n ~ '][instructor]', r.instructor, instructors, accounts, '– ohne Lehrer –', 'fl-instructor') }}{% endset %}
+  <tr class="fl-row{{ inl ? ' fl-loose' : '' }}{{ err ? ' fl-err' : '' }}{{ r.locked ? ' off' : '' }}" data-n="{{ n }}" data-saved="{{ r.id ? 1 : 0 }}">
     <td class="fl-status">
       {%- if r.locked %}<span class="fr-ltag inf">abgerechnet</span>
-      {%- elseif not b %}<span class="fl-pill red">ohne Reserv.</span>
+      {%- elseif not b %}<span class="fl-pill red">ohne Reserv.</span><div class="fl-inltype">{{ typeSelect }}</div>
       {%- elseif not first %}<span class="fl-leg">↳ Abschnitt</span>
       {%- elseif r.id %}<span class="fl-pill green">übernommen</span>
       {%- elseif r.times %}<span class="fl-pill blue">eingetragen</span>
       {%- else %}<span class="fl-pill amber">Vorschlag</span>{% endif -%}
     </td>
-    <td class="fl-when">{% if b and first %}{{ m.when(b) }}{% endif %}</td>
-    {% if not b and not r.locked %}
-    <td class="fl-who">{{ m.accountSearch('rows[' ~ n ~ '][pilot]', r.pilot, accounts, 'Pilot: Name tippen …', 'fl-pilot') }}</td>
+    <td class="fl-when">{% if inl %}{{ dayInput }}{% elseif b and first %}{{ m.when(b) }}{% endif %}</td>
+    {% if inl %}
+    <td class="fl-who"><div class="fl-inlwho">{{ m.accountSearch('rows[' ~ n ~ '][pilot]', r.pilot, accounts, 'Pilot: Name tippen …', 'fl-pilot') }}{{ instrSelect }}</div></td>
     {% else %}
     <td class="fl-who" {% if b and first and b.description %}title="{{ b.description }}"{% endif %}>
       {{- accounts[r.pilot]|default(r.pilot ? '?' : '– Pilot wählen –') }}{% if r.instructor %} · {{ accounts[r.instructor]|default('?') }}{% endif -%}
@@ -76,13 +87,12 @@
   <tr class="fl-det" {% if not (err or (b and r.pilot == '' and not r.locked)) %}hidden{% endif %}>
     <td colspan="10">
       <div class="fl-detbox">
-        <label>Datum (UTC)<input type="date" name="rows[{{ n }}][date]" value="{{ r.date }}" class="fl-date" {{ dis }}></label>
-        <label>Flugart<select name="rows[{{ n }}][type]" class="fl-type" {{ dis }}>
-          <option value="">–</option>
-          {% for t in types %}{% if t.active or r.type == t.id ~ '' %}<option value="{{ t.id }}" {{ r.type == t.id ~ '' ? 'selected' : '' }}>{{ t.code }} {{ t.name }}</option>{% endif %}{% endfor %}
-        </select></label>
-        {% if b or r.locked %}<label>Pilot{{ m.accountSearch('rows[' ~ n ~ '][pilot]', r.pilot, accounts, 'Name tippen …', 'fl-pilot') }}</label>{% endif %}
-        <label>Lehrer{{ m.account('rows[' ~ n ~ '][instructor]', r.instructor, instructors, accounts, '– ohne –', 'fl-instructor') }}</label>
+        {% if not inl %}
+        <label>Datum (UTC){{ dateInput }}</label>
+        <label>Flugart{{ typeSelect }}</label>
+        <label>Pilot{{ m.accountSearch('rows[' ~ n ~ '][pilot]', r.pilot, accounts, 'Name tippen …', 'fl-pilot') }}</label>
+        <label>Lehrer{{ instrSelect }}</label>
+        {% endif %}
         <label class="fl-chk"><input type="checkbox" name="rows[{{ n }}][continued]" value="1" {{ r.continued ? 'checked' : '' }} {{ dis }} title="Zwischenlandung, bei der der Motor weiterlief: vor diesem Start wird keine Rollzeit zugeschlagen"> Motor lief durch (keine Rollzeit vor dem Start)</label>
         <label>Bemerkung<input name="rows[{{ n }}][remark]" value="{{ r.remark }}" class="fl-remark" maxlength="255" {{ dis }}></label>
         {% if r.locked %}
@@ -120,7 +130,12 @@
     .fl-detbox{display:flex;flex-wrap:wrap;gap:10px 14px;align-items:flex-end;}
     .fl-detbox label{display:flex;flex-direction:column;gap:3px;font-size:11px;font-weight:700;color:var(--fr-mut);text-transform:uppercase;letter-spacing:.3px;}
     .fl-detbox label.fl-chk{flex-direction:row;align-items:center;gap:6px;text-transform:none;font-size:13px;font-weight:500;color:var(--fr-ink);padding-bottom:6px;}
-    .fl-detbox .fl-acc,.fl-detbox .fl-instructor{width:190px;} .fl-who .fl-acc{width:200px;}
+    .fl-detbox .fl-acc,.fl-detbox .fl-instructor{width:190px;} .fl-who .fl-acc{width:138px;}
+    .fl-inlwho{display:flex;gap:6px;} .fl-inlwho .fl-instructor{width:120px;}
+    .fl-inltype{margin-top:4px;} .fl-inltype .fl-type{width:104px;font-size:12px;padding:3px 5px;}
+    .fl-when .fl-day{width:86px;}
+    tr.fl-loose td.fl-who{max-width:none;}
+    .fl-day.bad{border-color:var(--fr-red);background:#fff5f5;}
     td.act{white-space:nowrap;}
     .fl-acc.bad{border-color:var(--fr-red);background:#fff5f5;}
     .fl-ac{position:absolute;z-index:50;background:#fff;border:1px solid #c9d3e0;border-radius:8px;box-shadow:0 6px 20px rgba(20,40,70,.15);max-height:260px;overflow:auto;min-width:220px;font-size:13px;}
@@ -235,6 +250,31 @@
             var accountList = {{ accountList|json_encode|raw }};   /* [[id, "Nachname, Vorname"], …] */
             var names = {};
             accountList.forEach(function (a) { names[a[0]] = a[1]; });
+            /* Flugarten mit Lehrer (für den automatischen Wechsel bei Flügen ohne Reservierung). */
+            var withInstr = { {% for t in types %}"{{ t.id }}": {{ t.withInstructor ? 'true' : 'false' }}{{ not loop.last ? ',' }}{% endfor %} };
+            var looseType = {{ looseType|json_encode|raw }};
+            var pageMonth = {{ month|date('Y-m')|json_encode|raw }};   /* Monat/Jahr für die Tagesangabe */
+            var dayNames = ['So', 'Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa'];
+
+            /* Tagesfeld auswerten: „18", „18.", „18.11." → Datum im angezeigten Monat; sonst rot markieren. */
+            function applyDay(input) {
+              var row = rowOf(input), hidden = field(row, 'fl-date'), m = /^\s*(?:[A-Za-z]{2}\s+)?(\d{1,2})\.?(?:(\d{1,2})\.?)?\s*$/.exec(input.value);
+              if (input.value.trim() === '') { hidden.value = ''; input.classList.remove('bad'); return; }
+              var y = +pageMonth.slice(0, 4), mo = m && m[2] ? +m[2] : +pageMonth.slice(5, 7), d = m ? +m[1] : 0;
+              var dt = new Date(Date.UTC(y, mo - 1, d));
+              if (!m || dt.getUTCMonth() !== mo - 1 || dt.getUTCDate() !== d) { hidden.value = ''; input.classList.add('bad'); return; }
+              hidden.value = dt.toISOString().slice(0, 10);
+              input.value = dayNames[dt.getUTCDay()] + ' ' + String(d).padStart(2, '0') + '.' + String(mo).padStart(2, '0') + '.';
+              input.classList.remove('bad');
+            }
+            /* Tagesfeld aus dem versteckten Datum füllen. */
+            function showDay(row) {
+              var i = row.querySelector('.fl-day'), v = field(row, 'fl-date').value;
+              if (!i) return;
+              if (!v) { i.value = ''; return; }
+              var dt = new Date(v + 'T00:00:00Z');
+              i.value = dayNames[dt.getUTCDay()] + ' ' + v.slice(8, 10) + '.' + v.slice(5, 7) + '.';
+            }
 
             /* ---- Namenssuche (Pilot) ---- */
             var ac = document.createElement('div'); ac.className = 'fl-ac'; ac.hidden = true; ac.setAttribute('role', 'listbox');
@@ -286,7 +326,12 @@
               var d = e.target.closest('div[data-i]');
               if (d && acInput) { e.preventDefault(); acPick(acInput, acHits[+d.dataset.i][0]); }
             });
+            /* Tagesfeld: beim Hineinspringen alles markieren, damit Tippen das vorbelegte Datum ersetzt. */
+            table.addEventListener('focusin', function (e) {
+              if (e.target.classList && e.target.classList.contains('fl-day')) e.target.select();
+            });
             table.addEventListener('focusout', function (e) {
+              if (e.target.classList && e.target.classList.contains('fl-day')) applyDay(e.target);
               if (e.target.classList && e.target.classList.contains('fl-acc')) { acLeave(e.target); acHide(); }
             });
             /* Hauptzeile zu einem Element (aus Haupt- oder Detailzeile). */
@@ -321,7 +366,8 @@
                aus den Reservierungsdaten des tbody („booking") oder als Flug ohne Reservierung („loose"). */
             function newRow(tbody, prev, mode) {
               var holder = document.createElement('tbody');
-              holder.innerHTML = (mode === 'loose' ? tplLoose : tpl).innerHTML.replace(/__N__/g, String(next++));
+              var loose = mode === 'loose' || (prev && prev.classList.contains('fl-loose'));
+              holder.innerHTML = (loose ? tplLoose : tpl).innerHTML.replace(/__N__/g, String(next++));
               var row = holder.querySelector('tr.fl-row'), det = holder.querySelector('tr.fl-det');
               var set = function (cls, v) { field(row, cls).value = v || ''; };
               var d = tbody.dataset, status = row.querySelector('.fl-status'), who = row.querySelector('.fl-who');
@@ -335,10 +381,13 @@
                 row.querySelector('.fl-when').textContent = d.when;
               } else {
                 var last = Array.prototype.slice.call(table.querySelectorAll('tr.fl-row')).pop();
-                if (last) { set('fl-date', field(last, 'fl-date').value); set('fl-dep', field(last, 'fl-arr').value); set('fl-arr', field(last, 'fl-arr').value); }
+                if (last) { set('fl-dep', field(last, 'fl-arr').value); set('fl-arr', field(last, 'fl-arr').value); }
+                /* Datum: das zuletzt bei einem Flug ohne Reservierung eingegebene, sonst leer (muss getippt werden) */
+                var lastLoose = Array.prototype.slice.call(table.querySelectorAll('tr.fl-loose .fl-date')).filter(function (i) { return i.value; }).pop();
+                set('fl-date', lastLoose ? lastLoose.value : '');
               }
-              syncNames(row); updateWho(row);
-              row.querySelector('.fl-booking').value = mode === 'loose' ? '' : (d.booking || '');
+              syncNames(row); updateWho(row); showDay(row);
+              row.querySelector('.fl-booking').value = loose ? '' : (d.booking || '');
               if (mode === 'loose') { det.hidden = true; }
               else if (mode === 'booking') { status.innerHTML = '<span class="fl-pill amber">Vorschlag</span>'; det.hidden = true; }
               else { det.hidden = true; }
@@ -346,7 +395,7 @@
               [row, det].forEach(function (el) {
                 if (after) { after.after(el); after = el; } else { tbody.appendChild(el); }
               });
-              (row.querySelector('.fl-who .fl-acc') || row.querySelector('.fl-times')).focus();
+              (mode === 'loose' ? row.querySelector('.fl-day') : (row.querySelector('.fl-who .fl-acc') && !field(row, 'fl-pilot').value ? row.querySelector('.fl-who .fl-acc') : row.querySelector('.fl-times'))).focus();
               return row;
             }
 
@@ -383,6 +432,11 @@
                 if (e.key === 'Enter') { e.preventDefault(); acLeave(t); if (t.closest('tr.fl-row')) rowOf(t).querySelector('.fl-times').focus(); return; }
                 return;
               }
+              if (t.classList.contains('fl-day') && e.key === 'Enter') {
+                e.preventDefault(); applyDay(t);
+                var pa = rowOf(t).querySelector('.fl-who .fl-acc'); if (pa) pa.focus();
+                return;
+              }
               if (t.tagName === 'INPUT' && e.key === 'Enter') {
                 e.preventDefault();
                 var row = t.closest('tr.fl-row') || t.closest('tr.fl-det').previousElementSibling;
@@ -412,7 +466,17 @@
             });
             table.addEventListener('change', function (e) {
               if (e.target.classList.contains('fl-nf')) setNoFlight(e.target.closest('tbody'), e.target.value);
-              if (e.target.classList.contains('fl-instructor')) updateWho(rowOf(e.target));
+              if (e.target.classList.contains('fl-instructor')) {
+                var r0 = rowOf(e.target), ty = field(r0, 'fl-type');
+                updateWho(r0);
+                /* Flug ohne Reservierung: mit Lehrer → erste Flugart mit Lehrer, ohne Lehrer → Charter */
+                if (r0.classList.contains('fl-loose')) {
+                  if (e.target.value && !withInstr[ty.value]) {
+                    var o = Array.prototype.filter.call(ty.options, function (x) { return withInstr[x.value]; })[0];
+                    if (o) ty.value = o.value;
+                  } else if (!e.target.value && withInstr[ty.value] && looseType) { ty.value = looseType; }
+                }
+              }
             });
             table.addEventListener('click', function (e) {
               var b = e.target.closest('button');

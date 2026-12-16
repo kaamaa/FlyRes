@@ -83,7 +83,7 @@ final class FlightLog
      * @param array<int|string,string>   $noFlight Reservierungs-ID => Grund ('' = offen)
      * @return array{errors: array<int,string>, general: list<string>, saved: int, deleted: int, noFlight: int}
      */
-    public function save(int $cid, FresAircraft $plane, array $rows, array $noFlight, string $username, ?int $userId): array
+    public function save(int $cid, FresAircraft $plane, array $rows, array $noFlight, string $username, ?int $userId, ?\DateTimeImmutable $month = null): array
     {
         $aid      = (int) $plane->getId();
         $types    = $this->typesById($cid);
@@ -117,7 +117,7 @@ final class FlightLog
                 continue;       // vorbelegte, aber nicht ausgefüllte Zeile
             }
 
-            $err = $this->checkRow($cid, $aid, $r, $types, $accounts, $rules);
+            $err = $this->checkRow($cid, $aid, $r, $types, $accounts, $rules, $month);
             if (is_string($err)) {
                 $errors[$i] = $err;
                 continue;
@@ -291,11 +291,17 @@ final class FlightLog
      *
      * @return string|array<string,mixed>
      */
-    private function checkRow(int $cid, int $aid, array $r, array $types, array $accounts, array $rules): string|array
+    private function checkRow(int $cid, int $aid, array $r, array $types, array $accounts, array $rules, ?\DateTimeImmutable $month = null): string|array
     {
         $day = \DateTimeImmutable::createFromFormat('!Y-m-d', (string) ($r['date'] ?? ''), new \DateTimeZone('UTC'));
         if (!$day) {
             return 'Bitte gib das Datum an.';
+        }
+        if ($day > new \DateTimeImmutable('today', new \DateTimeZone('UTC'))) {
+            return sprintf('Das Datum %s liegt in der Zukunft.', $day->format('d.m.Y'));
+        }
+        if ($month && $day->format('Y-m') !== $month->format('Y-m')) {
+            return sprintf('Das Datum %s liegt nicht im angezeigten Monat %s – bitte prüfen oder oben den Monat wechseln.', $day->format('d.m.Y'), $month->format('m/Y'));
         }
         $takeoff = FlightTimes::parseUtc($day, (string) ($r['takeoff'] ?? ''));
         $landing = FlightTimes::parseUtc($day, (string) ($r['landing'] ?? ''));

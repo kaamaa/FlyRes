@@ -46,7 +46,8 @@ final class BillingFlightLogController extends AbstractController
             return $this->redirectToRoute('modern_flightlog');
         }
         $rows = array_values(array_filter((array) ($post['rows'] ?? []), 'is_array'));
-        $res  = $this->log->save($cid, $plane, $rows, (array) ($post['noflight'] ?? []), $this->username(), $this->userId());
+        $res  = $this->log->save($cid, $plane, $rows, (array) ($post['noflight'] ?? []), $this->username(), $this->userId(),
+            \DateTimeImmutable::createFromFormat('!Y-m', $month) ?: null);
 
         if ($res['errors'] || $res['general']) {
             foreach ($res['errors'] as $i => $e) {
