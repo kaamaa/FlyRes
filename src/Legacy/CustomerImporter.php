@@ -1,6 +1,6 @@
 <?php
 
-namespace App\Fsm;
+namespace App\Legacy;
 
 use App\Billing\Customers;
 use App\Entity\Billing\AccountBilling;
@@ -13,7 +13,7 @@ use Doctrine\ORM\EntityManagerInterface;
  * Übernimmt eine bestätigte Kundenzuordnung (siehe CustomerProposal) in fres_account_billing.
  *  - zugeordnete Kunden (Mail, Name, Entscheidung): Kundendaten an das vorhandene Konto, Zugangsart "pilot"
  *  - neue Kunden: gesperrtes Konto ohne Passwort, ohne Rolle und ohne Mails, Zugangsart "keiner"
- * Wiederholbar: Kunden, deren FSM-Kundennummer schon übernommen ist, und Konten mit vorhandenen
+ * Wiederholbar: Kunden, deren Alt-Kundennummer schon übernommen ist, und Konten mit vorhandenen
  * Kundendaten werden übersprungen – nichts wird überschrieben. Eine Transaktion für alles.
  */
 final class CustomerImporter
@@ -38,7 +38,7 @@ final class CustomerImporter
             $repo = $this->em->getRepository(AccountBilling::class);
             $done = $numbers = [];
             foreach ($repo->findBy(['clientid' => $clientid]) as $b) {
-                $b->getFsmCustomerNumber() !== null && $done[$b->getFsmCustomerNumber()] = true;
+                $b->getLegacyCustomerNumber() !== null && $done[$b->getLegacyCustomerNumber()] = true;
                 $b->getCustomerNumber() !== null && $numbers[$b->getCustomerNumber()] = true;
             }
 
@@ -64,7 +64,7 @@ final class CustomerImporter
                 } else {
                     $account = $this->em->getRepository(FresAccounts::class)->findOneBy(['id' => (int) $c['accountId'], 'clientid' => $clientid, 'isDeleted' => false]);
                     if (!$account) {
-                        throw new \RuntimeException("Konto #{$c['accountId']} (FSM-Kunde {$knr}) gehört nicht zu Mandant {$clientid} oder ist gelöscht.");
+                        throw new \RuntimeException("Konto #{$c['accountId']} (Altsystem-Kunde {$knr}) gehört nicht zu Mandant {$clientid} oder ist gelöscht.");
                     }
                     if ($repo->find($account->getId())) {
                         $stats['vorhanden']++;
@@ -79,16 +79,16 @@ final class CustomerImporter
             }
             $this->em->flush();
         });
-        $this->audit->log('billing.fsm_customer_import', ['clientid' => $clientid, 'stats' => $stats], $username);
+        $this->audit->log('billing.legacy_customer_import', ['clientid' => $clientid, 'stats' => $stats], $username);
 
         return $stats;
     }
 
-    /** Baut den Kundendatensatz aus den aufbereiteten FSM-Feldern. */
+    /** Baut den Kundendatensatz aus den aufbereiteten Altsystem-Feldern. */
     private function billing(int $accountId, int $clientid, string $knr, string $access, array $d): AccountBilling
     {
         return (new AccountBilling($accountId, $clientid))
-            ->setCustomerNumber($knr)->setFsmCustomerNumber($knr)->setAccessType($access)
+            ->setCustomerNumber($knr)->setLegacyCustomerNumber($knr)->setAccessType($access)
             ->setSalutation($d['salutation'])->setTitle($d['title'])->setCompany($d['company'])
             ->setStreet($d['street'])->setZip($d['zip'])->setCity($d['city'])->setCountry($d['country'])
             ->setBirthDate($d['birthDate'] ? new \DateTimeImmutable($d['birthDate']) : null)->setBirthPlace($d['birthPlace'])

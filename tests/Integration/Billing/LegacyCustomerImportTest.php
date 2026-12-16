@@ -6,11 +6,11 @@ use App\Entity\Billing\AccountBilling;
 use App\Entity\Billing\BillingConst;
 use App\Entities\Users;
 use App\Entity\FresAccounts;
-use App\Fsm\CustomerImporter;
+use App\Legacy\CustomerImporter;
 use App\Tests\DatabaseTestCase;
 
-/** Übernahme der FSM-Kunden: verknüpft, legt Konten ohne Login an, wiederholbar, mandantensicher. */
-final class FsmCustomerImportTest extends DatabaseTestCase
+/** Übernahme der Altsystem-Kunden: verknüpft, legt Konten ohne Login an, wiederholbar, mandantensicher. */
+final class LegacyCustomerImportTest extends DatabaseTestCase
 {
     /** Liefert aufbereitete Kundendaten wie aus CustomerProposal. */
     private static function data(array $x = []): array
@@ -38,13 +38,13 @@ final class FsmCustomerImportTest extends DatabaseTestCase
         $pilot = $this->createUser($t, 'pia');
         $imp   = static::getContainer()->get(CustomerImporter::class);
 
-        self::assertSame(['verknuepft' => 1, 'neu' => 2, 'vorhanden' => 0, 'nummer_belegt' => 0], $imp->import($t->getId(), self::proposal($pilot->getId()), 'fsm-import'));
+        self::assertSame(['verknuepft' => 1, 'neu' => 2, 'vorhanden' => 0, 'nummer_belegt' => 0], $imp->import($t->getId(), self::proposal($pilot->getId()), 'altsystem-import'));
         $this->em->clear();
-        self::assertSame(['verknuepft' => 0, 'neu' => 0, 'vorhanden' => 3, 'nummer_belegt' => 0], $imp->import($t->getId(), self::proposal($pilot->getId()), 'fsm-import'));
+        self::assertSame(['verknuepft' => 0, 'neu' => 0, 'vorhanden' => 3, 'nummer_belegt' => 0], $imp->import($t->getId(), self::proposal($pilot->getId()), 'altsystem-import'));
 
         $b = $this->em->find(AccountBilling::class, $pilot->getId());
         self::assertSame(['100', '100', BillingConst::ACCESS_PILOT, 'DE', '1980-01-02', '5.00'],
-            [$b->getCustomerNumber(), $b->getFsmCustomerNumber(), $b->getAccessType(), $b->getCountry(), $b->getBirthDate()->format('Y-m-d'), $b->getDiscountPct()]);
+            [$b->getCustomerNumber(), $b->getLegacyCustomerNumber(), $b->getAccessType(), $b->getCountry(), $b->getBirthDate()->format('Y-m-d'), $b->getDiscountPct()]);
 
         $new = $this->em->getRepository(FresAccounts::class)->findOneBy(['clientid' => $t->getId(), 'username' => 'kunde-200']);
         self::assertNotNull($new);
@@ -64,7 +64,7 @@ final class FsmCustomerImportTest extends DatabaseTestCase
     {
         $t     = $this->createTenant();
         $admin = $this->createUser($t, 'admin', ['ROLE_PILOT', 'ROLE_FI', 'ROLE_SYSTEM_ADMIN']);
-        static::getContainer()->get(CustomerImporter::class)->import($t->getId(), self::proposal($admin->getId()), 'fsm-import');
+        static::getContainer()->get(CustomerImporter::class)->import($t->getId(), self::proposal($admin->getId()), 'altsystem-import');
 
         $this->loginAs($admin);
         foreach (['/web/nutzer', '/web/buchungen', '/web/reservieren', '/web'] as $path) {
@@ -83,7 +83,7 @@ final class FsmCustomerImportTest extends DatabaseTestCase
     {
         $t     = $this->createTenant();
         $admin = $this->createUser($t, 'admin', ['ROLE_PILOT', 'ROLE_FI', 'ROLE_SYSTEM_ADMIN']);
-        static::getContainer()->get(CustomerImporter::class)->import($t->getId(), self::proposal($admin->getId()), 'fsm-import');
+        static::getContainer()->get(CustomerImporter::class)->import($t->getId(), self::proposal($admin->getId()), 'altsystem-import');
         $this->em->clear();
         $guest = $this->em->getRepository(FresAccounts::class)->findOneBy(['clientid' => $t->getId(), 'username' => 'kunde-200']);
         $cid   = $t->getId();
@@ -113,7 +113,7 @@ final class FsmCustomerImportTest extends DatabaseTestCase
         $t     = $this->createTenant();
         $other = $this->createUser($this->createTenant('Anderer Verein'), 'fremd');
         try {
-            static::getContainer()->get(CustomerImporter::class)->import($t->getId(), self::proposal($other->getId()), 'fsm-import');
+            static::getContainer()->get(CustomerImporter::class)->import($t->getId(), self::proposal($other->getId()), 'altsystem-import');
             self::fail('Fremdes Konto wurde nicht erkannt.');
         } catch (\RuntimeException $e) {
             self::assertStringContainsString('gehört nicht zu Mandant', $e->getMessage());

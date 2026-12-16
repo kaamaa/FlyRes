@@ -9,7 +9,7 @@ use App\Tests\DatabaseTestCase;
 use Symfony\Bundle\FrameworkBundle\Console\Application;
 use Symfony\Component\Console\Tester\CommandTester;
 
-/** Befehl app:abrechnung:landegebuehren-laden: Regeln nach Lärmklasse, alte FSM-Regeln beenden/entfernen, Handregeln bleiben. */
+/** Befehl app:abrechnung:landegebuehren-laden: Regeln nach Lärmklasse, alte Altsystem-Regeln beenden/entfernen, Handregeln bleiben. */
 final class LandingFeeLoadTest extends DatabaseTestCase
 {
     /** Legt eine bestehende Regel an. */
@@ -31,7 +31,7 @@ final class LandingFeeLoadTest extends DatabaseTestCase
         $a->setNoiseClass('erhöht');
         $b->setNoiseClass('UL');
         $this->em->persist((new ClientBilling($cid))->setEnabled(true)->setNoiseClasses('UL, erhöht')->touchBy('test'));
-        $old   = $this->rule($cid, $a->getId(), '2025-01-01', '5.00', 'aus FSM übernommen');
+        $old   = $this->rule($cid, $a->getId(), '2025-01-01', '5.00', 'aus dem Altsystem übernommen');
         $same  = $this->rule($cid, $b->getId(), '2026-02-01', '5.00', 'Samstag bis 13 Uhr wie werktags (Entgeltordnung)');
         $hand  = $this->rule($cid, $b->getId(), '2025-01-01', '1.00', 'Sonderpreis');
         $this->em->flush();
@@ -67,7 +67,7 @@ final class LandingFeeLoadTest extends DatabaseTestCase
         $cmd->execute($args);
 
         $conn = $this->em->getConnection();
-        self::assertSame('2026-01-31', $conn->fetchOne('SELECT valid_to FROM fres_landing_fee_rule WHERE id = ?', [$oldId]), 'FSM-Regel endet am Vortag');
+        self::assertSame('2026-01-31', $conn->fetchOne('SELECT valid_to FROM fres_landing_fee_rule WHERE id = ?', [$oldId]), 'Altsystem-Regel endet am Vortag');
         self::assertFalse($conn->fetchOne('SELECT id FROM fres_landing_fee_rule WHERE id = ?', [$sameId]), 'gleichzeitig beginnende Altregel entfernt');
         self::assertNull($conn->fetchOne('SELECT valid_to FROM fres_landing_fee_rule WHERE id = ?', [$handId]), 'Handregel unverändert');
 

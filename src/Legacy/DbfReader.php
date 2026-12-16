@@ -1,9 +1,9 @@
 <?php
 
-namespace App\Fsm;
+namespace App\Legacy;
 
 /**
- * Liest dBASE-Tabellen (.DBF) des alten FSM – Version III und Level 7 (FSM nutzt Level 7).
+ * Liest dBASE-Tabellen (.DBF) des Altsystems – Version III und Level 7 (Altsystem nutzt Level 7).
  * Nur lesend, Satz fuer Satz (Generator), damit auch grosse Tabellen wenig Speicher brauchen.
  * Text ist cp1252 und wird nach UTF-8 gewandelt; Nullbytes und Leerzeichen am Ende werden entfernt.
  * Geloeschte Saetze (Markierung "*") werden uebersprungen.
@@ -21,7 +21,7 @@ final class DbfReader
     {
         $h = @fopen($path, 'rb');
         if ($h === false) {
-            throw new \RuntimeException("FSM-Datei nicht lesbar: {$path}");
+            throw new \RuntimeException("Altsystem-Datei nicht lesbar: {$path}");
         }
         try {
             $head = fread($h, 32);

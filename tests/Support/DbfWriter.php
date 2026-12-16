@@ -3,7 +3,7 @@
 namespace App\Tests\Support;
 
 /**
- * Schreibt kleine dBASE-Dateien im Format Level 7 (wie FSM, Feldnamen bis 31 Zeichen) fuer Tests.
+ * Schreibt kleine dBASE-Dateien im Format Level 7 (wie im Altsystem, Feldnamen bis 31 Zeichen) fuer Tests.
  * Nur Textfelder "C" – Zahlen und Datum als Text reichen, weil DbfReader alle Werte als String liefert.
  */
 final class DbfWriter

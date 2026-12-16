@@ -11,7 +11,7 @@ use Doctrine\ORM\EntityManagerInterface;
 /**
  * Kunden der Abrechnung: Konten des Mandanten mit ihren Kundendaten (fres_account_billing).
  * Liefert die Liste für den Reiter "Kunden", sucht einzelne Kunden, vergibt Kundennummern und
- * legt Konten ohne Login (Zugangsart "keiner") an – auch für den FSM-Import.
+ * legt Konten ohne Login (Zugangsart "keiner") an – auch für den Altsystem-Import.
  */
 final class Customers
 {
@@ -39,7 +39,7 @@ final class Customers
     public function list(int $clientid, string $q = '', string $filter = ''): array
     {
         $qb = $this->em->createQueryBuilder()
-            ->select('a.id, a.firstname, a.lastname, a.email, a.username, a.islocked, b.customerNumber, b.accessType, b.company, b.city, b.discountPct, b.fsmCustomerNumber, g.name AS priceGroup')
+            ->select('a.id, a.firstname, a.lastname, a.email, a.username, a.islocked, b.customerNumber, b.accessType, b.company, b.city, b.discountPct, b.legacyCustomerNumber, g.name AS priceGroup')
             ->from(FresAccounts::class, 'a')
             ->leftJoin(AccountBilling::class, 'b', 'WITH', 'b.accountId = a.id')
             ->leftJoin('b.priceGroup', 'g')

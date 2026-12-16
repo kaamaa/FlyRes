@@ -1,23 +1,23 @@
 <?php
 
-namespace App\Tests\Unit\Fsm;
+namespace App\Tests\Unit\Legacy;
 
 use App\Billing\LandingFeeCalculator;
 use App\Entity\Billing\LandingFeeRule;
-use App\Fsm\MasterDataProposal;
+use App\Legacy\MasterDataProposal;
 use App\Tests\Support\DbfWriter;
 use PHPUnit\Framework\TestCase;
 
-/** Prueft den FSM-Uebernahmevorschlag an kleinen, kuenstlichen FSM-Dateien. */
+/** Prueft den Altsystem-Uebernahmevorschlag an kleinen, kuenstlichen Altsystem-Dateien. */
 final class MasterDataProposalTest extends TestCase
 {
     private string $dir;
     private array $p;
 
-    /** Legt ein Mini-FSM an und baut den Vorschlag (EREC=1, EASH=2, ESGP=3; OLDX inaktiv). */
+    /** Legt ein Mini-Altsystem an und baut den Vorschlag (EREC=1, EASH=2, ESGP=3; OLDX inaktiv). */
     protected function setUp(): void
     {
-        $this->dir = sys_get_temp_dir() . '/fsmtest_' . uniqid();
+        $this->dir = sys_get_temp_dir() . '/altsystemtest_' . uniqid();
         $d = $this->dir . '/daten';
         DbfWriter::write($this->dir . '/flugart.DBF', ['FLUGART', 'FLUGNAME', 'SCHULCHART', 'SOLO', 'NOLANDEGEB'], [
             ['FLUGART' => 'A', 'FLUGNAME' => 'Ausbildung', 'SCHULCHART' => 'S', 'SOLO' => 'F'],
@@ -97,11 +97,11 @@ final class MasterDataProposalTest extends TestCase
             array_map(static fn ($t) => [$t['validFrom'], $t['before'], $t['after']], $this->p['taxiRules']));
     }
 
-    /** Nur Charterpreise (ohne Rechnung aus dem FSM-Stamm), Lehrerpreis aus der Differenz, MTOW nur wo leer. */
+    /** Nur Charterpreise (ohne Rechnung aus dem Altsystem-Stamm), Lehrerpreis aus der Differenz, MTOW nur wo leer. */
     public function testAircraftRatesAndMtow(): void
     {
         $r = array_map(static fn ($x) => [$x['kennung'], $x['rateKind'], $x['validFrom'], $x['pricePerMin'], $x['quelle']], $this->p['aircraftRates']);
-        self::assertSame([['EREC', 'charter', '2000-01-01', '2.20000', 'FSM aktuell']], $r, 'nur Charter, Schule = Charter + Lehrer');
+        self::assertSame([['EREC', 'charter', '2000-01-01', '2.20000', 'Altsystem aktuell']], $r, 'nur Charter, Schule = Charter + Lehrer');
         // Lehrer = letzter Schulpreis 2,90 − Charter 2,20 = 0,70 €/Min = 49,98 → 50 € brutto/Std.
         self::assertSame([['2026-04-01', '0.70028']], array_map(static fn ($x) => [$x['validFrom'], $x['pricePerMin']], $this->p['instructorRates']));
         self::assertSame([['kennung' => 'EREC', 'aircraftId' => 1, 'mtowKg' => 730]], $this->p['aircraft']);
@@ -124,7 +124,7 @@ final class MasterDataProposalTest extends TestCase
         self::assertSame(['Stk.', 'Karten', '2000-01-01', '7.00'], [$a['KART']['unit'], $a['KART']['group'], $a['KART']['prices'][0]['validFrom'], $a['KART']['prices'][0]['vat']]);
     }
 
-    /** Landegebühren werden zusammengefasst und ergeben für jede FSM-Zeile wieder den FSM-Preis. */
+    /** Landegebühren werden zusammengefasst und ergeben für jede Altsystem-Zeile wieder den Altsystem-Preis. */
     public function testLandingFeesAreMergedAndExact(): void
     {
         $rules = array_map(static fn ($r) => [$r['kennung'], $r['rateKind'], $r['weekdays'], $r['price']], $this->p['landingFees']);

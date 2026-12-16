@@ -5,7 +5,7 @@ namespace App\Entity\Billing;
 use Doctrine\ORM\Mapping as ORM;
 
 /**
- * Rollzeit-Zuschlag: Blockzeit = Flugzeit + minutes_before + minutes_after (FSM: Start-3, Landung+2).
+ * Rollzeit-Zuschlag: Blockzeit = Flugzeit + minutes_before + minutes_after (Altsystem: Start-3, Landung+2).
  * Gilt ab valid_from; optional nur fuer einen Platz und/oder ein Flugzeug (spezifischere Regel geht vor).
  */
 #[ORM\Entity]

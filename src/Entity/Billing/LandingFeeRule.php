@@ -8,7 +8,7 @@ use Doctrine\ORM\Mapping as ORM;
  * Regel fuer die Landegebuehr an einem Platz. Je nach Platz haengt die Gebuehr ab von Flugzeug oder
  * Gewichtsklasse (MTOW), Laermschutzklasse, Schule/Charter, Wochentag und Uhrzeit. Leere Bedingung =
  * gilt fuer alle. Bei mehreren passenden Regeln gilt die spezifischste. Ergebnis ist immer ein Vorschlag,
- * den die Buchhaltung aendern kann (FSM-Befund: viele Landegebuehren werden von Hand korrigiert).
+ * den die Buchhaltung aendern kann (Altsystem-Befund: viele Landegebuehren werden von Hand korrigiert).
  * weekdays: Ziffern 1 (Mo) … 7 (So). valid_to: letzter gueltiger Tag oder null.
  */
 #[ORM\Entity]

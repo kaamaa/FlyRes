@@ -3,8 +3,8 @@
 namespace App\Command;
 
 use App\Billing\MasterData;
-use App\Fsm\MasterDataImporter;
-use App\Fsm\MasterDataProposal;
+use App\Legacy\MasterDataImporter;
+use App\Legacy\MasterDataProposal;
 use Doctrine\DBAL\Connection;
 use Symfony\Component\Console\Attribute\AsCommand;
 use Symfony\Component\Console\Command\Command;
@@ -16,14 +16,14 @@ use Symfony\Component\Console\Style\SymfonyStyle;
 use Symfony\Component\DependencyInjection\Attribute\Autowire;
 
 /**
- * Übernahme der Abrechnungs-Stammdaten aus dem alten FSM in zwei Schritten:
- *   1. Vorschlag:   php bin/console app:fsm:stammdaten 1 --fsm=/pfad/zu/fsm
- *      → var/fsm-import/stammdaten-1.json (Daten) und .md (Bericht zum Prüfen)
- *   2. Übernahme:   php bin/console app:fsm:stammdaten 1 --uebernehmen
+ * Übernahme der Abrechnungs-Stammdaten aus dem Altsystem in zwei Schritten:
+ *   1. Vorschlag:   php bin/console app:altsystem:stammdaten 1 --quelle=/pfad/zum/altsystem
+ *      → var/altsystem-import/stammdaten-1.json (Daten) und .md (Bericht zum Prüfen)
+ *   2. Übernahme:   php bin/console app:altsystem:stammdaten 1 --uebernehmen
  *      → liest die JSON-Datei, zeigt Ziel-Datenbank, fragt nach und übernimmt (wiederholbar).
  */
-#[AsCommand(name: 'app:fsm:stammdaten', description: 'FSM-Stammdaten (Preise, Flugarten, Artikel, Landegebuehren) als Vorschlag ausgeben oder uebernehmen')]
-final class FsmMasterDataCommand extends Command
+#[AsCommand(name: 'app:altsystem:stammdaten', description: 'Altsystem-Stammdaten (Preise, Flugarten, Artikel, Landegebuehren) als Vorschlag ausgeben oder uebernehmen')]
+final class LegacyMasterDataCommand extends Command
 {
     /** Stellt den Befehl mit Datenzugriff, Importer und Projektpfad bereit. */
     public function __construct(
@@ -40,11 +40,11 @@ final class FsmMasterDataCommand extends Command
     {
         $this
             ->addArgument('mandant', InputArgument::REQUIRED, 'Mandanten-ID (clientid), z. B. 1')
-            ->addOption('fsm', null, InputOption::VALUE_REQUIRED, 'FSM-Verzeichnis (mit flugart.DBF und daten/) – fuer den Vorschlag')
-            ->addOption('datei', null, InputOption::VALUE_REQUIRED, 'Vorschlagsdatei (Standard: var/fsm-import/stammdaten-<mandant>.json)')
+            ->addOption('quelle', null, InputOption::VALUE_REQUIRED, 'Altsystem-Verzeichnis (mit flugart.DBF und daten/) – fuer den Vorschlag')
+            ->addOption('datei', null, InputOption::VALUE_REQUIRED, 'Vorschlagsdatei (Standard: var/altsystem-import/stammdaten-<mandant>.json)')
             ->addOption('uebernehmen', null, InputOption::VALUE_NONE, 'Vorschlag aus der Datei in die Datenbank uebernehmen')
             ->addOption('ja', null, InputOption::VALUE_NONE, 'Ohne Rueckfrage uebernehmen')
-            ->addOption('benutzer', null, InputOption::VALUE_REQUIRED, 'Wird als "angelegt von" eingetragen', 'fsm-import');
+            ->addOption('benutzer', null, InputOption::VALUE_REQUIRED, 'Wird als "angelegt von" eingetragen', 'altsystem-import');
     }
 
     /** Erstellt den Vorschlag oder übernimmt ihn. */
@@ -52,7 +52,7 @@ final class FsmMasterDataCommand extends Command
     {
         $io  = new SymfonyStyle($input, $output);
         $cid = (int) $input->getArgument('mandant');
-        $file = $input->getOption('datei') ?: $this->projectDir . "/var/fsm-import/stammdaten-{$cid}.json";
+        $file = $input->getOption('datei') ?: $this->projectDir . "/var/altsystem-import/stammdaten-{$cid}.json";
         $aircraft = $this->data->aircraft($cid);
         if (!$aircraft) {
             $io->error("Mandant {$cid} hat keine Flugzeuge – falsche Mandanten-ID?");
@@ -64,9 +64,9 @@ final class FsmMasterDataCommand extends Command
             return $this->apply($io, $cid, $file, (bool) $input->getOption('ja'), (string) $input->getOption('benutzer'));
         }
 
-        $fsm = rtrim((string) $input->getOption('fsm'), '/');
-        if ($fsm === '' || !is_file($fsm . '/flugart.DBF') || !is_dir($fsm . '/daten')) {
-            $io->error('Bitte mit --fsm das FSM-Verzeichnis angeben (mit flugart.DBF und Unterordner daten/).');
+        $src = rtrim((string) $input->getOption('quelle'), '/');
+        if ($src === '' || !is_file($src . '/flugart.DBF') || !is_dir($src . '/daten')) {
+            $io->error('Bitte mit --quelle das Altsystem-Verzeichnis angeben (mit flugart.DBF und Unterordner daten/).');
 
             return Command::FAILURE;
         }
@@ -77,7 +77,7 @@ final class FsmMasterDataCommand extends Command
             $mtow[$k] = $a->getMtowKg();
         }
         $inactive = array_map(static fn ($k) => strtoupper(preg_replace('/^D-/i', '', (string) $k)), $this->data->inactiveAircraftKennungen($cid));
-        $p = (new MasterDataProposal($fsm, $ids, $mtow, $inactive))->build();
+        $p = (new MasterDataProposal($src, $ids, $mtow, $inactive))->build();
         $p['meta']['mandant'] = $cid;
 
         @mkdir(dirname($file), 0775, true);
@@ -89,7 +89,7 @@ final class FsmMasterDataCommand extends Command
             'Vorschlag erstellt.',
             'Bericht zum Prüfen: ' . $md,
             'Daten:              ' . $file,
-            'Übernehmen mit:     php bin/console app:fsm:stammdaten ' . $cid . ' --uebernehmen',
+            'Übernehmen mit:     php bin/console app:altsystem:stammdaten ' . $cid . ' --uebernehmen',
         ]);
         $io->listing(self::counts($p));
 
@@ -155,7 +155,7 @@ final class FsmMasterDataCommand extends Command
         $days = static fn (string $d) => ['1234567' => 'täglich', '12345' => 'Mo–Fr', '67' => 'Sa, So'][$d] ?? $d;
         $date = static fn (string $d) => (new \DateTimeImmutable($d))->format('d.m.Y');
 
-        $o = ["# FSM-Übernahme Stammdaten – Vorschlag", '', 'Erstellt ' . $p['meta']['erstellt'] . ', Mandant ' . ($p['meta']['mandant'] ?? '?') . '.', ''];
+        $o = ["# Altsystem-Übernahme Stammdaten – Vorschlag", '', 'Erstellt ' . $p['meta']['erstellt'] . ', Mandant ' . ($p['meta']['mandant'] ?? '?') . '.', ''];
         $o[] = '## Hinweise';
         foreach ($p['warnings'] as $w) {
             $o[] = "- {$w}";
@@ -194,7 +194,7 @@ final class FsmMasterDataCommand extends Command
         $o[] = '| Kürzel | Name | Einheit | aktiv | Verkäufe | Preise (gültig ab: netto, MwSt) |';
         $o[] = '|---|---|---|---|---|---|';
         foreach ($p['articles'] as $a) {
-            $pr = implode('<br>', array_map(static fn ($x) => $date($x['validFrom']) . ': ' . $eur($x['priceNet']) . ' € (' . $eur($x['vat'], 0) . ' %)' . ($x['quelle'] === 'FSM aktuell' ? ' *Stamm*' : ''), $a['prices']));
+            $pr = implode('<br>', array_map(static fn ($x) => $date($x['validFrom']) . ': ' . $eur($x['priceNet']) . ' € (' . $eur($x['vat'], 0) . ' %)' . ($x['quelle'] === 'Altsystem aktuell' ? ' *Stamm*' : ''), $a['prices']));
             $o[] = '| ' . str_replace('|', '/', $a['code']) . ' | ' . str_replace('|', '/', $a['name']) . " | {$a['unit']} | " . ($a['active'] ? 'ja' : 'nein') . " | {$a['verkaeufe']} | {$pr} |";
         }
         $o[] = '';
@@ -202,7 +202,7 @@ final class FsmMasterDataCommand extends Command
         $o[] = '| Platz | Flugzeug | Art | Tage | € netto |';
         $o[] = '|---|---|---|---|---|';
         foreach ($p['landingFees'] as $r) {
-            $o[] = "| {$r['icao']} | " . ($r['kennung'] ? "D-{$r['kennung']}" : "alle ({$r['flugzeuge']} in FSM)") . " | {$kind($r['rateKind'])} | {$days($r['weekdays'])} | {$eur($r['price'])} |";
+            $o[] = "| {$r['icao']} | " . ($r['kennung'] ? "D-{$r['kennung']}" : "alle ({$r['flugzeuge']} im Altsystem)") . " | {$kind($r['rateKind'])} | {$days($r['weekdays'])} | {$eur($r['price'])} |";
         }
 
         return implode("\n", $o) . "\n";

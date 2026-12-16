@@ -2,8 +2,8 @@
 
 namespace App\Command;
 
-use App\Fsm\CustomerImporter;
-use App\Fsm\CustomerProposal;
+use App\Legacy\CustomerImporter;
+use App\Legacy\CustomerProposal;
 use Doctrine\DBAL\Connection;
 use Doctrine\ORM\EntityManagerInterface;
 use Symfony\Component\Console\Attribute\AsCommand;
@@ -16,15 +16,15 @@ use Symfony\Component\Console\Style\SymfonyStyle;
 use Symfony\Component\DependencyInjection\Attribute\Autowire;
 
 /**
- * Übernahme der FSM-Kunden in zwei Schritten (Daten bleiben lokal unter var/, nicht im Repository):
- *   1. Vorschlag:  php bin/console app:fsm:kunden 1 --fsm=/pfad/zu/fsm [--seit=2024-01-01]
- *                  → var/fsm-import/kunden-1.json und .md (Bericht mit allen Fällen zum Prüfen)
+ * Übernahme der Altsystem-Kunden in zwei Schritten (Daten bleiben lokal unter var/, nicht im Repository):
+ *   1. Vorschlag:  php bin/console app:altsystem:kunden 1 --quelle=/pfad/zum/altsystem [--seit=2024-01-01]
+ *                  → var/altsystem-import/kunden-1.json und .md (Bericht mit allen Fällen zum Prüfen)
  *      Entscheidungen (werden gespeichert und bei jedem neuen Vorschlag wieder angewandt):
  *                  --zuordnen=KNR:KONTO-ID   --neu=KNR   --auslassen=KNR   (mehrfach möglich)
- *   2. Übernahme:  php bin/console app:fsm:kunden 1 --uebernehmen
+ *   2. Übernahme:  php bin/console app:altsystem:kunden 1 --uebernehmen
  */
-#[AsCommand(name: 'app:fsm:kunden', description: 'FSM-Kunden den FlyRes-Konten zuordnen (Vorschlag) und Kundendaten uebernehmen')]
-final class FsmCustomerCommand extends Command
+#[AsCommand(name: 'app:altsystem:kunden', description: 'Altsystem-Kunden den FlyRes-Konten zuordnen (Vorschlag) und Kundendaten uebernehmen')]
+final class LegacyCustomerCommand extends Command
 {
     /** Stellt den Befehl mit Datenbank, Importer und Projektpfad bereit. */
     public function __construct(
@@ -41,14 +41,14 @@ final class FsmCustomerCommand extends Command
     {
         $this
             ->addArgument('mandant', InputArgument::REQUIRED, 'Mandanten-ID (clientid), z. B. 1')
-            ->addOption('fsm', null, InputOption::VALUE_REQUIRED, 'FSM-Verzeichnis (mit Unterordner daten/) – fuer den Vorschlag')
+            ->addOption('quelle', null, InputOption::VALUE_REQUIRED, 'Altsystem-Verzeichnis (mit Unterordner daten/) – fuer den Vorschlag')
             ->addOption('seit', null, InputOption::VALUE_REQUIRED, 'Kunden ohne Konto nur uebernehmen, wenn seitdem aktiv', '2024-01-01')
             ->addOption('zuordnen', null, InputOption::VALUE_REQUIRED | InputOption::VALUE_IS_ARRAY, 'Entscheidung KNR:KONTO-ID')
             ->addOption('neu', null, InputOption::VALUE_REQUIRED | InputOption::VALUE_IS_ARRAY, 'Entscheidung: KNR bekommt ein neues Konto ohne Login')
             ->addOption('auslassen', null, InputOption::VALUE_REQUIRED | InputOption::VALUE_IS_ARRAY, 'Entscheidung: KNR nicht uebernehmen')
             ->addOption('uebernehmen', null, InputOption::VALUE_NONE, 'Vorschlag aus der Datei uebernehmen')
             ->addOption('ja', null, InputOption::VALUE_NONE, 'Ohne Rueckfrage uebernehmen')
-            ->addOption('benutzer', null, InputOption::VALUE_REQUIRED, 'Wird als "angelegt von" eingetragen', 'fsm-import');
+            ->addOption('benutzer', null, InputOption::VALUE_REQUIRED, 'Wird als "angelegt von" eingetragen', 'altsystem-import');
     }
 
     /** Erstellt den Vorschlag (mit gespeicherten Entscheidungen) oder übernimmt ihn. */
@@ -56,7 +56,7 @@ final class FsmCustomerCommand extends Command
     {
         $io   = new SymfonyStyle($input, $output);
         $cid  = (int) $input->getArgument('mandant');
-        $base = $this->projectDir . "/var/fsm-import/kunden-{$cid}";
+        $base = $this->projectDir . "/var/altsystem-import/kunden-{$cid}";
         $accounts = $this->accounts($cid);
         if (!$accounts) {
             $io->error("Mandant {$cid} hat keine Konten – falsche Mandanten-ID?");
@@ -68,21 +68,21 @@ final class FsmCustomerCommand extends Command
             return $this->apply($io, $cid, $base . '.json', (bool) $input->getOption('ja'), (string) $input->getOption('benutzer'));
         }
 
-        $fsm = rtrim((string) $input->getOption('fsm'), '/');
-        if ($fsm === '' || !is_file($fsm . '/daten/piloten.DBF')) {
-            $io->error('Bitte mit --fsm das FSM-Verzeichnis angeben (mit daten/piloten.DBF).');
+        $src = rtrim((string) $input->getOption('quelle'), '/');
+        if ($src === '' || !is_file($src . '/daten/piloten.DBF')) {
+            $io->error('Bitte mit --quelle das Altsystem-Verzeichnis angeben (mit daten/piloten.DBF).');
 
             return Command::FAILURE;
         }
         $decisions = $this->decisions($base . '-entscheidungen.json', $input, $io);
-        $p = (new CustomerProposal($fsm, $accounts, (string) $input->getOption('seit'), $decisions))->build();
+        $p = (new CustomerProposal($src, $accounts, (string) $input->getOption('seit'), $decisions))->build();
         $p['meta']['mandant'] = $cid;
 
         @mkdir(dirname($base), 0775, true);
         file_put_contents($base . '.json', json_encode($p, JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES));
         file_put_contents($base . '.md', self::report($p, array_column($accounts, null, 'id')));
 
-        $io->success(['Vorschlag erstellt.', 'Bericht: ' . $base . '.md', 'Übernehmen mit: php bin/console app:fsm:kunden ' . $cid . ' --uebernehmen']);
+        $io->success(['Vorschlag erstellt.', 'Bericht: ' . $base . '.md', 'Übernehmen mit: php bin/console app:altsystem:kunden ' . $cid . ' --uebernehmen']);
         $io->listing(self::counts($p));
 
         return Command::SUCCESS;
@@ -167,7 +167,7 @@ final class FsmCustomerCommand extends Command
             $g('neu') . ' neue Konten ohne Login (Zugangsart „keiner")',
             ($g('konflikt') + $g('mehrdeutig')) . ' zu entscheiden (Konflikt ' . $g('konflikt') . ', mehrdeutig ' . $g('mehrdeutig') . ') – werden ausgelassen, bis entschieden',
             $g('alt') . ' Altkunden (vor ' . $p['meta']['stichtag'] . ' zuletzt aktiv, nicht übernommen), ' . $g('ausgelassen') . ' bewusst ausgelassen',
-            count($p['kontenOhneKunde']) . ' aktive FlyRes-Konten ohne FSM-Kunde',
+            count($p['kontenOhneKunde']) . ' aktive FlyRes-Konten ohne Altsystem-Kunde',
         ];
     }
 
@@ -184,7 +184,7 @@ final class FsmCustomerCommand extends Command
         foreach ($p['customers'] as $c) {
             $by[$c['status']][] = $c;
         }
-        $o = ['# FSM-Übernahme Kunden – Vorschlag', '', 'Erstellt ' . $p['meta']['erstellt'] . ', Mandant ' . $p['meta']['mandant'] . ', Stichtag ' . $p['meta']['stichtag'] . '.', ''];
+        $o = ['# Altsystem-Übernahme Kunden – Vorschlag', '', 'Erstellt ' . $p['meta']['erstellt'] . ', Mandant ' . $p['meta']['mandant'] . ', Stichtag ' . $p['meta']['stichtag'] . '.', ''];
         foreach (self::counts($p) as $l) {
             $o[] = "- {$l}";
         }
@@ -193,16 +193,16 @@ final class FsmCustomerCommand extends Command
         $o[] = '## Zu entscheiden';
         $o[] = 'Entscheiden mit `--zuordnen=KNR:KONTO-ID`, `--neu=KNR` oder `--auslassen=KNR`.';
         $o[] = '';
-        $o[] = '| KNR | FSM-Kunde | Mail | zuletzt aktiv | Fall | Kandidaten |';
+        $o[] = '| KNR | Altsystem-Kunde | Mail | zuletzt aktiv | Fall | Kandidaten |';
         $o[] = '|---|---|---|---|---|---|';
         foreach (array_merge($by['konflikt'] ?? [], $by['mehrdeutig'] ?? []) as $c) {
-            $fall = $c['status'] === 'konflikt' ? 'Konto hat schon ein anderer FSM-Kunde' : 'mehrere Konten passen';
+            $fall = $c['status'] === 'konflikt' ? 'Konto hat schon ein anderer Altsystem-Kunde' : 'mehrere Konten passen';
             $o[] = "| {$c['knr']} | {$esc($c['name'])} | {$esc($c['email'])} | {$c['letzteAktivitaet']} | {$fall} | " . $esc(implode('<br>', array_map($acc, $c['kandidaten']))) . ' |';
         }
 
         $o[] = '';
         $o[] = '## Zuordnung über den Namen (bitte prüfen)';
-        $o[] = '| KNR | FSM-Kunde | FSM-Mail | FlyRes-Konto |';
+        $o[] = '| KNR | Altsystem-Kunde | Altsystem-Mail | FlyRes-Konto |';
         $o[] = '|---|---|---|---|';
         foreach ($by['name'] ?? [] as $c) {
             $o[] = "| {$c['knr']} | {$esc($c['name'])} | {$esc($c['email'])} | {$esc($acc((int) $c['accountId']))} |";
@@ -210,7 +210,7 @@ final class FsmCustomerCommand extends Command
 
         $o[] = '';
         $o[] = '## Neue Konten ohne Login (Zugangsart „keiner")';
-        $o[] = '| KNR | FSM-Kunde | Mail | zuletzt aktiv | Hinweis |';
+        $o[] = '| KNR | Altsystem-Kunde | Mail | zuletzt aktiv | Hinweis |';
         $o[] = '|---|---|---|---|---|';
         foreach ($by['neu'] ?? [] as $c) {
             $hint = $c['geloeschteKonten'] ? 'gelöschtes Konto: ' . implode(', ', array_map($acc, $c['geloeschteKonten'])) : ($c['data']['company'] && !$c['data']['firstname'] ? 'Firma/Verein' : '');
@@ -219,14 +219,14 @@ final class FsmCustomerCommand extends Command
 
         $o[] = '';
         $o[] = '## Zuordnung über die Mailadresse';
-        $o[] = '| KNR | FSM-Kunde | FlyRes-Konto |';
+        $o[] = '| KNR | Altsystem-Kunde | FlyRes-Konto |';
         $o[] = '|---|---|---|';
         foreach (array_merge($by['mail'] ?? [], $by['entschieden'] ?? []) as $c) {
             $o[] = "| {$c['knr']} | {$esc($c['name'])} | {$esc($acc((int) $c['accountId']))}" . ($c['status'] === 'entschieden' ? ' *(entschieden)*' : '') . ' |';
         }
 
         $o[] = '';
-        $o[] = '## Aktive FlyRes-Konten ohne FSM-Kunde';
+        $o[] = '## Aktive FlyRes-Konten ohne Altsystem-Kunde';
         foreach ($p['kontenOhneKunde'] as $a) {
             $o[] = "- {$esc($acc((int) $a['id']))}";
         }

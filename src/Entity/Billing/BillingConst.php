@@ -15,7 +15,7 @@ final class BillingConst
     public const RATE_KINDS   = [self::RATE_CHARTER, self::RATE_SCHOOL];
     public const FLIGHT_RATE_KINDS = [self::RATE_CHARTER, self::RATE_SCHOOL, self::RATE_NONE];
 
-    /** Grundlage der Flugzeugminuten: Blockzeit (FSM-Praxis) oder reine Flugzeit. */
+    /** Grundlage der Flugzeugminuten: Blockzeit (Altsystem-Praxis) oder reine Flugzeit. */
     public const BASIS_BLOCK  = 'block';
     public const BASIS_FLIGHT = 'flight';
     public const BILLING_BASES = [self::BASIS_BLOCK, self::BASIS_FLIGHT];

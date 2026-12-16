@@ -279,7 +279,7 @@
             </div>
             <div class="fr-f4">
               <div class="fr-frow"><label>Preis pro Minute (netto, €)</label><div class="fr-ctrl"><input type="text" name="price_per_min" value="{{ p.price_per_min|default('') }}" placeholder="z. B. 2,913"></div>
-                <small class="fr-hint">Pro Minute, wie bisher in FSM. 2,913 €/Min = 174,78 €/h.</small></div>
+                <small class="fr-hint">Pro Minute, wie bisher im Altsystem. 2,913 €/Min = 174,78 €/h.</small></div>
               <div class="fr-frow"><label>MwSt (%)</label><div class="fr-ctrl"><input type="text" name="vat_rate" value="{{ p.vat_rate|default(settings.defaultVatRate|number_format(2, ',', '')) }}"></div></div>
               <div class="fr-frow"><label>Abgerechnet nach</label><div class="fr-ctrl"><select name="billing_basis">
                 <option value="block" {{ p.billing_basis|default('block') == 'block' ? 'selected' : '' }}>Blockzeit (mit Rollzeit)</option>
@@ -435,7 +435,7 @@
               </select></div></div>
               <div class="fr-frow"><label>Bemerkung</label><div class="fr-ctrl"><input type="text" name="remark" maxlength="255" value="{{ p.remark|default('') }}"></div></div>
             </div>
-            <small class="fr-hint">Blockzeit = Flugzeit + Minuten vor dem Start + Minuten nach der Landung. Bisher in FSM: 3 vor, 2 nach (bis 2021 insgesamt 3).
+            <small class="fr-hint">Blockzeit = Flugzeit + Minuten vor dem Start + Minuten nach der Landung. Bisher im Altsystem: 3 vor, 2 nach (bis 2021 insgesamt 3).
               Bei direktem Weiterflug ohne Abstellen fallen die Minuten vor dem Start weg.</small>
           </div>
         </form>
@@ -829,7 +829,7 @@
             <label class="fr-check"><input type="checkbox" name="collective_invoice" value="1" {{ cur.collective_invoice|default(false) ? 'checked' : '' }}><span>Sammelrechnung (alle Flüge eines Zeitraums auf eine Rechnung)</span></label>
             <div class="fr-frow" style="margin-top:8px;"><label>Bemerkung</label>
               <textarea name="remark" rows="3" maxlength="2000" style="width:100%;border:1px solid var(--fr-line);border-radius:9px;padding:9px 11px;font:inherit;">{{ cur.remark|default('') }}</textarea></div>
-            {% if bil and bil.fsmCustomerNumber %}<small class="fr-hint">Aus FSM übernommen (FSM-Kundennr. {{ bil.fsmCustomerNumber }}).</small>{% endif %}
+            {% if bil and bil.legacyCustomerNumber %}<small class="fr-hint">Aus dem Altsystem übernommen (Alt-Kundennr. {{ bil.legacyCustomerNumber }}).</small>{% endif %}
           </div>
         </form>
       {% else %}

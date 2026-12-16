@@ -49,10 +49,10 @@ services:
             - '../src/Billing/FormInput.php'      # Werteobjekt je Formular, kein Dienst
             - '../src/Billing/PriceTimeline.php'  # nur statische Funktionen
             - '../src/Billing/LandingFeeCalculator.php'  # nur statische Funktionen
-            - '../src/Fsm/DbfReader.php'  # Lesewerkzeug, Pfad je Aufruf
-            - '../src/Fsm/PriceSteps.php'  # nur statische Funktionen
-            - '../src/Fsm/MasterDataProposal.php'  # Werteobjekt je Lauf (FSM-Pfad)
-            - '../src/Fsm/CustomerProposal.php'  # Werteobjekt je Lauf (FSM-Pfad)
+            - '../src/Legacy/DbfReader.php'  # Lesewerkzeug, Pfad je Aufruf
+            - '../src/Legacy/PriceSteps.php'  # nur statische Funktionen
+            - '../src/Legacy/MasterDataProposal.php'  # Werteobjekt je Lauf (Altsystem-Pfad)
+            - '../src/Legacy/CustomerProposal.php'  # Werteobjekt je Lauf (Altsystem-Pfad)
             - '../src/ViewHelper.php'
 
     # CORS fuer die vertrauenswuerdigen Fremd-Origins (Cross-Site-iframe/Joomla)

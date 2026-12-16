@@ -238,7 +238,7 @@ CREATE TABLE IF NOT EXISTS fres_account_billing (
   invoice_by_mail TINYINT DEFAULT 1 NOT NULL,
   collective_invoice TINYINT DEFAULT 1 NOT NULL,
   remark LONGTEXT DEFAULT NULL,
-  fsm_customer_number VARCHAR(6) DEFAULT NULL,
+  legacy_customer_number VARCHAR(6) DEFAULT NULL,
   created_at DATETIME NOT NULL,
   created_by VARCHAR(100) DEFAULT NULL,
   updated_at DATETIME DEFAULT NULL,
@@ -271,4 +271,9 @@ PREPARE st FROM @s; EXECUTE st; DEALLOCATE PREPARE st;
 -- Lärmklassen-Liste des Mandanten (für Flugzeuge und Landegebühr-Regeln, z. B. "UL, erhöht, normal")
 SET @s = IF((SELECT COUNT(*) FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'fres_client_billing' AND COLUMN_NAME = 'noise_classes') = 0,
   'ALTER TABLE fres_client_billing ADD noise_classes VARCHAR(255) DEFAULT NULL AFTER footer_text', 'SELECT ''fres_client_billing.noise_classes: bereits vorhanden'' AS info');
+PREPARE st FROM @s; EXECUTE st; DEALLOCATE PREPARE st;
+
+-- Herkunfts-Kundennummer neutral benennen (Altsystem statt Produktname); nur wenn noch die alte Spalte da ist
+SET @s = IF((SELECT COUNT(*) FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'fres_account_billing' AND COLUMN_NAME = 'fsm_customer_number') = 1,
+  'ALTER TABLE fres_account_billing RENAME COLUMN fsm_customer_number TO legacy_customer_number', 'SELECT ''fres_account_billing.legacy_customer_number: bereits so benannt'' AS info');
 PREPARE st FROM @s; EXECUTE st; DEALLOCATE PREPARE st;

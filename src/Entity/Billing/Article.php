@@ -5,7 +5,7 @@ namespace App\Entity\Billing;
 use Doctrine\ORM\Mapping as ORM;
 
 /**
- * Artikel bzw. Leistung (Werkstatt, Shop, Gebuehren), FSM: gebuehr. Der Preis steht nicht hier, sondern
+ * Artikel bzw. Leistung (Werkstatt, Shop, Gebuehren), Altsystem: gebuehr. Der Preis steht nicht hier, sondern
  * mit Gueltigkeit in fres_article_price.
  */
 #[ORM\Entity]

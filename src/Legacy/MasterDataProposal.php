@@ -1,9 +1,9 @@
 <?php
 
-namespace App\Fsm;
+namespace App\Legacy;
 
 /**
- * Stellt aus den FSM-Dateien (dBASE) einen Übernahme-Vorschlag für die Abrechnungs-Stammdaten zusammen:
+ * Stellt aus den Altsystem-Dateien (dBASE) einen Übernahme-Vorschlag für die Abrechnungs-Stammdaten zusammen:
  * Flugarten, Rollzeit-Regeln, Flugzeugpreise mit Historie (aus den Rechnungen abgeleitet), Lehrerpreis,
  * Artikel mit Preisen, Landegebühr-Regeln und MTOW der Flugzeuge.
  *
@@ -12,23 +12,23 @@ namespace App\Fsm;
  */
 final class MasterDataProposal
 {
-    /** FSM-Kennzeichen "SCHULCHART" der Flugart → FlyRes-Preisart. */
+    /** Altsystem-Kennzeichen "SCHULCHART" der Flugart → FlyRes-Preisart. */
     private const KIND = ['S' => 'school', 'C' => 'charter'];
 
     /** Je Flugzeug die Preisstufen [school => [...], charter => [...]] (für die Lehrerpreis-Ableitung). */
     private array $schoolCharter = [];
 
-    /** Datum, ab dem nur aktuelle FSM-Preise (ohne Rechnungsbeleg) gelten sollen. */
+    /** Datum, ab dem nur aktuelle Altsystem-Preise (ohne Rechnungsbeleg) gelten sollen. */
     private string $today;
 
     /**
-     * @param string             $fsmDir     FSM-Hauptverzeichnis (mit flugart.DBF und Unterordner daten/)
+     * @param string             $sourceDir     Altsystem-Hauptverzeichnis (mit flugart.DBF und Unterordner daten/)
      * @param array<string, int> $aircraftIds FlyRes-Flugzeuge des Mandanten: Kennung ohne "D-" => ID
      * @param array<string, ?int> $aircraftMtow FlyRes-MTOW je Kennung ohne "D-" (null = leer)
      * @param list<string>        $inactive    in FlyRes inaktive Flugzeuge (Kennung ohne "D-"), nur fuer Hinweise
      */
     public function __construct(
-        private readonly string $fsmDir,
+        private readonly string $sourceDir,
         private readonly array $aircraftIds,
         private readonly array $aircraftMtow = [],
         private readonly array $inactive = [],
@@ -43,7 +43,7 @@ final class MasterDataProposal
         $warnings = [];
         $flightTypes = $this->flightTypes();
         $p = [
-            'meta' => ['erstellt' => date('Y-m-d H:i'), 'fsm' => $this->fsmDir],
+            'meta' => ['erstellt' => date('Y-m-d H:i'), 'quelle' => $this->sourceDir],
             'flightTypes' => $flightTypes,
             'taxiRules' => $this->taxiRules(),
         ];
@@ -63,7 +63,7 @@ final class MasterDataProposal
     {
         $out = [];
         $sort = 0;
-        foreach ($this->read($this->fsmDir . '/flugart.DBF', ['FLUGART', 'FLUGNAME', 'SCHULCHART', 'SOLO', 'NOLANDEGEB']) as $r) {
+        foreach ($this->read($this->sourceDir . '/flugart.DBF', ['FLUGART', 'FLUGNAME', 'SCHULCHART', 'SOLO', 'NOLANDEGEB']) as $r) {
             if ($r['FLUGART'] === '') {
                 continue;
             }
@@ -72,7 +72,7 @@ final class MasterDataProposal
                 'code' => strtoupper($r['FLUGART']), 'name' => $r['FLUGNAME'], 'rateKind' => $kind,
                 'withInstructor' => $kind === 'school' && $r['SOLO'] !== 'T',
                 'noLandingFee' => $r['NOLANDEGEB'] === 'T', 'sort' => $sort += 10,
-                'hinweis' => $kind === 'none' ? 'In FSM Sonderart „' . $r['SCHULCHART'] . '“ – als Pauschale ohne Flugzeugpreis übernommen.' : null,
+                'hinweis' => $kind === 'none' ? 'Im Altsystem Sonderart „' . $r['SCHULCHART'] . '“ – als Pauschale ohne Flugzeugpreis übernommen.' : null,
             ];
         }
 
@@ -118,7 +118,7 @@ final class MasterDataProposal
     /**
      * Flugzeugpreise je Flugzeug (nur Charter – der Lehrer wird getrennt berechnet, entschieden 2026-12-16):
      * Preisstufen aus den Flugzeug-Positionen (F1) der Rechnungen, Schule/Charter über die Flugart des Fluges.
-     * Die Schulpreise werden nur gemerkt, um daraus den Lehrerpreis abzuleiten. Weicht der aktuelle FSM-Preis von der
+     * Die Schulpreise werden nur gemerkt, um daraus den Lehrerpreis abzuleiten. Weicht der aktuelle Altsystem-Preis von der
      * letzten Stufe ab, kommt er als weitere Stufe ab heute dazu. Dazu MTOW, wo in FlyRes noch leer.
      *
      * @return array{0: list<array>, 1: list<array>, 2: list<string>}
@@ -127,7 +127,7 @@ final class MasterDataProposal
     {
         $this->schoolCharter = [];
         $kindOf = [];
-        foreach ($this->read($this->fsmDir . '/flugart.DBF', ['FLUGART', 'SCHULCHART']) as $r) {
+        foreach ($this->read($this->sourceDir . '/flugart.DBF', ['FLUGART', 'SCHULCHART']) as $r) {
             $kindOf[strtoupper($r['FLUGART'])] = self::KIND[$r['SCHULCHART']] ?? null;
         }
         $flightKind = [];
@@ -177,7 +177,7 @@ final class MasterDataProposal
                 $last = $steps ? end($steps)['price'] : null;
                 if ($current !== null && $last === null) {
                     $found[] = ['kennung' => $k, 'aircraftId' => $id, 'rateKind' => $kind, 'validFrom' => '2000-01-01',
-                        'pricePerMin' => $current, 'quelle' => 'FSM aktuell', 'positionen' => 0, 'abweichungen' => 0];
+                        'pricePerMin' => $current, 'quelle' => 'Altsystem aktuell', 'positionen' => 0, 'abweichungen' => 0];
                 }
                 // Schulpreis = Charterpreis + Lehrer: übernommen wird nur Charter, Schule dient der Lehrerpreis-Ableitung
                 $this->schoolCharter[$k][$kind] = $found;
@@ -187,7 +187,7 @@ final class MasterDataProposal
                 if ($current !== null && $last === null) {
                     // schon oben als Stufe übernommen
                 } elseif ($current !== null && abs((float) $current - (float) $last) >= 0.0001) {
-                    $warn[] = "D-{$k} " . ($kind === 'school' ? 'Schule' : 'Charter') . ": FSM-Stammpreis {$current} weicht von der letzten Rechnungsstufe {$last} ab – übernommen wird der Rechnungsstand.";
+                    $warn[] = "D-{$k} " . ($kind === 'school' ? 'Schule' : 'Charter') . ": Altsystem-Stammpreis {$current} weicht von der letzten Rechnungsstufe {$last} ab – übernommen wird der Rechnungsstand.";
                 }
             }
             $mtow = (int) $r['MTOW'];
@@ -201,7 +201,7 @@ final class MasterDataProposal
             $warn[] = 'In FlyRes inaktiv, deshalb ohne Preise übernommen: ' . implode(', ', array_map(static fn ($k) => "D-{$k}", $inactive)) . '.';
         }
         if ($missing) {
-            $warn[] = 'In FSM, aber nicht in FlyRes (übersprungen): ' . implode(', ', $missing) . '.';
+            $warn[] = 'Im Altsystem, aber nicht in FlyRes (übersprungen): ' . implode(', ', $missing) . '.';
         }
         if ($unknown) {
             $warn[] = "{$unknown} Flugzeug-Positionen ohne Datum oder ohne Schule/Charter-Zuordnung (z. B. „Pilot für 1 Tag“) – nicht für Preisstufen gewertet.";
@@ -211,7 +211,7 @@ final class MasterDataProposal
     }
 
     /**
-     * Lehrerpreis: In FSM steckt der Lehrer im Schulpreis des Flugzeugs (Lehrer-Positionen meist 0 €).
+     * Lehrerpreis: Im Altsystem steckt der Lehrer im Schulpreis des Flugzeugs (Lehrer-Positionen meist 0 €).
      * Abgeleitet wird er als Differenz letzter Schulpreis − dann gültiger Charterpreis je Flugzeug, in
      * € brutto/Std. auf ganze Euro gerundet; übernommen wird der häufigste Wert ab dem frühesten Datum,
      * an dem er gilt. Muss nach aircraftRates() laufen.
@@ -266,7 +266,7 @@ final class MasterDataProposal
 
     /**
      * Artikel aus gebuehr.DBF; Preisstufen aus den Artikel-Positionen (AT/ET) der Rechnungen, wenn der
-     * Artikel mindestens 5-mal verkauft wurde, sonst nur der aktuelle FSM-Preis. Aktiv = seit 2023 verkauft.
+     * Artikel mindestens 5-mal verkauft wurde, sonst nur der aktuelle Altsystem-Preis. Aktiv = seit 2023 verkauft.
      *
      * @return array{0: list<array>, 1: list<string>}
      */
@@ -296,7 +296,7 @@ final class MasterDataProposal
             $key = mb_strtolower($code);
             $list = $sales[$key] ?? [];
             if (isset($seen[$key])) {
-                $warn[] = "Artikel-Kürzel „{$code}“ doppelt in FSM („{$name}“) – als „{$code}-2“ übernommen, Verkäufe zählen beim ersten.";
+                $warn[] = "Artikel-Kürzel „{$code}“ doppelt im Altsystem („{$name}“) – als „{$code}-2“ übernommen, Verkäufe zählen beim ersten.";
                 $code = mb_substr($code, 0, 23) . '-2';
                 $list = [];
             }
@@ -315,7 +315,7 @@ final class MasterDataProposal
             $current = number_format((float) $r['PREIS'], 5, '.', '');
             if ((float) $r['PREIS'] > 0 && !$prices) {
                 $prices[] = ['validFrom' => $list ? min(array_column($list, 0)) : '2000-01-01',
-                    'priceNet' => $current, 'vat' => $vat, 'quelle' => 'FSM aktuell', 'positionen' => 0];
+                    'priceNet' => $current, 'vat' => $vat, 'quelle' => 'Altsystem aktuell', 'positionen' => 0];
             }
             $lastSale = $list ? max(array_column($list, 0)) : null;
             $out[] = [
@@ -326,7 +326,7 @@ final class MasterDataProposal
             ];
         }
         if ($skipped) {
-            $warn[] = "{$skipped} leere Artikelzeilen in FSM übersprungen.";
+            $warn[] = "{$skipped} leere Artikelzeilen im Altsystem übersprungen.";
         }
 
         return [$out, $warn];
@@ -346,7 +346,7 @@ final class MasterDataProposal
         return $c ? number_format((float) array_key_first($c), 2, '.', '') : $default;
     }
 
-    /** Wandelt die FSM-Mengeneinheit in eine kurze FlyRes-Einheit. */
+    /** Wandelt die Altsystem-Mengeneinheit in eine kurze FlyRes-Einheit. */
     private static function unit(string $me): string
     {
         return match (mb_strtolower(trim($me))) {
@@ -434,9 +434,9 @@ final class MasterDataProposal
             }
         }
         usort($rules, static fn ($a, $b) => [$a['icao'], $a['kennung'] ?? '', $a['rateKind'] ?? '', $a['weekdays']] <=> [$b['icao'], $b['kennung'] ?? '', $b['rateKind'] ?? '', $b['weekdays']]);
-        $warn = ["Landegebühren: Stand der FSM-Tabelle, ohne Verlauf – gültig ab 01.01.2026 angesetzt. {$skipped} Zeilen für Flugzeuge, die in FlyRes fehlen oder inaktiv sind (oder leer), übersprungen."];
+        $warn = ["Landegebühren: Stand der Altsystem-Tabelle, ohne Verlauf – gültig ab 01.01.2026 angesetzt. {$skipped} Zeilen für Flugzeuge, die in FlyRes fehlen oder inaktiv sind (oder leer), übersprungen."];
         if ($conflicts) {
-            $warn[] = "Landegebühren: {$conflicts} widersprüchliche Doppelzeilen in FSM – jeweils der erste Preis übernommen.";
+            $warn[] = "Landegebühren: {$conflicts} widersprüchliche Doppelzeilen im Altsystem – jeweils der erste Preis übernommen.";
         }
 
         return [$rules, $warn];
@@ -518,13 +518,13 @@ final class MasterDataProposal
         return "{$m[1]}-{$m[2]}-{$m[3]}";
     }
 
-    /** Liefert den Pfad einer Tabelle im FSM-Unterordner daten/. */
+    /** Liefert den Pfad einer Tabelle im Altsystem-Unterordner daten/. */
     private function daten(string $table): string
     {
-        return $this->fsmDir . '/daten/' . $table . '.DBF';
+        return $this->sourceDir . '/daten/' . $table . '.DBF';
     }
 
-    /** Liest eine FSM-Tabelle satzweise (nur die genannten Felder). */
+    /** Liest eine Altsystem-Tabelle satzweise (nur die genannten Felder). */
     private function read(string $path, array $fields): \Generator
     {
         return (new DbfReader($path))->rows($fields);

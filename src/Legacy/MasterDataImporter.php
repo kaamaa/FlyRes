@@ -1,6 +1,6 @@
 <?php
 
-namespace App\Fsm;
+namespace App\Legacy;
 
 use App\Billing\MasterData;
 use App\Entity\Billing\AircraftRate;
@@ -15,7 +15,7 @@ use App\Service\AuditLogger;
 use Doctrine\ORM\EntityManagerInterface;
 
 /**
- * Übernimmt einen bestätigten FSM-Vorschlag (siehe MasterDataProposal) in die Abrechnungs-Stammdaten
+ * Übernimmt einen bestätigten Altsystem-Vorschlag (siehe MasterDataProposal) in die Abrechnungs-Stammdaten
  * eines Mandanten. Wiederholbar: Vorhandenes wird nie überschrieben, sondern übersprungen
  * (Flugart/Artikel nach Kürzel, Preise und Regeln nach Gültig-ab und Bedingungen).
  * Alles läuft in einer Transaktion – bei einem Fehler bleibt die Datenbank unverändert.
@@ -23,7 +23,7 @@ use Doctrine\ORM\EntityManagerInterface;
 final class MasterDataImporter
 {
     /** Bemerkung an übernommenen Einträgen. */
-    public const REMARK = 'aus FSM übernommen';
+    public const REMARK = 'aus dem Altsystem übernommen';
 
     /** Stellt den Importer mit Datenbankzugriff und Protokoll bereit. */
     public function __construct(
@@ -51,7 +51,7 @@ final class MasterDataImporter
             [$stats['Artikel'], $stats['Artikelpreise']] = $this->articles($clientid, $p['articles'] ?? [], $username);
             $stats['Landegebühren']  = $this->landingFees($clientid, $p['landingFees'] ?? [], $username);
         });
-        $this->audit->log('billing.fsm_import', ['clientid' => $clientid, 'stats' => $stats], $username);
+        $this->audit->log('billing.legacy_import', ['clientid' => $clientid, 'stats' => $stats], $username);
 
         return $stats;
     }
@@ -119,7 +119,7 @@ final class MasterDataImporter
                 $skip++;
                 continue;
             }
-            $remark = self::REMARK . ($r['positionen'] ? " ({$r['positionen']} Rechnungspositionen)" : ' (FSM-Stammpreis)');
+            $remark = self::REMARK . ($r['positionen'] ? " ({$r['positionen']} Rechnungspositionen)" : ' (Altsystem-Stammpreis)');
             $this->em->persist((new AircraftRate($cid, (int) $r['aircraftId'], null, $r['rateKind'], $from, $r['pricePerMin']))
                 ->setRemark($remark)->touchBy($user));
             $new++;

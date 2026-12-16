@@ -1,8 +1,8 @@
 <?php
 
-namespace App\Tests\Unit\Fsm;
+namespace App\Tests\Unit\Legacy;
 
-use App\Fsm\PriceSteps;
+use App\Legacy\PriceSteps;
 use PHPUnit\Framework\TestCase;
 
 /** Prueft die Ableitung von Preisstufen aus abgerechneten Einzelpreisen. */

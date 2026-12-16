@@ -86,7 +86,7 @@ Begründung:
 | collective_invoice | BOOL | Sammelrechnung | SAMMEL |
 | remark | TEXT NULL | Bemerkung/Hinweis | BEMERKUNG + HINWEIS |
 | active | BOOL | | AKTIV / Flug seit 2025 |
-| fsm_customer_number | VARCHAR(6) NULL | Herkunft | KUNDENNR |
+| legacy_customer_number | VARCHAR(6) NULL | Herkunft | KUNDENNR |
 | + Protokollspalten, is_deleted | | | |
 
 Nicht übernommen: Bankdaten/Mandat (1–2 %, SEPA wird nicht genutzt – bei Bedarf später eigene Tabelle),

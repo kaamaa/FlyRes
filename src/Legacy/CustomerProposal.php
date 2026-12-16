@@ -1,9 +1,9 @@
 <?php
 
-namespace App\Fsm;
+namespace App\Legacy;
 
 /**
- * Ordnet die FSM-Kunden (piloten.DBF) den FlyRes-Konten eines Mandanten zu und bereitet ihre
+ * Ordnet die Altsystem-Kunden (piloten.DBF) den FlyRes-Konten eines Mandanten zu und bereitet ihre
  * Kundendaten (Kundennummer, Anschrift, Rabatt, Rechnung per Mail …) für fres_account_billing auf.
  *
  * Zuordnung, in dieser Reihenfolge:
@@ -13,7 +13,7 @@ namespace App\Fsm;
  *  3. Vor- und Nachname (normalisiert, Umlaute) passen zu genau einem aktiven Konto
  *  4. sonst: mehrdeutig / neu (aktiv seit Stichtag; neues Konto ohne Login, auch wenn nur ein gelöschtes
  *     Konto passt) / alt (nicht übernommen)
- * Passen zwei FSM-Kunden auf dasselbe Konto, bekommt es der zuletzt aktive; der andere wird "Konflikt",
+ * Passen zwei Altsystem-Kunden auf dasselbe Konto, bekommt es der zuletzt aktive; der andere wird "Konflikt",
  * wenn er seit dem Stichtag aktiv war, sonst "alt" (zweite, nicht mehr genutzte Kundennummer).
  */
 final class CustomerProposal
@@ -25,25 +25,25 @@ final class CustomerProposal
     /** Status, bei denen die Übernahme etwas anlegt. */
     public const IMPORTED = [self::MAIL, self::NAME, self::DECIDED, self::NEW];
 
-    /** FSM-Länderkürzel → ISO 3166 (zweistellig). */
+    /** Altsystem-Länderkürzel → ISO 3166 (zweistellig). */
     private const COUNTRY = ['D' => 'DE', 'A' => 'AT', 'CH' => 'CH', 'F' => 'FR', 'L' => 'LU', 'NL' => 'NL', 'B' => 'BE',
         'I' => 'IT', 'CZ' => 'CZ', 'PL' => 'PL', 'DK' => 'DK', 'E' => 'ES', 'GB' => 'GB', 'USA' => 'US', 'AUS' => 'AU', 'TR' => 'TR'];
 
     /**
-     * @param string $fsmDir   FSM-Hauptverzeichnis (mit Unterordner daten/)
+     * @param string $sourceDir   Altsystem-Hauptverzeichnis (mit Unterordner daten/)
      * @param list<array{id: int, firstname: ?string, lastname: ?string, email: ?string, deleted: bool}> $accounts Konten des Mandanten
      * @param string $since    Stichtag JJJJ-MM-TT: ohne Konto werden nur Kunden übernommen, die seitdem aktiv waren
      * @param array{zuordnen?: array<string, int>, neu?: list<string>, auslassen?: list<string>} $decisions Entscheidungen je Kundennr.
      */
     public function __construct(
-        private readonly string $fsmDir,
+        private readonly string $sourceDir,
         private readonly array $accounts,
         private readonly string $since = '2024-01-01',
         private readonly array $decisions = [],
     ) {
     }
 
-    /** Baut den Vorschlag: Kunden mit Status, Konto und Daten sowie aktive Konten ohne FSM-Kunde. */
+    /** Baut den Vorschlag: Kunden mit Status, Konto und Daten sowie aktive Konten ohne Altsystem-Kunde. */
     public function build(): array
     {
         $activity = $this->lastActivity();
@@ -53,7 +53,7 @@ final class CustomerProposal
         $skip = array_flip(array_map('strval', $this->decisions['auslassen'] ?? []));
 
         $customers = [];
-        foreach ((new DbfReader($this->fsmDir . '/daten/piloten.DBF'))->rows() as $r) {
+        foreach ((new DbfReader($this->sourceDir . '/daten/piloten.DBF'))->rows() as $r) {
             $knr = trim($r['KUNDENNR']);
             if ($knr === '' || ($r['NAME'] === '' && $r['VORNAME'] === '')) {
                 continue;
@@ -103,7 +103,7 @@ final class CustomerProposal
             $customers[] = $c;
         }
 
-        // Zwei FSM-Kunden auf demselben Konto: der zuletzt aktive behält es
+        // Zwei Altsystem-Kunden auf demselben Konto: der zuletzt aktive behält es
         $owner = [];
         foreach ($customers as $i => $c) {
             if ($c['accountId'] === null || !in_array($c['status'], [self::MAIL, self::NAME, self::DECIDED], true)) {
@@ -140,7 +140,7 @@ final class CustomerProposal
     {
         $last = [];
         foreach ([['flugbuch', 'KUNDENNR'], ['rechkopf', 'KUNDE']] as [$table, $field]) {
-            foreach ((new DbfReader($this->fsmDir . "/daten/{$table}.DBF"))->rows([$field, 'DATUM']) as $r) {
+            foreach ((new DbfReader($this->sourceDir . "/daten/{$table}.DBF"))->rows([$field, 'DATUM']) as $r) {
                 $d = MasterDataProposal::date($r['DATUM']);
                 $k = trim($r[$field]);
                 if ($d !== null && $k !== '' && $d > ($last[$k] ?? '')) {
@@ -172,7 +172,7 @@ final class CustomerProposal
         return [$byMail, $byName, $delMail, $delName, $byId];
     }
 
-    /** Wandelt einen FSM-Kundensatz in die Felder für fres_account_billing (und Name/Mail für neue Konten). */
+    /** Wandelt einen Altsystem-Kundensatz in die Felder für fres_account_billing (und Name/Mail für neue Konten). */
     private function billingData(array $r): array
     {
         $t = static fn (string $v, int $max) => ($v = trim($v)) === '' ? null : mb_substr($v, 0, $max);
@@ -180,7 +180,7 @@ final class CustomerProposal
         $isOrg = in_array($salutation, ['Firma', 'Verein'], true) || in_array(trim($r['ANREDE']), ['Flugschule', 'Haltergem.', 'HG'], true);
         $remark = array_filter([trim($r['BEMERKUNG']), trim($r['HINWEIS'])]);
         if (trim($r['RECHNAME'] . $r['RECHSTR']) !== '') {
-            $remark[] = 'Rechnungsanschrift laut FSM: ' . implode(', ', array_filter(array_map('trim', [
+            $remark[] = 'Rechnungsanschrift laut Altsystem: ' . implode(', ', array_filter(array_map('trim', [
                 $r['RECHNAME'], $r['RECHNAME2'], $r['RECHSTR'], trim($r['RECHPLZ'] . ' ' . $r['RECHORT']), $r['RECHLAND']])));
         }
         $birth = MasterDataProposal::date($r['GEBUTAG'], 1900);

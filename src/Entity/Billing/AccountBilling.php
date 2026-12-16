@@ -77,8 +77,8 @@ class AccountBilling
     #[ORM\Column(name: 'remark', type: 'text', nullable: true)]
     private ?string $remark = null;
 
-    #[ORM\Column(name: 'fsm_customer_number', type: 'string', length: 6, nullable: true)]
-    private ?string $fsmCustomerNumber = null;
+    #[ORM\Column(name: 'legacy_customer_number', type: 'string', length: 6, nullable: true)]
+    private ?string $legacyCustomerNumber = null;
 
     /** Legt die Kundendaten zu einem Nutzerkonto an. */
     public function __construct(int $accountId, int $clientid)
@@ -159,8 +159,8 @@ class AccountBilling
     public function getRemark(): ?string { return $this->remark; }
     /** Setzt die Bemerkung. */
     public function setRemark(?string $v): static { $this->remark = $v; return $this; }
-    /** Liefert die alte FSM-Kundennummer (Herkunft beim Import). */
-    public function getFsmCustomerNumber(): ?string { return $this->fsmCustomerNumber; }
-    /** Setzt die alte FSM-Kundennummer (Herkunft beim Import). */
-    public function setFsmCustomerNumber(?string $v): static { $this->fsmCustomerNumber = $v; return $this; }
+    /** Liefert die alte Alt-Kundennummer (Herkunft beim Import). */
+    public function getLegacyCustomerNumber(): ?string { return $this->legacyCustomerNumber; }
+    /** Setzt die alte Alt-Kundennummer (Herkunft beim Import). */
+    public function setLegacyCustomerNumber(?string $v): static { $this->legacyCustomerNumber = $v; return $this; }
 }

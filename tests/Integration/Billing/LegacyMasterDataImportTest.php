@@ -9,11 +9,11 @@ use App\Entity\Billing\FlightType;
 use App\Entity\Billing\InstructorRate;
 use App\Entity\Billing\LandingFeeRule;
 use App\Entity\Billing\TaxiRule;
-use App\Fsm\MasterDataImporter;
+use App\Legacy\MasterDataImporter;
 use App\Tests\DatabaseTestCase;
 
-/** Übernahme eines FSM-Vorschlags: legt alles an, ist wiederholbar und schützt vor falschem Mandanten. */
-final class FsmMasterDataImportTest extends DatabaseTestCase
+/** Übernahme eines Altsystem-Vorschlags: legt alles an, ist wiederholbar und schützt vor falschem Mandanten. */
+final class LegacyMasterDataImportTest extends DatabaseTestCase
 {
     /** Liefert einen kleinen Vorschlag für ein Flugzeug. */
     private function proposal(int $aircraftId): array
@@ -43,7 +43,7 @@ final class FsmMasterDataImportTest extends DatabaseTestCase
         $ac = $this->createAircraft($t, 'D-EREC');
         $importer = static::getContainer()->get(MasterDataImporter::class);
 
-        $first = $importer->import($t->getId(), $this->proposal($ac->getId()), 'fsm-import');
+        $first = $importer->import($t->getId(), $this->proposal($ac->getId()), 'altsystem-import');
         self::assertSame([1, 0], $first['Flugarten']);
         self::assertSame([2, 0], $first['Rollzeit']);
         self::assertSame([2, 0], $first['Flugzeugpreise']);
@@ -54,7 +54,7 @@ final class FsmMasterDataImportTest extends DatabaseTestCase
         self::assertSame([2, 0], $first['Landegebühren']);
 
         $this->em->clear();
-        $second = $importer->import($t->getId(), $this->proposal($ac->getId()), 'fsm-import');
+        $second = $importer->import($t->getId(), $this->proposal($ac->getId()), 'altsystem-import');
         foreach ($second as $area => [$new]) {
             self::assertSame(0, $new, "{$area} darf beim zweiten Lauf nichts neu anlegen");
         }
@@ -67,8 +67,8 @@ final class FsmMasterDataImportTest extends DatabaseTestCase
         self::assertCount(2, $this->em->getRepository(ArticlePrice::class)->findBy($cid));
         self::assertCount(2, $this->em->getRepository(LandingFeeRule::class)->findBy($cid));
         $rate = $this->em->getRepository(AircraftRate::class)->findOneBy($cid + ['pricePerMin' => '2.91317']);
-        self::assertSame('aus FSM übernommen (5 Rechnungspositionen)', $rate->getRemark());
-        self::assertSame('fsm-import', $rate->getCreatedBy());
+        self::assertSame('aus dem Altsystem übernommen (5 Rechnungspositionen)', $rate->getRemark());
+        self::assertSame('altsystem-import', $rate->getCreatedBy());
         self::assertSame(730, $this->em->find($ac::class, $ac->getId())->getMtowKg());
     }
 
@@ -81,7 +81,7 @@ final class FsmMasterDataImportTest extends DatabaseTestCase
         $this->em->persist((new Article($t->getId(), 'MECH', 'Mechanikerstunde'))->touchBy('martin'));
         $this->em->flush();
 
-        $stats = static::getContainer()->get(MasterDataImporter::class)->import($t->getId(), $this->proposal($ac->getId()), 'fsm-import');
+        $stats = static::getContainer()->get(MasterDataImporter::class)->import($t->getId(), $this->proposal($ac->getId()), 'altsystem-import');
         self::assertSame([0, 1], $stats['Artikel']);
         self::assertSame([0, 1], $stats['MTOW']);
         $this->em->clear();
@@ -97,7 +97,7 @@ final class FsmMasterDataImportTest extends DatabaseTestCase
         $ac    = $this->createAircraft($other, 'D-EFRE');
 
         try {
-            static::getContainer()->get(MasterDataImporter::class)->import($t->getId(), $this->proposal($ac->getId()), 'fsm-import');
+            static::getContainer()->get(MasterDataImporter::class)->import($t->getId(), $this->proposal($ac->getId()), 'altsystem-import');
             self::fail('Fremdes Flugzeug wurde nicht erkannt.');
         } catch (\RuntimeException $e) {
             self::assertStringContainsString('gehört nicht zu Mandant', $e->getMessage());

@@ -17,7 +17,7 @@ use Symfony\Component\Console\Style\SymfonyStyle;
 
 /**
  * Lädt Landegebühr-Regeln je Platz aus einer JSON-Datei (Entgeltordnung, z. B. data/landegebuehren/2026.json).
- * Bisherige Regeln des Platzes, die aus FSM oder dem Samstagsregel-Befehl stammen, enden am Vortag des neuen
+ * Bisherige Regeln des Platzes, die aus dem Altsystem oder dem Samstagsregel-Befehl stammen, enden am Vortag des neuen
  * „gültig ab"; solche, die erst ab diesem Tag beginnen würden, werden entfernt (sonst hätten sie als
  * flugzeugbezogene Regeln Vorrang). Regeln einer früheren Fassung derselben Ordnung (gleicher Platz und „gültig ab"),
  * die nicht mehr in der Datei stehen, werden entfernt. Von Hand angelegte Regeln bleiben unberührt und werden gemeldet.
@@ -27,7 +27,7 @@ use Symfony\Component\Console\Style\SymfonyStyle;
 final class LandingFeeLoadCommand extends Command
 {
     /** Bemerkungs-Anfänge der Regeln, die beim Laden ersetzt werden dürfen. */
-    private const REPLACEABLE = ['aus FSM übernommen', 'Samstag bis '];
+    private const REPLACEABLE = ['aus dem Altsystem übernommen', 'Samstag bis '];
 
     /** Übernimmt die benötigten Dienste. */
     public function __construct(
@@ -97,7 +97,7 @@ final class LandingFeeLoadCommand extends Command
                     continue;
                 }
                 $to   = !empty($r['bis']) ? new \DateTimeImmutable('1970-01-01 ' . $r['bis']) : null;
-                // nur Regeln aus einer Ordnung zählen als "schon da" – alte FSM-Regeln werden ja ersetzt
+                // nur Regeln aus einer Ordnung zählen als "schon da" – alte Altsystem-Regeln werden ja ersetzt
                 $same = array_filter($existing, static fn (LandingFeeRule $x) => str_starts_with((string) $x->getRemark(), 'Entgeltordnung: ')
                     && $x->getValidFrom() == $from
                     && $x->getAircraftId() === $acId && $x->getNoiseClass() === $class && $x->getRateKind() === ($r['art'] ?? null)

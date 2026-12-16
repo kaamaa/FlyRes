@@ -1,12 +1,12 @@
 <?php
 
-namespace App\Tests\Unit\Fsm;
+namespace App\Tests\Unit\Legacy;
 
-use App\Fsm\CustomerProposal;
+use App\Legacy\CustomerProposal;
 use App\Tests\Support\DbfWriter;
 use PHPUnit\Framework\TestCase;
 
-/** Prueft die Zuordnung von FSM-Kunden zu FlyRes-Konten an einem kuenstlichen Mini-FSM. */
+/** Prueft die Zuordnung von Altsystem-Kunden zu FlyRes-Konten an einem kuenstlichen Mini-Altsystem. */
 final class CustomerProposalTest extends TestCase
 {
     private string $dir;
@@ -24,7 +24,7 @@ final class CustomerProposalTest extends TestCase
     /** Legt piloten, flugbuch und rechkopf an. */
     protected function setUp(): void
     {
-        $this->dir = sys_get_temp_dir() . '/fsmkunden_' . uniqid();
+        $this->dir = sys_get_temp_dir() . '/altsystemkunden_' . uniqid();
         $p = static fn (string $knr, string $vor, string $name, string $mail = '', array $x = []) => ['KUNDENNR' => $knr, 'VORNAME' => $vor, 'NAME' => $name, 'EADRESSE' => $mail] + $x;
         DbfWriter::write($this->dir . '/daten/piloten.DBF',
             ['KUNDENNR', 'ANREDE', 'TITEL', 'NAME', 'VORNAME', 'BEZ2', 'STRASSE', 'PLZ', 'ORT', 'LAND', 'EADRESSE', 'EADRESSE2', 'GEBUTAG', 'GEBUORT',
@@ -89,7 +89,7 @@ final class CustomerProposalTest extends TestCase
         self::assertSame(['Frau', 'Weg 1', '60000', 'DE', '1980-01-02', '5.00', true, true],
             [$d['salutation'], $d['street'], $d['zip'], $d['country'], $d['birthDate'], $d['discountPct'], $d['invoiceByMail'], $d['collectiveInvoice']]);
         self::assertSame(['Herr', 'CH', false], [$c['101']['data']['salutation'], $c['101']['data']['country'], $c['101']['data']['invoiceByMail']]);
-        self::assertStringContainsString('Rechnungsanschrift laut FSM: Berg GmbH, Str. 2', $c['101']['data']['remark']);
+        self::assertStringContainsString('Rechnungsanschrift laut Altsystem: Berg GmbH, Str. 2', $c['101']['data']['remark']);
         self::assertSame([null, 'Werft GmbH', 'Werft GmbH'], [$c['105']['data']['firstname'], $c['105']['data']['lastname'], $c['105']['data']['company']]);
     }
 

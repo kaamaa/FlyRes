@@ -1,8 +1,8 @@
 <?php
 
-namespace App\Tests\Unit\Fsm;
+namespace App\Tests\Unit\Legacy;
 
-use App\Fsm\DbfReader;
+use App\Legacy\DbfReader;
 use App\Tests\Support\DbfWriter;
 use PHPUnit\Framework\TestCase;
 
@@ -35,7 +35,7 @@ final class DbfReaderTest extends TestCase
     /** Eine fehlende Datei fuehrt zu einer verstaendlichen Fehlermeldung. */
     public function testMissingFile(): void
     {
-        $this->expectExceptionMessage('FSM-Datei nicht lesbar');
+        $this->expectExceptionMessage('Altsystem-Datei nicht lesbar');
         new DbfReader('/nicht/da.DBF');
     }
 }

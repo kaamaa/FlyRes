@@ -1,6 +1,6 @@
 <?php
 
-namespace App\Fsm;
+namespace App\Legacy;
 
 /**
  * Leitet aus abgerechneten Einzelpreisen (Datum + Preis) die Preisstufen mit "gültig ab" ab.

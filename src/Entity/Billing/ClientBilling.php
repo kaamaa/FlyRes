@@ -61,7 +61,7 @@ class ClientBilling
     #[ORM\Column(name: 'payment_terms_days', type: 'smallint', options: ['default' => 14])]
     private int $paymentTermsDays = 14;
 
-    /** Platzhalter {yyyy}, {yy}, {nnnn} (fortlaufend, mit Nullen), z. B. "{yy}{nnnn}" -> 260001 wie FSM. */
+    /** Platzhalter {yyyy}, {yy}, {nnnn} (fortlaufend, mit Nullen), z. B. "{yy}{nnnn}" -> 260001 wie im Altsystem. */
     #[ORM\Column(name: 'number_format', type: 'string', length: 30, options: ['default' => '{yy}{nnnn}'])]
     private string $numberFormat = '{yy}{nnnn}';
 

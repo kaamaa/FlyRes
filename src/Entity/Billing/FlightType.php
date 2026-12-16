@@ -5,7 +5,7 @@ namespace App\Entity\Billing;
 use Doctrine\ORM\Mapping as ORM;
 
 /**
- * Flugart (FSM: FLUGART), z. B. A = Ausbildung, S = Solo, C = Charter, R = Rundflug, W = Werkstatt.
+ * Flugart (Altsystem: FLUGART), z. B. A = Ausbildung, S = Solo, C = Charter, R = Rundflug, W = Werkstatt.
  * Legt fest, welcher Flugzeugpreis gilt und ob ein Lehrer/Landegebuehren berechnet werden.
  * flight_purpose_id: Flugzweck der Reservierung, aus dem die Flugart beim Erfassen vorbelegt wird.
  */

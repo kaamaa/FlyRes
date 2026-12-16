@@ -13,7 +13,7 @@ use Symfony\Component\Console\Style\SymfonyStyle;
 
 /**
  * Schreibt die Abrechnungs-Stammdaten eines Mandanten aus der lokalen Datenbank als SQL-Skript, das auf
- * Produktion eingespielt wird (statt die FSM-Importe dort laufen zu lassen).
+ * Produktion eingespielt wird (statt die Altsystem-Importe dort laufen zu lassen).
  *
  * Das Skript läuft in einer Transaktion und bricht mit "Duplicate entry 'STOP: …'" ab, bevor etwas
  * geschrieben ist, wenn das Ziel nicht passt: Abrechnungstabellen nicht leer, Flugzeug oder bestehendes
@@ -21,7 +21,7 @@ use Symfony\Component\Console\Style\SymfonyStyle;
  * und Flugzeuge behalten ihre IDs (lokale DB ist eine Prod-Kopie), neue Konten ohne Login bekommen auf
  * Produktion neue IDs und werden über den Benutzernamen verknüpft.
  *
- * Die Datei enthält Personendaten und gehört nie ins Repo (Vorgabe: var/fsm-import/).
+ * Die Datei enthält Personendaten und gehört nie ins Repo (Vorgabe: var/altsystem-import/).
  */
 #[AsCommand(name: 'app:abrechnung:sql-export', description: 'Abrechnungs-Stammdaten eines Mandanten als SQL-Skript fuer Produktion exportieren')]
 final class BillingSqlExportCommand extends Command
@@ -50,7 +50,7 @@ final class BillingSqlExportCommand extends Command
     protected function configure(): void
     {
         $this->addArgument('mandant', InputArgument::REQUIRED, 'Mandanten-ID')
-            ->addOption('ziel', null, InputOption::VALUE_REQUIRED, 'Zieldatei (Vorgabe var/fsm-import/abrechnung-stammdaten-<mandant>.sql)')
+            ->addOption('ziel', null, InputOption::VALUE_REQUIRED, 'Zieldatei (Vorgabe var/altsystem-import/abrechnung-stammdaten-<mandant>.sql)')
             ->addOption('neu-ab', null, InputOption::VALUE_REQUIRED, 'Konten ab dieser ID gelten als lokal neu angelegt (Vorgabe: erste ID eines Kontos "kunde-…" ohne Passwort)');
     }
 
@@ -59,7 +59,7 @@ final class BillingSqlExportCommand extends Command
     {
         $io  = new SymfonyStyle($input, $output);
         $cid = (int) $input->getArgument('mandant');
-        $file = (string) ($input->getOption('ziel') ?: sprintf('%s/var/fsm-import/abrechnung-stammdaten-%d.sql', dirname(__DIR__, 2), $cid));
+        $file = (string) ($input->getOption('ziel') ?: sprintf('%s/var/altsystem-import/abrechnung-stammdaten-%d.sql', dirname(__DIR__, 2), $cid));
 
         $rows = [];
         foreach (array_keys(self::TABLES) as $t) {
