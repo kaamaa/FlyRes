@@ -317,6 +317,17 @@ final class BillingMasterDataPagesTest extends DatabaseTestCase
         self::assertStringContainsString('Mechanikerstunde', $this->content());
         $this->get('/web/abrechnung/stammdaten/artikel?q=karte');
         self::assertStringContainsString('Keine passenden Artikel', $this->content());
+        // Filter Status: aktiv/inaktiv
+        $this->get('/web/abrechnung/stammdaten/artikel?status=aktiv');
+        self::assertStringContainsString('Mechanikerstunde', $this->content());
+        $this->get('/web/abrechnung/stammdaten/artikel?status=inaktiv');
+        self::assertStringContainsString('Keine passenden Artikel', $this->content());
+        $this->em->getConnection()->executeStatement('UPDATE fres_article SET active = 0 WHERE id = ?', [$a->getId()]);
+        $this->get('/web/abrechnung/stammdaten/artikel?status=inaktiv');
+        self::assertStringContainsString('Mechanikerstunde', $this->content());
+        $this->get('/web/abrechnung/stammdaten/artikel?status=aktiv');
+        self::assertStringContainsString('Keine passenden Artikel', $this->content());
+        $this->em->getConnection()->executeStatement('UPDATE fres_article SET active = 1 WHERE id = ?', [$a->getId()]);
 
         $this->get('/web/abrechnung/stammdaten/artikel?bearbeiten=' . $a->getId());
         self::assertStringContainsString('abgelöst', $this->content());

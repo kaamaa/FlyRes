@@ -73,3 +73,24 @@ Definition in `data/landegebuehren/2026.json`, geladen mit
   in Mannheim und Aschaffenburg entfernt (begannen nicht vor der Ordnung).
 - Annahme Speyer: Schulrabatt für UL wie Kat. A (Mindestbetrag 9,20 €) – die Ordnung nennt keinen Prozentsatz.
 - Nicht abgebildet: Feiertage (gelten wie Wochenende), Sonnenuntergang-Grenze für Schulrabatt (Speyer, Mannheim).
+
+## Nachtrag 2026-12-16: übrige Plätze (lokal)
+
+Bad Dürkheim, Mosbach, Pirmasens, Egelsbach, Koblenz, Schwäbisch Hall, Mainbullau und Karlsruhe/Baden-Baden
+stehen jetzt ebenfalls in `data/landegebuehren/2026.json` (88 Regeln). Neu im Dateiformat: `mtow_von`/`mtow_bis`
+für Gewichtsklassen (Mosbach und Pirmasens bis 600 kg / 601–1.000 kg, Mainbullau bis 750 / 751–1.200 kg).
+Mit dem Rechner geprüft: alle sechs Flugzeuge haben an jedem Tag (Mi, Sa vor/nach 13 Uhr, So) einen Preis.
+
+| Platz | Ordnung | Abbildung / Annahmen |
+|---|---|---|
+| EDRF | Webseite, brutto, ohne Datum | gültig ab 16.12.2026 gesetzt (Lesedatum); kein Schultarif, kein WE-Preis |
+| EDGM | 01.01.2017, brutto | UL nach Gewicht wie Fläche; nicht abgebildet: Schul-Landepauschale 390 €/Jahr, Zusatz 14.09.–31.12.2026 (Di/Mi weitere Platzrunden frei) |
+| EDRP | 01.01.2024, Anhang „inkl. 19 % MwSt." | keine UL-Zeile → UL nach Gewicht wie Flugzeuge |
+| EDFE | 01.07.2023, netto | UL pauschal 11,25; kein Schultarif |
+| EDRK | 01.05.2025, netto | erhöht = 1.3.1, normal = 1.3.2; UL-normal wie 1.3.2 angenommen |
+| EDTY | 01.04.2025, netto | Sa ab 13 Uhr/So: A +10 %, B +15 %, UL 8,50; Schule −25 % nur Mo–Fr |
+| EDFU | 01.01.2024, brutto | Ausbildungspreis „nur an Werktagen" als Mo–Sa – **offen** |
+| EDSB | 01.01.2023, netto | UL 15,25; Schule −40 % auch für UL angenommen |
+
+EDEW Walldürn: weiterhin keine Ordnung gefunden – Altsystem-Regeln bleiben.
+Altsystem-Regeln der acht Plätze, die nach dem Gültig-ab der Ordnung begannen, sind entfernt (35); bei Bad Dürkheim enden 6 am 15.12.2026.

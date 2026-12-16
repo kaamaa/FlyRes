@@ -773,7 +773,7 @@ final class BillingMasterDataController extends AbstractController
         $vars['test'] = $test;
     }
 
-    /** Daten fuer den Reiter Artikel: Liste mit aktuellem Standardpreis, Filter, bearbeiteter Artikel mit Preisverlauf. */
+    /** Daten fuer den Reiter Artikel: Liste mit aktuellem Standardpreis, Filter (Gruppe, Status, Suche), bearbeiteter Artikel mit Preisverlauf. */
     private function articleVars(int $cid, array $query, array &$vars, \DateTimeImmutable $today): void
     {
         $group  = (string) ($query['gruppe'] ?? '');
@@ -781,7 +781,11 @@ final class BillingMasterDataController extends AbstractController
         $vars['gruppe']        = $group;
         $vars['q']             = $search;
         $vars['articleGroups'] = $this->data->articleGroups($cid);
-        $vars['articles']      = $this->data->articles($cid, $group, $search);
+        $status = (string) ($query['status'] ?? '');
+        $vars['status']        = in_array($status, ['aktiv', 'inaktiv'], true) ? $status : '';
+        $vars['articles']      = $this->data->articles($cid, $group, $search, match ($vars['status']) {
+            'aktiv' => true, 'inaktiv' => false, default => null,
+        });
         $vars['showPriceForm'] = !empty($query['preis']);
 
         // aktueller Standardpreis je Artikel (Preis ohne Preisgruppe, heute gueltig)

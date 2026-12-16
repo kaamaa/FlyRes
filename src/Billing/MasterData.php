@@ -218,8 +218,8 @@ final class MasterData
         return $this->em->getRepository(LandingFeeRule::class)->findOneBy(['id' => $id, 'clientid' => $clientid]);
     }
 
-    /** @return list<Article> Artikel des Mandanten, optional gefiltert nach Gruppe und Suchtext (Kuerzel/Name) */
-    public function articles(int $clientid, ?string $group = null, ?string $search = null): array
+    /** @return list<Article> Artikel des Mandanten, optional gefiltert nach Gruppe, Suchtext (Kuerzel/Name) und aktiv/inaktiv (null = alle) */
+    public function articles(int $clientid, ?string $group = null, ?string $search = null, ?bool $active = null): array
     {
         $qb = $this->em->createQueryBuilder()->select('a')->from(Article::class, 'a')
             ->where('a.clientid = :c')->setParameter('c', $clientid)
@@ -229,6 +229,9 @@ final class MasterData
         }
         if ($search !== null && $search !== '') {
             $qb->andWhere('a.code LIKE :q OR a.name LIKE :q')->setParameter('q', '%' . addcslashes($search, '%_') . '%');
+        }
+        if ($active !== null) {
+            $qb->andWhere('a.active = :act')->setParameter('act', $active);
         }
 
         return $qb->getQuery()->getResult();

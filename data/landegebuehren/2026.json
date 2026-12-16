@@ -1,5 +1,5 @@
 {
-  "_hinweis": "Landegebühren nach den Entgeltordnungen der Plätze (gelesen 2026-12-16). Klassen: erhöht = Kat. A, normal = Kat. B, UL-erhöht = Ultraleicht mit Lärmpegel unter 61 dB(A), UL-normal = Ultraleicht ab 61 dB(A) – am Flugzeug einstellbar. Felder je Regel: art (school/charter/null=beide), tage (1-7), bis (Uhrzeit), klasse, flugzeug (Kennzeichen, Ausnahme), preis. Alle hier vorkommenden Flugzeuge liegen unter 750 kg MTOW.",
+  "_hinweis": "Landegebühren nach den Entgeltordnungen der Plätze (gelesen 2026-12-16). Klassen: erhöht = Kat. A, normal = Kat. B, UL-erhöht = Ultraleicht mit Lärmpegel unter 61 dB(A), UL-normal = Ultraleicht ab 61 dB(A) – am Flugzeug einstellbar. Felder je Regel: art (school/charter/null=beide), tage (1-7), bis (Uhrzeit), mtow_von/mtow_bis (kg, Gewichtsklasse), klasse, flugzeug (Kennzeichen, Ausnahme), preis.",
   "plaetze": [
     {
       "icao": "EDFV",
@@ -505,6 +505,698 @@
           "art": "school",
           "tage": "12345",
           "preis": "6.75"
+        }
+      ]
+    },
+    {
+      "icao": "EDRF",
+      "name": "Bad Dürkheim",
+      "gueltig_ab": "2026-12-16",
+      "basis": "brutto",
+      "mwst": "19.00",
+      "quelle": "edrf.de/pages/preise (Stand 12/2026, kein Gültigkeitsdatum veröffentlicht), bis 1.000 kg",
+      "hinweis": "Ermäßigt bei erhöhtem Lärmschutz. Kein Schultarif, kein Wochenendpreis. Motorsegler/UL eigene Zeile.",
+      "regeln": [
+        {
+          "klasse": "erhöht",
+          "art": null,
+          "tage": "1234567",
+          "preis": "9.50"
+        },
+        {
+          "klasse": "normal",
+          "art": null,
+          "tage": "1234567",
+          "preis": "13.00"
+        },
+        {
+          "klasse": "UL-erhöht",
+          "art": null,
+          "tage": "1234567",
+          "preis": "8.50"
+        },
+        {
+          "klasse": "UL-normal",
+          "art": null,
+          "tage": "1234567",
+          "preis": "11.00"
+        }
+      ]
+    },
+    {
+      "icao": "EDGM",
+      "name": "Mosbach-Lohrbach",
+      "gueltig_ab": "2017-01-01",
+      "basis": "brutto",
+      "mwst": "19.00",
+      "quelle": "Landegebührenordnung Flugplatz Mosbach-Lohrbach vom 01.01.2017 (flugplatz-mosbach.de, Stand 11/2026), bis 1.000 kg",
+      "hinweis": "UL nach Gewicht und Lärmschutz wie Flächenflugzeuge (keine eigene UL-Zeile). Nicht abgebildet: Landepauschale Schulung 390 €/Jahr (ab 2025) und Zusatz 14.09.–31.12.2026 (Di/Mi weitere Platzrunden desselben Schülers/PIC am selben Tag frei).",
+      "regeln": [
+        {
+          "klasse": "erhöht",
+          "art": null,
+          "tage": "1234567",
+          "mtow_bis": 600,
+          "preis": "5.00"
+        },
+        {
+          "klasse": "erhöht",
+          "art": "school",
+          "tage": "1234567",
+          "mtow_bis": 600,
+          "preis": "3.50"
+        },
+        {
+          "klasse": "erhöht",
+          "art": null,
+          "tage": "1234567",
+          "mtow_von": 601,
+          "mtow_bis": 1000,
+          "preis": "6.50"
+        },
+        {
+          "klasse": "erhöht",
+          "art": "school",
+          "tage": "1234567",
+          "mtow_von": 601,
+          "mtow_bis": 1000,
+          "preis": "4.50"
+        },
+        {
+          "klasse": "UL-erhöht",
+          "art": null,
+          "tage": "1234567",
+          "mtow_bis": 600,
+          "preis": "5.00"
+        },
+        {
+          "klasse": "UL-erhöht",
+          "art": "school",
+          "tage": "1234567",
+          "mtow_bis": 600,
+          "preis": "3.50"
+        },
+        {
+          "klasse": "UL-erhöht",
+          "art": null,
+          "tage": "1234567",
+          "mtow_von": 601,
+          "mtow_bis": 1000,
+          "preis": "6.50"
+        },
+        {
+          "klasse": "UL-erhöht",
+          "art": "school",
+          "tage": "1234567",
+          "mtow_von": 601,
+          "mtow_bis": 1000,
+          "preis": "4.50"
+        },
+        {
+          "klasse": "normal",
+          "art": null,
+          "tage": "1234567",
+          "mtow_bis": 600,
+          "preis": "8.00"
+        },
+        {
+          "klasse": "normal",
+          "art": "school",
+          "tage": "1234567",
+          "mtow_bis": 600,
+          "preis": "6.00"
+        },
+        {
+          "klasse": "normal",
+          "art": null,
+          "tage": "1234567",
+          "mtow_von": 601,
+          "mtow_bis": 1000,
+          "preis": "8.00"
+        },
+        {
+          "klasse": "normal",
+          "art": "school",
+          "tage": "1234567",
+          "mtow_von": 601,
+          "mtow_bis": 1000,
+          "preis": "6.00"
+        },
+        {
+          "klasse": "UL-normal",
+          "art": null,
+          "tage": "1234567",
+          "mtow_bis": 600,
+          "preis": "8.00"
+        },
+        {
+          "klasse": "UL-normal",
+          "art": "school",
+          "tage": "1234567",
+          "mtow_bis": 600,
+          "preis": "6.00"
+        },
+        {
+          "klasse": "UL-normal",
+          "art": null,
+          "tage": "1234567",
+          "mtow_von": 601,
+          "mtow_bis": 1000,
+          "preis": "8.00"
+        },
+        {
+          "klasse": "UL-normal",
+          "art": "school",
+          "tage": "1234567",
+          "mtow_von": 601,
+          "mtow_bis": 1000,
+          "preis": "6.00"
+        }
+      ]
+    },
+    {
+      "icao": "EDRP",
+      "name": "Pirmasens",
+      "gueltig_ab": "2024-01-01",
+      "basis": "brutto",
+      "mwst": "19.00",
+      "quelle": "Gebührenordnung Verkehrslandeplatz Pirmasens ab 01.01.2024 (Anhang: Preise inkl. 19 % MwSt.), bis 1.000 kg",
+      "hinweis": "Keine UL-Zeile – UL nach Gewicht wie Flugzeuge. Schulermäßigung nur mit Lärmschutzzeugnis und Anmeldung bei der Flugleitung. Kein Wochenendpreis.",
+      "regeln": [
+        {
+          "klasse": "erhöht",
+          "art": null,
+          "tage": "1234567",
+          "mtow_bis": 600,
+          "preis": "6.50"
+        },
+        {
+          "klasse": "erhöht",
+          "art": "school",
+          "tage": "1234567",
+          "mtow_bis": 600,
+          "preis": "5.50"
+        },
+        {
+          "klasse": "erhöht",
+          "art": null,
+          "tage": "1234567",
+          "mtow_von": 601,
+          "mtow_bis": 1000,
+          "preis": "9.00"
+        },
+        {
+          "klasse": "erhöht",
+          "art": "school",
+          "tage": "1234567",
+          "mtow_von": 601,
+          "mtow_bis": 1000,
+          "preis": "6.50"
+        },
+        {
+          "klasse": "UL-erhöht",
+          "art": null,
+          "tage": "1234567",
+          "mtow_bis": 600,
+          "preis": "6.50"
+        },
+        {
+          "klasse": "UL-erhöht",
+          "art": "school",
+          "tage": "1234567",
+          "mtow_bis": 600,
+          "preis": "5.50"
+        },
+        {
+          "klasse": "UL-erhöht",
+          "art": null,
+          "tage": "1234567",
+          "mtow_von": 601,
+          "mtow_bis": 1000,
+          "preis": "9.00"
+        },
+        {
+          "klasse": "UL-erhöht",
+          "art": "school",
+          "tage": "1234567",
+          "mtow_von": 601,
+          "mtow_bis": 1000,
+          "preis": "6.50"
+        },
+        {
+          "klasse": "normal",
+          "art": null,
+          "tage": "1234567",
+          "mtow_bis": 600,
+          "preis": "6.50"
+        },
+        {
+          "klasse": "normal",
+          "art": "school",
+          "tage": "1234567",
+          "mtow_bis": 600,
+          "preis": "5.50"
+        },
+        {
+          "klasse": "normal",
+          "art": null,
+          "tage": "1234567",
+          "mtow_von": 601,
+          "mtow_bis": 1000,
+          "preis": "10.50"
+        },
+        {
+          "klasse": "normal",
+          "art": "school",
+          "tage": "1234567",
+          "mtow_von": 601,
+          "mtow_bis": 1000,
+          "preis": "9.00"
+        },
+        {
+          "klasse": "UL-normal",
+          "art": null,
+          "tage": "1234567",
+          "mtow_bis": 600,
+          "preis": "6.50"
+        },
+        {
+          "klasse": "UL-normal",
+          "art": "school",
+          "tage": "1234567",
+          "mtow_bis": 600,
+          "preis": "5.50"
+        },
+        {
+          "klasse": "UL-normal",
+          "art": null,
+          "tage": "1234567",
+          "mtow_von": 601,
+          "mtow_bis": 1000,
+          "preis": "10.50"
+        },
+        {
+          "klasse": "UL-normal",
+          "art": "school",
+          "tage": "1234567",
+          "mtow_von": 601,
+          "mtow_bis": 1000,
+          "preis": "9.00"
+        }
+      ]
+    },
+    {
+      "icao": "EDFE",
+      "name": "Egelsbach",
+      "gueltig_ab": "2023-07-01",
+      "basis": "netto",
+      "mwst": "19.00",
+      "quelle": "Lande- und Abstellgebühren Flugplatz Egelsbach ab 01.07.2023, bis 999 kg",
+      "hinweis": "Ermäßigt nach Landeplatz-Lärmschutz-Verordnung. UL pauschal 11,25 €. Kein Schultarif, kein Wochenendpreis.",
+      "regeln": [
+        {
+          "klasse": "erhöht",
+          "art": null,
+          "tage": "1234567",
+          "preis": "7.76"
+        },
+        {
+          "klasse": "normal",
+          "art": null,
+          "tage": "1234567",
+          "preis": "15.56"
+        },
+        {
+          "klasse": "UL-erhöht",
+          "art": null,
+          "tage": "1234567",
+          "preis": "11.25"
+        },
+        {
+          "klasse": "UL-normal",
+          "art": null,
+          "tage": "1234567",
+          "preis": "11.25"
+        }
+      ]
+    },
+    {
+      "icao": "EDRK",
+      "name": "Koblenz-Winningen",
+      "gueltig_ab": "2025-05-01",
+      "basis": "netto",
+      "mwst": "19.00",
+      "quelle": "Entgeltregelung Verkehrslandeplatz Koblenz/Winningen, in Kraft ab 01.05.2025, bis 1.000 kg",
+      "hinweis": "erhöht = 1.3.1 (6,47), normal = 1.3.2 (10,07), ohne Nachweis 13,63. Schule 50 %, mind. 5,45 / 8,94 (nur in den Betriebszeiten). UL-erhöht = 1.3.1, UL-normal = 1.3.2.",
+      "regeln": [
+        {
+          "klasse": "erhöht",
+          "art": null,
+          "tage": "1234567",
+          "preis": "6.47"
+        },
+        {
+          "klasse": "erhöht",
+          "art": "school",
+          "tage": "1234567",
+          "preis": "5.45"
+        },
+        {
+          "klasse": "normal",
+          "art": null,
+          "tage": "1234567",
+          "preis": "10.07"
+        },
+        {
+          "klasse": "normal",
+          "art": "school",
+          "tage": "1234567",
+          "preis": "8.94"
+        },
+        {
+          "klasse": "UL-erhöht",
+          "art": null,
+          "tage": "1234567",
+          "preis": "6.47"
+        },
+        {
+          "klasse": "UL-erhöht",
+          "art": "school",
+          "tage": "1234567",
+          "preis": "5.45"
+        },
+        {
+          "klasse": "UL-normal",
+          "art": null,
+          "tage": "1234567",
+          "preis": "10.07"
+        },
+        {
+          "klasse": "UL-normal",
+          "art": "school",
+          "tage": "1234567",
+          "preis": "8.94"
+        }
+      ]
+    },
+    {
+      "icao": "EDTY",
+      "name": "Schwäbisch Hall",
+      "gueltig_ab": "2025-04-01",
+      "basis": "netto",
+      "mwst": "19.00",
+      "quelle": "Entgeltordnung genehmigungspflichtiger Teil Verkehrslandeplatz Schwäbisch Hall, in Kraft ab 01.04.2025, bis 1.000 kg",
+      "hinweis": "erhöht = Kat. A, normal = Kat. B. Samstag ab 13 Uhr, Sonn- und Feiertage: A +10 %, B +15 %, UL 8,50 €. Schule −25 %, nicht am Wochenende. Feiertage nicht abgebildet.",
+      "regeln": [
+        {
+          "klasse": "erhöht",
+          "art": null,
+          "tage": "12345",
+          "preis": "7.73"
+        },
+        {
+          "klasse": "erhöht",
+          "art": null,
+          "tage": "6",
+          "bis": "13:00",
+          "preis": "7.73"
+        },
+        {
+          "klasse": "erhöht",
+          "art": null,
+          "tage": "67",
+          "preis": "8.50"
+        },
+        {
+          "klasse": "erhöht",
+          "art": "school",
+          "tage": "12345",
+          "preis": "5.80"
+        },
+        {
+          "klasse": "normal",
+          "art": null,
+          "tage": "12345",
+          "preis": "11.59"
+        },
+        {
+          "klasse": "normal",
+          "art": null,
+          "tage": "6",
+          "bis": "13:00",
+          "preis": "11.59"
+        },
+        {
+          "klasse": "normal",
+          "art": null,
+          "tage": "67",
+          "preis": "13.33"
+        },
+        {
+          "klasse": "normal",
+          "art": "school",
+          "tage": "12345",
+          "preis": "8.69"
+        },
+        {
+          "klasse": "UL-erhöht",
+          "art": null,
+          "tage": "12345",
+          "preis": "7.73"
+        },
+        {
+          "klasse": "UL-erhöht",
+          "art": null,
+          "tage": "6",
+          "bis": "13:00",
+          "preis": "7.73"
+        },
+        {
+          "klasse": "UL-erhöht",
+          "art": null,
+          "tage": "67",
+          "preis": "8.50"
+        },
+        {
+          "klasse": "UL-erhöht",
+          "art": "school",
+          "tage": "12345",
+          "preis": "5.80"
+        },
+        {
+          "klasse": "UL-normal",
+          "art": null,
+          "tage": "12345",
+          "preis": "7.73"
+        },
+        {
+          "klasse": "UL-normal",
+          "art": null,
+          "tage": "6",
+          "bis": "13:00",
+          "preis": "7.73"
+        },
+        {
+          "klasse": "UL-normal",
+          "art": null,
+          "tage": "67",
+          "preis": "8.50"
+        },
+        {
+          "klasse": "UL-normal",
+          "art": "school",
+          "tage": "12345",
+          "preis": "5.80"
+        }
+      ]
+    },
+    {
+      "icao": "EDFU",
+      "name": "Mainbullau",
+      "gueltig_ab": "2024-01-01",
+      "basis": "brutto",
+      "mwst": "19.00",
+      "quelle": "Gebührenordnung Landegebühren EDFU, Stand 29.12.2023, gültig ab 01.01.2024",
+      "hinweis": "Ausbildungspreis „nur an Werktagen\" – hier Mo–Sa (Samstag ist Werktag); bitte bestätigen. Keine Mehrfachabstufung.",
+      "regeln": [
+        {
+          "klasse": "erhöht",
+          "art": null,
+          "tage": "1234567",
+          "mtow_bis": 750,
+          "preis": "8.00"
+        },
+        {
+          "klasse": "erhöht",
+          "art": "school",
+          "tage": "123456",
+          "mtow_bis": 750,
+          "preis": "4.00"
+        },
+        {
+          "klasse": "erhöht",
+          "art": null,
+          "tage": "1234567",
+          "mtow_von": 751,
+          "mtow_bis": 1200,
+          "preis": "10.00"
+        },
+        {
+          "klasse": "erhöht",
+          "art": "school",
+          "tage": "123456",
+          "mtow_von": 751,
+          "mtow_bis": 1200,
+          "preis": "5.00"
+        },
+        {
+          "klasse": "UL-erhöht",
+          "art": null,
+          "tage": "1234567",
+          "mtow_bis": 750,
+          "preis": "8.00"
+        },
+        {
+          "klasse": "UL-erhöht",
+          "art": "school",
+          "tage": "123456",
+          "mtow_bis": 750,
+          "preis": "4.00"
+        },
+        {
+          "klasse": "UL-erhöht",
+          "art": null,
+          "tage": "1234567",
+          "mtow_von": 751,
+          "mtow_bis": 1200,
+          "preis": "10.00"
+        },
+        {
+          "klasse": "UL-erhöht",
+          "art": "school",
+          "tage": "123456",
+          "mtow_von": 751,
+          "mtow_bis": 1200,
+          "preis": "5.00"
+        },
+        {
+          "klasse": "normal",
+          "art": null,
+          "tage": "1234567",
+          "mtow_bis": 750,
+          "preis": "12.00"
+        },
+        {
+          "klasse": "normal",
+          "art": "school",
+          "tage": "123456",
+          "mtow_bis": 750,
+          "preis": "6.00"
+        },
+        {
+          "klasse": "normal",
+          "art": null,
+          "tage": "1234567",
+          "mtow_von": 751,
+          "mtow_bis": 1200,
+          "preis": "13.00"
+        },
+        {
+          "klasse": "normal",
+          "art": "school",
+          "tage": "123456",
+          "mtow_von": 751,
+          "mtow_bis": 1200,
+          "preis": "7.00"
+        },
+        {
+          "klasse": "UL-normal",
+          "art": null,
+          "tage": "1234567",
+          "mtow_bis": 750,
+          "preis": "12.00"
+        },
+        {
+          "klasse": "UL-normal",
+          "art": "school",
+          "tage": "123456",
+          "mtow_bis": 750,
+          "preis": "6.00"
+        },
+        {
+          "klasse": "UL-normal",
+          "art": null,
+          "tage": "1234567",
+          "mtow_von": 751,
+          "mtow_bis": 1200,
+          "preis": "13.00"
+        },
+        {
+          "klasse": "UL-normal",
+          "art": "school",
+          "tage": "123456",
+          "mtow_von": 751,
+          "mtow_bis": 1200,
+          "preis": "7.00"
+        }
+      ]
+    },
+    {
+      "icao": "EDSB",
+      "name": "Karlsruhe/Baden-Baden",
+      "gueltig_ab": "2023-01-01",
+      "basis": "netto",
+      "mwst": "19.00",
+      "quelle": "Entgeltordnung Verkehrsflughafen Karlsruhe/Baden-Baden gültig ab 01.01.2023, bis 1.400 kg",
+      "hinweis": "erhöht = Lärmklasse A, normal = B. UL (dreiachsgesteuert, PPR) 15,25 €. Schul-/Einweisungsflüge −40 % (SR−30 bis SS+30); Anwendung auf UL angenommen.",
+      "regeln": [
+        {
+          "klasse": "erhöht",
+          "art": null,
+          "tage": "1234567",
+          "preis": "8.72"
+        },
+        {
+          "klasse": "erhöht",
+          "art": "school",
+          "tage": "1234567",
+          "preis": "5.23"
+        },
+        {
+          "klasse": "normal",
+          "art": null,
+          "tage": "1234567",
+          "preis": "16.18"
+        },
+        {
+          "klasse": "normal",
+          "art": "school",
+          "tage": "1234567",
+          "preis": "9.71"
+        },
+        {
+          "klasse": "UL-erhöht",
+          "art": null,
+          "tage": "1234567",
+          "preis": "15.25"
+        },
+        {
+          "klasse": "UL-erhöht",
+          "art": "school",
+          "tage": "1234567",
+          "preis": "9.15"
+        },
+        {
+          "klasse": "UL-normal",
+          "art": null,
+          "tage": "1234567",
+          "preis": "15.25"
+        },
+        {
+          "klasse": "UL-normal",
+          "art": "school",
+          "tage": "1234567",
+          "preis": "9.15"
         }
       ]
     }

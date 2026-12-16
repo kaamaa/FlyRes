@@ -97,11 +97,14 @@ final class LandingFeeLoadCommand extends Command
                     continue;
                 }
                 $to   = !empty($r['bis']) ? new \DateTimeImmutable('1970-01-01 ' . $r['bis']) : null;
+                $mFrom = isset($r['mtow_von']) ? (int) $r['mtow_von'] : null;
+                $mTo   = isset($r['mtow_bis']) ? (int) $r['mtow_bis'] : null;
                 // nur Regeln aus einer Ordnung zählen als "schon da" – alte Altsystem-Regeln werden ja ersetzt
                 $same = array_filter($existing, static fn (LandingFeeRule $x) => str_starts_with((string) $x->getRemark(), 'Entgeltordnung: ')
                     && $x->getValidFrom() == $from
                     && $x->getAircraftId() === $acId && $x->getNoiseClass() === $class && $x->getRateKind() === ($r['art'] ?? null)
-                    && $x->getWeekdays() === BillingConst::normalizeWeekdays($r['tage']) && $x->getTimeTo()?->format('H:i') === $to?->format('H:i'));
+                    && $x->getWeekdays() === BillingConst::normalizeWeekdays($r['tage']) && $x->getTimeTo()?->format('H:i') === $to?->format('H:i')
+                    && $x->getMtowFrom() === $mFrom && $x->getMtowTo() === $mTo);
                 if ($same) {
                     $skip[] = $icao;
                     foreach ($same as $x) {
@@ -111,7 +114,7 @@ final class LandingFeeLoadCommand extends Command
                 }
                 $rule = new LandingFeeRule($cid, $icao, $from, number_format((float) $r['preis'], 2, '.', ''));
                 $rule->setAircraftId($acId)->setNoiseClass($class)->setRateKind($r['art'] ?? null)->setWeekdays($r['tage'])
-                     ->setTimeRange(null, $to)->setPriceBasis($basis)->setVatRate($p['mwst'] ?? '19.00')
+                     ->setTimeRange(null, $to)->setMtowRange($mFrom, $mTo)->setPriceBasis($basis)->setVatRate($p['mwst'] ?? '19.00')
                      ->setRemark($remark)->touchBy($user);
                 $new[] = $rule;
             }

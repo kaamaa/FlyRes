@@ -83,6 +83,39 @@ final class LandingFeeLoadTest extends DatabaseTestCase
         unlink($file);
     }
 
+    /** Gewichtsklassen (mtow_von/mtow_bis) werden übernommen und vom Rechner nach MTOW unterschieden. */
+    public function testWeightBands(): void
+    {
+        $t   = $this->createTenant();
+        $cid = $t->getId();
+        $light = $this->createAircraft($t, 'D-ELLL')->setNoiseClass('normal')->setMtowKg(600);
+        $heavy = $this->createAircraft($t, 'D-EHHH')->setNoiseClass('normal')->setMtowKg(750);
+        $this->em->persist((new ClientBilling($cid))->setEnabled(true)->setNoiseClasses('normal')->touchBy('test'));
+        $this->em->flush();
+
+        $file = sys_get_temp_dir() . '/ldg_' . uniqid() . '.json';
+        file_put_contents($file, json_encode(['plaetze' => [[
+            'icao' => 'EDRP', 'gueltig_ab' => '2024-01-01', 'basis' => 'brutto', 'mwst' => '19.00', 'quelle' => 'Test',
+            'regeln' => [
+                ['klasse' => 'normal', 'tage' => '1234567', 'mtow_bis' => 600, 'preis' => '6.50'],
+                ['klasse' => 'normal', 'tage' => '1234567', 'mtow_von' => 601, 'mtow_bis' => 1000, 'preis' => '10.50'],
+            ],
+        ]]]));
+        $cmd  = new CommandTester((new Application(static::$kernel))->find('app:abrechnung:landegebuehren-laden'));
+        $args = ['mandant' => (string) $cid, 'datei' => $file, '--uebernehmen' => true];
+        $cmd->execute($args);
+        self::assertStringContainsString('2 Regeln angelegt', $cmd->getDisplay());
+        $cmd->execute($args);
+        self::assertStringContainsString('0 Regeln angelegt', $cmd->getDisplay(), 'gleiche Gewichtsklasse = schon da');
+        unlink($file);
+
+        $this->em->clear();
+        $rules = $this->em->getRepository(LandingFeeRule::class)->findBy(['clientid' => $cid]);
+        $g = static fn (int $id, int $kg) => LandingFeeCalculator::calculate($rules, new \DateTimeImmutable('2026-06-17 10:00'), 'charter', $id, $kg, 'normal')['gross'];
+        self::assertSame('6.50', $g($light->getId(), 600));
+        self::assertSame('10.50', $g($heavy->getId(), 750));
+    }
+
     /** Unbekannte Lärmklasse oder unbekanntes Flugzeug: Abbruch ohne Änderung. */
     public function testRejectsUnknown(): void
     {

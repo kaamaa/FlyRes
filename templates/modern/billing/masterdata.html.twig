@@ -304,7 +304,7 @@
         {% set groupsOfPlane = rates[a.id] %}
         {% if groupsOfPlane %}
           <table class="fr-dtable">
-            <tr><th>Preisart</th><th>Preisgruppe</th><th>Gültig</th><th class="num">€/Min netto</th><th class="num">€/h netto</th><th class="num">MwSt</th><th>Grundlage</th><th>Status</th><th></th></tr>
+            <tr><th>Preisart</th><th>Preisgruppe</th><th>Gültig</th><th class="num">€/Min netto</th><th class="num">€/h netto</th><th class="num">€/h brutto</th><th class="num">MwSt</th><th>Grundlage</th><th>Status</th><th></th></tr>
             {% for key, rows in groupsOfPlane %}
               {% for row in rows %}
                 {% if showAll or row.status != 'abgeloest' %}
@@ -315,6 +315,7 @@
                     <td>{{ m.range(row) }}</td>
                     <td class="num"><b>{{ m.num(r.pricePerMin, 5) }}</b></td>
                     <td class="num">{{ m.num(r.pricePerMin * 60, 2) }}</td>
+                    <td class="num">{{ m.num(r.pricePerMin * 60 * (1 + r.vatRate / 100), 2) }}</td>
                     <td class="num">{{ m.num(r.vatRate, 0) }} %</td>
                     <td>{{ r.billingBasis == 'block' ? 'Blockzeit' : 'Flugzeit' }}</td>
                     <td>{{ m.status(row.status) }}{% if r.remark %} <span class="fr-hint">{{ r.remark }}</span>{% endif %}</td>
@@ -373,7 +374,7 @@
       {% endif %}
       {% if rates %}
         <table class="fr-dtable">
-          <tr><th>Fluglehrer</th><th>Gültig</th><th class="num">€/Min netto</th><th class="num">€/h netto</th><th class="num">MwSt</th><th>Status</th><th></th></tr>
+          <tr><th>Fluglehrer</th><th>Gültig</th><th class="num">€/Min netto</th><th class="num">€/h netto</th><th class="num">€/h brutto</th><th class="num">MwSt</th><th>Status</th><th></th></tr>
           {% for key, rows in rates %}
             {% for row in rows %}
               {% if showAll or row.status != 'abgeloest' %}
@@ -383,6 +384,7 @@
                   <td>{{ m.range(row) }}</td>
                   <td class="num"><b>{{ m.num(r.pricePerMin, 5) }}</b></td>
                   <td class="num">{{ m.num(r.pricePerMin * 60, 2) }}</td>
+                  <td class="num">{{ m.num(r.pricePerMin * 60 * (1 + r.vatRate / 100), 2) }}</td>
                   <td class="num">{{ m.num(r.vatRate, 0) }} %</td>
                   <td>{{ m.status(row.status) }}{% if r.remark %} <span class="fr-hint">{{ r.remark }}</span>{% endif %}</td>
                   <td class="act">{{ m.del('lehrerpreis', r.id) }}</td>
@@ -622,6 +624,13 @@
             {% for g in articleGroups %}<option value="{{ g }}" {{ gruppe == g ? 'selected' : '' }}>{{ g }}</option>{% endfor %}
           </select>
         </label>
+        <label class="fr-fl">Status
+          <select name="status" onchange="this.form.submit()">
+            <option value="">Alle</option>
+            <option value="aktiv" {{ status == 'aktiv' ? 'selected' : '' }}>Aktive</option>
+            <option value="inaktiv" {{ status == 'inaktiv' ? 'selected' : '' }}>Inaktive</option>
+          </select>
+        </label>
       </form>
       <span class="fr-phspring"></span>
       <span class="fr-fl">{{ articles|length }} Artikel</span>
@@ -720,7 +729,7 @@
             {% endfor %}
           </table>
         {% else %}
-          <div class="fr-empty">{{ q or gruppe ? 'Keine passenden Artikel.' : 'Noch keine Artikel. Beispiele: Mechanikerstunde, Technikerstunde, Karten, Kontrollen.' }}</div>
+          <div class="fr-empty">{{ q or gruppe or status ? 'Keine passenden Artikel.' : 'Noch keine Artikel. Beispiele: Mechanikerstunde, Technikerstunde, Karten, Kontrollen.' }}</div>
         {% endif %}
       {% endif %}
     </div>
