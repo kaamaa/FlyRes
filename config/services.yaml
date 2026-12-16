@@ -52,6 +52,7 @@ services:
             - '../src/Fsm/DbfReader.php'  # Lesewerkzeug, Pfad je Aufruf
             - '../src/Fsm/PriceSteps.php'  # nur statische Funktionen
             - '../src/Fsm/MasterDataProposal.php'  # Werteobjekt je Lauf (FSM-Pfad)
+            - '../src/Fsm/CustomerProposal.php'  # Werteobjekt je Lauf (FSM-Pfad)
             - '../src/ViewHelper.php'
 
     # CORS fuer die vertrauenswuerdigen Fremd-Origins (Cross-Site-iframe/Joomla)

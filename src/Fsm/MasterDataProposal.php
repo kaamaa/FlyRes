@@ -468,11 +468,11 @@ final class MasterDataProposal
         return $this->invoiceDates;
     }
 
-    /** Wandelt ein dBASE-Datum (JJJJMMTT) in JJJJ-MM-TT; unplausible Daten (vor 2005, Zukunft) → null. */
-    public static function date(string $v): ?string
+    /** Wandelt ein dBASE-Datum (JJJJMMTT) in JJJJ-MM-TT; unplausible Daten (vor $minYear, Zukunft) → null. */
+    public static function date(string $v, int $minYear = 2005): ?string
     {
         if (!preg_match('/^(\d{4})(\d{2})(\d{2})$/', $v, $m) || !checkdate((int) $m[2], (int) $m[3], (int) $m[1])
-            || $m[1] < 2005 || $m[1] > (int) date('Y') + 1) {
+            || $m[1] < $minYear || $m[1] > (int) date('Y') + 1) {
             return null;
         }
 

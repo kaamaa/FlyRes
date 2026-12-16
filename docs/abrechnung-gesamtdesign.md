@@ -95,7 +95,7 @@ Vorbelegt aus der Reservierung bzw. abgeleitet:
 | Datum | Tag der Reservierung |
 | Landeplatz | Vorschlag = Startplatz (Platzrunden); Eingabe per ICAO mit Vorschlagsliste |
 | Offblock / Onblock | **berechnet** aus Start/Landung + Rollzeit-Regel (Start − 3, Landung + 2 Min.; Werte mit „gültig ab") |
-| Weiterflug ohne Abstellen | **vorgeschlagen**, wenn gleicher Pilot und Pause ≤ 5 Min. → kein Rollzuschlag vor dem Start |
+| Weiterflug ohne Abstellen („Touch and Go“ im Sprachgebrauch) | **vorgeschlagen**, wenn gleicher Pilot und Pause ≤ 5 Min. → kein Rollzuschlag vor dem Start, nur die Minuten nach der Landung (heute 2). **Bestätigt von Martin 2026-12-16**; FSM-Daten: ~1.400 Flüge seit 2021 so abgerechnet. Die Zahl der Landungen (Platzrunden) ändert den Zuschlag nicht. |
 | Flug-/Blockzeit | berechnet; Anzeige sofort in der Zeile |
 
 **Einzugeben bleiben je Flug 4 Werte:** Start, Landung, Landeplatz (wenn nicht Heimatplatz), Landungen.
