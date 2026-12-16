@@ -15,6 +15,7 @@ use Symfony\Component\Security\Core\Authorization\AccessDecisionManagerInterface
  */
 final class BillingVoterTest extends DatabaseTestCase
 {
+    /** System-Admin darf einrichten, aber BILLING erst bei eingeschalteter Abrechnung. */
     public function testSystemAdminCanSetUpButNotUseWhileDisabled(): void
     {
         $t    = $this->createTenant();
@@ -27,6 +28,7 @@ final class BillingVoterTest extends DatabaseTestCase
         self::assertFalse($this->granted($user, BillingVoter::BILLING), 'ausgeschaltet');
     }
 
+    /** Eingeschaltet: System- und Global-Admin bekommen BILLING. */
     public function testSystemAndGlobalAdminWhenEnabled(): void
     {
         $t = $this->createTenant();
@@ -36,6 +38,7 @@ final class BillingVoterTest extends DatabaseTestCase
         self::assertTrue($this->granted($this->createUser($t, 'global', ['ROLE_GLOBAL_ADMIN']), BillingVoter::BILLING));
     }
 
+    /** Admin, Fluglehrer und Pilot bekommen nie Abrechnungsrechte. */
     public function testLowerRolesNeverGetBilling(): void
     {
         $t = $this->createTenant();
@@ -48,6 +51,7 @@ final class BillingVoterTest extends DatabaseTestCase
         }
     }
 
+    /** Eingeschaltete Abrechnung eines anderen Mandanten zählt nicht. */
     public function testEnabledForOtherTenantDoesNotCount(): void
     {
         $own   = $this->createTenant('Eigener Verein');
@@ -58,6 +62,7 @@ final class BillingVoterTest extends DatabaseTestCase
         self::assertFalse($this->granted($user, BillingVoter::BILLING));
     }
 
+    /** Schaltet die Abrechnung für einen Mandanten an/aus und leert den Zwischenspeicher des Voters. */
     private function billing(FresClient $t, bool $enabled): void
     {
         $b = $this->em->find(ClientBilling::class, $t->getId()) ?? new ClientBilling($t->getId());
@@ -67,6 +72,7 @@ final class BillingVoterTest extends DatabaseTestCase
         static::getContainer()->get(BillingVoter::class)->reset();
     }
 
+    /** Fragt die Rechteprüfung für einen Nutzer und ein Recht. */
     private function granted(FresAccounts $user, string $attribute): bool
     {
         $token = new UsernamePasswordToken($user, 'main', $user->getRoles());

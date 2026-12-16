@@ -41,6 +41,7 @@ class InstructorRate
     #[ORM\Column(name: 'remark', type: 'string', length: 255, nullable: true)]
     private ?string $remark = null;
 
+    /** Legt einen Lehrerpreis ab einem Datum an (Lehrer leer = gilt für alle). */
     public function __construct(int $clientid, ?int $instructorAccountId, \DateTimeImmutable $validFrom, string $pricePerMin, string $vatRate = '19.00')
     {
         $this->clientid            = $clientid;
@@ -50,12 +51,20 @@ class InstructorRate
         $this->vatRate             = $vatRate;
     }
 
+    /** Liefert die ID. */
     public function getId(): ?int { return $this->id; }
+    /** Liefert die Mandanten-ID. */
     public function getClientid(): int { return $this->clientid; }
+    /** Liefert das Lehrer-Konto (leer = gilt für alle Lehrer). */
     public function getInstructorAccountId(): ?int { return $this->instructorAccountId; }
+    /** Liefert das Datum, ab dem der Wert gilt. */
     public function getValidFrom(): \DateTimeImmutable { return $this->validFrom; }
+    /** Liefert den Nettopreis pro Minute. */
     public function getPricePerMin(): string { return $this->pricePerMin; }
+    /** Liefert den MwSt-Satz in Prozent. */
     public function getVatRate(): string { return $this->vatRate; }
+    /** Liefert die Bemerkung. */
     public function getRemark(): ?string { return $this->remark; }
+    /** Setzt die Bemerkung. */
     public function setRemark(?string $v): static { $this->remark = $v; return $this; }
 }

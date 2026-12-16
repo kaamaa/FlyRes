@@ -43,6 +43,7 @@ class TaxiRule
     #[ORM\Column(name: 'remark', type: 'string', length: 255, nullable: true)]
     private ?string $remark = null;
 
+    /** Legt eine Rollzeit-Regel ab einem Datum an, optional nur für einen Platz oder ein Flugzeug. */
     public function __construct(int $clientid, \DateTimeImmutable $validFrom, int $minutesBefore, int $minutesAfter, ?string $airportIcao = null, ?int $aircraftId = null)
     {
         $this->clientid      = $clientid;
@@ -53,13 +54,22 @@ class TaxiRule
         $this->aircraftId    = $aircraftId;
     }
 
+    /** Liefert die ID. */
     public function getId(): ?int { return $this->id; }
+    /** Liefert die Mandanten-ID. */
     public function getClientid(): int { return $this->clientid; }
+    /** Liefert das Datum, ab dem der Wert gilt. */
     public function getValidFrom(): \DateTimeImmutable { return $this->validFrom; }
+    /** Liefert die Rollminuten vor dem Start. */
     public function getMinutesBefore(): int { return $this->minutesBefore; }
+    /** Liefert die Rollminuten nach der Landung. */
     public function getMinutesAfter(): int { return $this->minutesAfter; }
+    /** Liefert den Flugplatz (ICAO-Code). */
     public function getAirportIcao(): ?string { return $this->airportIcao; }
+    /** Liefert die Flugzeug-ID (leer = alle Flugzeuge). */
     public function getAircraftId(): ?int { return $this->aircraftId; }
+    /** Liefert die Bemerkung. */
     public function getRemark(): ?string { return $this->remark; }
+    /** Setzt die Bemerkung. */
     public function setRemark(?string $v): static { $this->remark = $v; return $this; }
 }

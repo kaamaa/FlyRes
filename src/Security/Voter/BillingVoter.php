@@ -34,17 +34,20 @@ final class BillingVoter extends Voter implements ResetInterface
     /** @var array<int, bool> Mandant => Abrechnung an (je Request zwischengespeichert) */
     private array $enabled = [];
 
+    /** Bekommt Rollenprüfung und Datenbankzugriff. */
     public function __construct(
         private readonly AccessDecisionManagerInterface $decisions,
         private readonly EntityManagerInterface $em,
     ) {
     }
 
+    /** Zuständig nur für die Rechte BILLING und BILLING_SETUP. */
     protected function supports(string $attribute, mixed $subject): bool
     {
         return $attribute === self::BILLING || $attribute === self::BILLING_SETUP;
     }
 
+    /** Entscheidet: System-Admin nötig; für BILLING muss zusätzlich die Abrechnung des eigenen Mandanten eingeschaltet sein. */
     protected function voteOnAttribute(string $attribute, mixed $subject, TokenInterface $token, ?Vote $vote = null): bool
     {
         $user = $token->getUser();
@@ -70,6 +73,7 @@ final class BillingVoter extends Voter implements ResetInterface
         $this->enabled = [];
     }
 
+    /** Liefert, ob die Abrechnung für den Mandanten eingeschaltet ist (je Request zwischengespeichert). */
     public function isEnabled(int $clientid): bool
     {
         return $this->enabled[$clientid] ??= (bool) $this->em->find(ClientBilling::class, $clientid)?->isEnabled();

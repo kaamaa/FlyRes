@@ -24,6 +24,9 @@ Arbeit an modernen Seiten dort nachsehen.
 
 ## Arbeitsweise
 
+- **Code-Dokumentation (verbindlich):** Jede Funktion/Methode bekommt einen kurzen Kommentar auf **Deutsch**,
+  was sie macht – kurz, präzise, auf den Punkt (bei einfachen Gettern/Settern eine Zeile `/** Liefert … */`).
+  Jede Klasse bekommt oben einen kurzen Kommentar zu ihrem Zweck. Gilt für PHP, Tests, JS/Vue und Skripte.
 - Twig-Änderungen mit `php bin/console lint:twig <datei>` prüfen; danach
   `php bin/console cache:clear --env=dev`.
 - PHP-Lint: `php -l <datei>`.

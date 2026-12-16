@@ -25,6 +25,7 @@ use Doctrine\DBAL\Exception\UniqueConstraintViolationException;
  */
 final class BillingMasterDataTest extends DatabaseTestCase
 {
+    /** Alle Stammdaten speichern und unverändert wieder lesen. */
     public function testAllMasterDataRoundTrip(): void
     {
         $t        = $this->createTenant();
@@ -83,6 +84,7 @@ final class BillingMasterDataTest extends DatabaseTestCase
         self::assertSame('Fluglehrer', $c->getPriceGroup()?->getName());
     }
 
+    /** Beim Ändern werden Zeitpunkt und Bearbeiter gesetzt, die Anlage bleibt. */
     public function testAuditFieldsOnUpdate(): void
     {
         $t = $this->createTenant();
@@ -97,6 +99,7 @@ final class BillingMasterDataTest extends DatabaseTestCase
         self::assertSame('test', $g->getCreatedBy());
     }
 
+    /** Kundennummer ist je Mandant eindeutig, in verschiedenen Mandanten erlaubt. */
     public function testCustomerNumberUniquePerTenant(): void
     {
         $a = $this->createTenant('A');
@@ -110,6 +113,7 @@ final class BillingMasterDataTest extends DatabaseTestCase
         $this->persistAll((new AccountBilling($this->createUser($a, 'drei')->getId(), $a->getId()))->setCustomerNumber('1001'));
     }
 
+    /** Preis für ein nicht vorhandenes Flugzeug wird von der Datenbank abgelehnt. */
     public function testRateNeedsExistingAircraft(): void
     {
         $t = $this->createTenant();
@@ -117,6 +121,7 @@ final class BillingMasterDataTest extends DatabaseTestCase
         $this->persistAll(new AircraftRate($t->getId(), 999999, null, BillingConst::RATE_CHARTER, new \DateTimeImmutable(), '1.00000'));
     }
 
+    /** Konto nimmt die verlängerten Namen und Mail-Adressen auf. */
     public function testLongerAccountFields(): void
     {
         $t = $this->createTenant();
@@ -132,6 +137,7 @@ final class BillingMasterDataTest extends DatabaseTestCase
         self::assertSame(252, mb_strlen($r->getEmail()));
     }
 
+    /** MTOW und Lärmschutzklasse am Flugzeug werden gespeichert. */
     public function testAircraftWeightAndNoiseClass(): void
     {
         $t = $this->createTenant();
@@ -145,6 +151,7 @@ final class BillingMasterDataTest extends DatabaseTestCase
         self::assertSame('Kap. 10', $r->getNoiseClass());
     }
 
+    /** Speichert mehrere Entities auf einmal (Bearbeiter "test"). */
     private function persistAll(object ...$entities): void
     {
         foreach ($entities as $e) {

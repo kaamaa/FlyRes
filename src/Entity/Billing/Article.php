@@ -39,6 +39,7 @@ class Article
     #[ORM\Column(name: 'active', type: 'boolean', options: ['default' => 1])]
     private bool $active = true;
 
+    /** Legt einen Artikel mit Kürzel und Namen an. */
     public function __construct(int $clientid, string $code, string $name)
     {
         $this->clientid = $clientid;
@@ -46,16 +47,28 @@ class Article
         $this->name     = $name;
     }
 
+    /** Liefert die ID. */
     public function getId(): ?int { return $this->id; }
+    /** Liefert die Mandanten-ID. */
     public function getClientid(): int { return $this->clientid; }
+    /** Liefert das Kürzel. */
     public function getCode(): string { return $this->code; }
+    /** Setzt das Kürzel. */
     public function setCode(string $v): static { $this->code = $v; return $this; }
+    /** Liefert den Namen. */
     public function getName(): string { return $this->name; }
+    /** Setzt den Namen. */
     public function setName(string $v): static { $this->name = $v; return $this; }
+    /** Liefert die Einheit (Stk., Std., Liter …). */
     public function getUnit(): string { return $this->unit; }
+    /** Setzt die Einheit (Stk., Std., Liter …). */
     public function setUnit(string $v): static { $this->unit = $v; return $this; }
+    /** Liefert die Artikelgruppe. */
     public function getGroupName(): ?string { return $this->groupName; }
+    /** Setzt die Artikelgruppe. */
     public function setGroupName(?string $v): static { $this->groupName = $v; return $this; }
+    /** Liefert, ob der Eintrag aktiv ist. */
     public function isActive(): bool { return $this->active; }
+    /** Legt fest, ob der Eintrag aktiv ist. */
     public function setActive(bool $v): static { $this->active = $v; return $this; }
 }

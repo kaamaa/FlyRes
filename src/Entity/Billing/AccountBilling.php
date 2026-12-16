@@ -80,48 +80,87 @@ class AccountBilling
     #[ORM\Column(name: 'fsm_customer_number', type: 'string', length: 6, nullable: true)]
     private ?string $fsmCustomerNumber = null;
 
+    /** Legt die Kundendaten zu einem Nutzerkonto an. */
     public function __construct(int $accountId, int $clientid)
     {
         $this->accountId = $accountId;
         $this->clientid  = $clientid;
     }
 
+    /** Liefert die ID des Nutzerkontos. */
     public function getAccountId(): int { return $this->accountId; }
+    /** Liefert die Mandanten-ID. */
     public function getClientid(): int { return $this->clientid; }
+    /** Liefert die Kundennummer. */
     public function getCustomerNumber(): ?string { return $this->customerNumber; }
+    /** Setzt die Kundennummer. */
     public function setCustomerNumber(?string $v): static { $this->customerNumber = $v; return $this; }
+    /** Liefert die Zugangsart (pilot/portal/keiner). */
     public function getAccessType(): string { return $this->accessType; }
+    /** Setzt die Zugangsart (pilot/portal/keiner). */
     public function setAccessType(string $v): static { $this->accessType = BillingConst::assertIn($v, BillingConst::ACCESS_TYPES, 'access_type'); return $this; }
+    /** Liefert die Anrede. */
     public function getSalutation(): ?string { return $this->salutation; }
+    /** Setzt die Anrede. */
     public function setSalutation(?string $v): static { $this->salutation = $v; return $this; }
+    /** Liefert den Titel (z. B. Dr.). */
     public function getTitle(): ?string { return $this->title; }
+    /** Setzt den Titel (z. B. Dr.). */
     public function setTitle(?string $v): static { $this->title = $v; return $this; }
+    /** Liefert die Firma. */
     public function getCompany(): ?string { return $this->company; }
+    /** Setzt die Firma. */
     public function setCompany(?string $v): static { $this->company = $v; return $this; }
+    /** Liefert die Straße. */
     public function getStreet(): ?string { return $this->street; }
+    /** Setzt die Straße. */
     public function setStreet(?string $v): static { $this->street = $v; return $this; }
+    /** Liefert die PLZ. */
     public function getZip(): ?string { return $this->zip; }
+    /** Setzt die PLZ. */
     public function setZip(?string $v): static { $this->zip = $v; return $this; }
+    /** Liefert den Ort. */
     public function getCity(): ?string { return $this->city; }
+    /** Setzt den Ort. */
     public function setCity(?string $v): static { $this->city = $v; return $this; }
+    /** Liefert das Land (ISO-Code). */
     public function getCountry(): ?string { return $this->country; }
+    /** Setzt das Land (ISO-Code). */
     public function setCountry(?string $v): static { $this->country = $v === null ? null : strtoupper($v); return $this; }
+    /** Liefert das Geburtsdatum. */
     public function getBirthDate(): ?\DateTimeImmutable { return $this->birthDate; }
+    /** Setzt das Geburtsdatum. */
     public function setBirthDate(?\DateTimeImmutable $v): static { $this->birthDate = $v; return $this; }
+    /** Liefert den Geburtsort. */
     public function getBirthPlace(): ?string { return $this->birthPlace; }
+    /** Setzt den Geburtsort. */
     public function setBirthPlace(?string $v): static { $this->birthPlace = $v; return $this; }
+    /** Liefert die USt-IdNr.. */
     public function getVatId(): ?string { return $this->vatId; }
+    /** Setzt die USt-IdNr.. */
     public function setVatId(?string $v): static { $this->vatId = $v; return $this; }
+    /** Liefert die Preisgruppe (leer = Standard). */
     public function getPriceGroup(): ?PriceGroup { return $this->priceGroup; }
+    /** Setzt die Preisgruppe (leer = Standard). */
     public function setPriceGroup(?PriceGroup $v): static { $this->priceGroup = $v; return $this; }
+    /** Liefert den Kundenrabatt in Prozent. */
     public function getDiscountPct(): string { return $this->discountPct; }
+    /** Setzt den Kundenrabatt in Prozent. */
     public function setDiscountPct(string $v): static { $this->discountPct = $v; return $this; }
+    /** Liefert, ob die Rechnung zusätzlich per Mail verschickt wird. */
     public function isInvoiceByMail(): bool { return $this->invoiceByMail; }
+    /** Legt fest, ob die Rechnung zusätzlich per Mail verschickt wird. */
     public function setInvoiceByMail(bool $v): static { $this->invoiceByMail = $v; return $this; }
+    /** Liefert, ob der Kunde Sammelrechnungen bekommt. */
     public function isCollectiveInvoice(): bool { return $this->collectiveInvoice; }
+    /** Legt fest, ob der Kunde Sammelrechnungen bekommt. */
     public function setCollectiveInvoice(bool $v): static { $this->collectiveInvoice = $v; return $this; }
+    /** Liefert die Bemerkung. */
     public function getRemark(): ?string { return $this->remark; }
+    /** Setzt die Bemerkung. */
     public function setRemark(?string $v): static { $this->remark = $v; return $this; }
+    /** Liefert die alte FSM-Kundennummer (Herkunft beim Import). */
     public function getFsmCustomerNumber(): ?string { return $this->fsmCustomerNumber; }
+    /** Setzt die alte FSM-Kundennummer (Herkunft beim Import). */
     public function setFsmCustomerNumber(?string $v): static { $this->fsmCustomerNumber = $v; return $this; }
 }

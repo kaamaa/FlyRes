@@ -24,20 +24,26 @@ trait BillingAuditTrait
     private ?string $updatedBy = null;
 
     #[ORM\PrePersist]
+    /** Setzt beim ersten Speichern den Zeitpunkt der Anlage. */
     public function onPrePersist(): void
     {
         $this->createdAt ??= new \DateTimeImmutable();
     }
 
     #[ORM\PreUpdate]
+    /** Setzt bei jeder Änderung den Zeitpunkt der letzten Änderung. */
     public function onPreUpdate(): void
     {
         $this->updatedAt = new \DateTimeImmutable();
     }
 
+    /** Liefert den Zeitpunkt der Anlage. */
     public function getCreatedAt(): \DateTimeImmutable { return $this->createdAt; }
+    /** Liefert den Benutzernamen des Anlegers. */
     public function getCreatedBy(): ?string { return $this->createdBy; }
+    /** Liefert den Zeitpunkt der letzten Änderung. */
     public function getUpdatedAt(): ?\DateTimeImmutable { return $this->updatedAt; }
+    /** Liefert den Benutzernamen des letzten Bearbeiters. */
     public function getUpdatedBy(): ?string { return $this->updatedBy; }
 
     /** Benutzername des Bearbeiters; beim Anlegen "created_by", danach "updated_by". */

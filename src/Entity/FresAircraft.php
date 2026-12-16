@@ -80,9 +80,13 @@ class FresAircraft
     #[ORM\Column(name: 'noise_class', type: 'string', length: 10, nullable: true)]
     private ?string $noiseClass = null;
 
+    /** Liefert das Höchstabfluggewicht (MTOW) in kg. */
     public function getMtowKg(): ?int { return $this->mtowKg; }
+    /** Setzt das Höchstabfluggewicht (MTOW) in kg. */
     public function setMtowKg(?int $v): static { $this->mtowKg = $v; return $this; }
+    /** Liefert die Lärmschutzklasse. */
     public function getNoiseClass(): ?string { return $this->noiseClass; }
+    /** Setzt die Lärmschutzklasse (leer = keine). */
     public function setNoiseClass(?string $v): static { $this->noiseClass = $v === '' ? null : $v; return $this; }
 
 

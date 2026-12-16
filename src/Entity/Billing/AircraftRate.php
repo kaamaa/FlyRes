@@ -51,6 +51,7 @@ class AircraftRate
     #[ORM\Column(name: 'remark', type: 'string', length: 255, nullable: true)]
     private ?string $remark = null;
 
+    /** Legt einen Flugzeugpreis ab einem Datum an; prüft die Preisart. */
     public function __construct(int $clientid, int $aircraftId, ?PriceGroup $group, string $rateKind, \DateTimeImmutable $validFrom, string $pricePerMin, string $vatRate = '19.00')
     {
         $this->clientid    = $clientid;
@@ -62,16 +63,28 @@ class AircraftRate
         $this->vatRate     = $vatRate;
     }
 
+    /** Liefert die ID. */
     public function getId(): ?int { return $this->id; }
+    /** Liefert die Mandanten-ID. */
     public function getClientid(): int { return $this->clientid; }
+    /** Liefert die Flugzeug-ID (leer = alle Flugzeuge). */
     public function getAircraftId(): int { return $this->aircraftId; }
+    /** Liefert die Preisgruppe (leer = Standard). */
     public function getPriceGroup(): ?PriceGroup { return $this->priceGroup; }
+    /** Liefert die Preisart (charter/school, bei Flugarten auch none). */
     public function getRateKind(): string { return $this->rateKind; }
+    /** Liefert das Datum, ab dem der Wert gilt. */
     public function getValidFrom(): \DateTimeImmutable { return $this->validFrom; }
+    /** Liefert den Nettopreis pro Minute. */
     public function getPricePerMin(): string { return $this->pricePerMin; }
+    /** Liefert den MwSt-Satz in Prozent. */
     public function getVatRate(): string { return $this->vatRate; }
+    /** Liefert die Abrechnungsgrundlage (Block- oder Flugzeit). */
     public function getBillingBasis(): string { return $this->billingBasis; }
+    /** Setzt die Abrechnungsgrundlage (Block- oder Flugzeit). */
     public function setBillingBasis(string $v): static { $this->billingBasis = BillingConst::assertIn($v, BillingConst::BILLING_BASES, 'billing_basis'); return $this; }
+    /** Liefert die Bemerkung. */
     public function getRemark(): ?string { return $this->remark; }
+    /** Setzt die Bemerkung. */
     public function setRemark(?string $v): static { $this->remark = $v; return $this; }
 }

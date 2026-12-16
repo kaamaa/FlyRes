@@ -33,18 +33,27 @@ class PriceGroup
     #[ORM\Column(name: 'active', type: 'boolean', options: ['default' => 1])]
     private bool $active = true;
 
+    /** Legt eine Preisgruppe mit Namen an. */
     public function __construct(int $clientid, string $name)
     {
         $this->clientid = $clientid;
         $this->name     = $name;
     }
 
+    /** Liefert die ID. */
     public function getId(): ?int { return $this->id; }
+    /** Liefert die Mandanten-ID. */
     public function getClientid(): int { return $this->clientid; }
+    /** Liefert den Namen. */
     public function getName(): string { return $this->name; }
+    /** Setzt den Namen. */
     public function setName(string $v): static { $this->name = $v; return $this; }
+    /** Liefert die Sortierreihenfolge. */
     public function getSort(): int { return $this->sort; }
+    /** Setzt die Sortierreihenfolge. */
     public function setSort(int $v): static { $this->sort = $v; return $this; }
+    /** Liefert, ob der Eintrag aktiv ist. */
     public function isActive(): bool { return $this->active; }
+    /** Legt fest, ob der Eintrag aktiv ist. */
     public function setActive(bool $v): static { $this->active = $v; return $this; }
 }

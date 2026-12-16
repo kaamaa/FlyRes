@@ -31,6 +31,7 @@ final class BillingConst
     public const PRICE_GROSS = 'brutto';
     public const PRICE_BASES = [self::PRICE_NET, self::PRICE_GROSS];
 
+    /** Prüft, ob ein Wert erlaubt ist, und gibt ihn zurück; sonst Fehler. */
     public static function assertIn(string $value, array $allowed, string $field): string
     {
         if (!in_array($value, $allowed, true)) {
@@ -52,5 +53,6 @@ final class BillingConst
         return implode('', $set);
     }
 
+    /** Keine Instanzen – nur Konstanten und Hilfsfunktionen. */
     private function __construct() {}
 }

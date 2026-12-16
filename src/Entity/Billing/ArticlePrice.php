@@ -42,6 +42,7 @@ class ArticlePrice
     #[ORM\Column(name: 'vat_rate', type: 'decimal', precision: 5, scale: 2, options: ['default' => '19.00'])]
     private string $vatRate = '19.00';
 
+    /** Legt einen neuen Artikelpreis ab einem Datum an; der Mandant kommt vom Artikel. */
     public function __construct(Article $article, ?PriceGroup $group, \DateTimeImmutable $validFrom, string $priceNet, string $vatRate = '19.00')
     {
         $this->clientid   = $article->getClientid();
@@ -52,11 +53,18 @@ class ArticlePrice
         $this->vatRate    = $vatRate;
     }
 
+    /** Liefert die ID. */
     public function getId(): ?int { return $this->id; }
+    /** Liefert die Mandanten-ID. */
     public function getClientid(): int { return $this->clientid; }
+    /** Liefert den Artikel. */
     public function getArticle(): Article { return $this->article; }
+    /** Liefert die Preisgruppe (leer = Standard). */
     public function getPriceGroup(): ?PriceGroup { return $this->priceGroup; }
+    /** Liefert das Datum, ab dem der Wert gilt. */
     public function getValidFrom(): \DateTimeImmutable { return $this->validFrom; }
+    /** Liefert den Nettopreis. */
     public function getPriceNet(): string { return $this->priceNet; }
+    /** Liefert den MwSt-Satz in Prozent. */
     public function getVatRate(): string { return $this->vatRate; }
 }

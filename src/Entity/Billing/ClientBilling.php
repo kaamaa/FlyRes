@@ -71,44 +71,80 @@ class ClientBilling
     #[ORM\Column(name: 'footer_text', type: 'text', nullable: true)]
     private ?string $footerText = null;
 
+    /** Legt die Abrechnungs-Einstellungen für einen Mandanten an (zunächst ausgeschaltet). */
     public function __construct(int $clientid)
     {
         $this->clientid = $clientid;
     }
 
+    /** Liefert die Mandanten-ID. */
     public function getClientid(): int { return $this->clientid; }
+    /** Liefert, ob die Abrechnung für den Mandanten eingeschaltet ist. */
     public function isEnabled(): bool { return $this->enabled; }
+    /** Legt fest, ob die Abrechnung für den Mandanten eingeschaltet ist. */
     public function setEnabled(bool $v): static { $this->enabled = $v; return $this; }
+    /** Liefert den Namen des Absenders. */
     public function getSenderName(): ?string { return $this->senderName; }
+    /** Setzt den Namen des Absenders. */
     public function setSenderName(?string $v): static { $this->senderName = $v; return $this; }
+    /** Liefert die Straße des Absenders. */
     public function getSenderStreet(): ?string { return $this->senderStreet; }
+    /** Setzt die Straße des Absenders. */
     public function setSenderStreet(?string $v): static { $this->senderStreet = $v; return $this; }
+    /** Liefert die PLZ des Absenders. */
     public function getSenderZip(): ?string { return $this->senderZip; }
+    /** Setzt die PLZ des Absenders. */
     public function setSenderZip(?string $v): static { $this->senderZip = $v; return $this; }
+    /** Liefert den Ort des Absenders. */
     public function getSenderCity(): ?string { return $this->senderCity; }
+    /** Setzt den Ort des Absenders. */
     public function setSenderCity(?string $v): static { $this->senderCity = $v; return $this; }
+    /** Liefert das Land des Absenders (ISO-Code). */
     public function getSenderCountry(): string { return $this->senderCountry; }
+    /** Setzt das Land des Absenders (ISO-Code). */
     public function setSenderCountry(string $v): static { $this->senderCountry = strtoupper($v); return $this; }
+    /** Liefert die Mail-Adresse des Absenders. */
     public function getSenderEmail(): ?string { return $this->senderEmail; }
+    /** Setzt die Mail-Adresse des Absenders. */
     public function setSenderEmail(?string $v): static { $this->senderEmail = $v; return $this; }
+    /** Liefert die Telefonnummer des Absenders. */
     public function getSenderPhone(): ?string { return $this->senderPhone; }
+    /** Setzt die Telefonnummer des Absenders. */
     public function setSenderPhone(?string $v): static { $this->senderPhone = $v; return $this; }
+    /** Liefert die USt-IdNr.. */
     public function getVatId(): ?string { return $this->vatId; }
+    /** Setzt die USt-IdNr.. */
     public function setVatId(?string $v): static { $this->vatId = $v; return $this; }
+    /** Liefert die Steuernummer. */
     public function getTaxNumber(): ?string { return $this->taxNumber; }
+    /** Setzt die Steuernummer. */
     public function setTaxNumber(?string $v): static { $this->taxNumber = $v; return $this; }
+    /** Liefert den Namen der Bank. */
     public function getBankName(): ?string { return $this->bankName; }
+    /** Setzt den Namen der Bank. */
     public function setBankName(?string $v): static { $this->bankName = $v; return $this; }
+    /** Liefert die IBAN (ohne Leerzeichen, Großbuchstaben). */
     public function getIban(): ?string { return $this->iban; }
+    /** Setzt die IBAN (ohne Leerzeichen, Großbuchstaben). */
     public function setIban(?string $v): static { $this->iban = $v === null ? null : strtoupper(str_replace(' ', '', $v)); return $this; }
+    /** Liefert die BIC. */
     public function getBic(): ?string { return $this->bic; }
+    /** Setzt die BIC. */
     public function setBic(?string $v): static { $this->bic = $v === null ? null : strtoupper(trim($v)); return $this; }
+    /** Liefert das Zahlungsziel in Tagen. */
     public function getPaymentTermsDays(): int { return $this->paymentTermsDays; }
+    /** Setzt das Zahlungsziel in Tagen. */
     public function setPaymentTermsDays(int $v): static { $this->paymentTermsDays = $v; return $this; }
+    /** Liefert das Format der Rechnungsnummer. */
     public function getNumberFormat(): string { return $this->numberFormat; }
+    /** Setzt das Format der Rechnungsnummer. */
     public function setNumberFormat(string $v): static { $this->numberFormat = $v; return $this; }
+    /** Liefert den Standard-MwSt-Satz in Prozent. */
     public function getDefaultVatRate(): string { return $this->defaultVatRate; }
+    /** Setzt den Standard-MwSt-Satz in Prozent. */
     public function setDefaultVatRate(string $v): static { $this->defaultVatRate = $v; return $this; }
+    /** Liefert den Fußtext der Rechnung. */
     public function getFooterText(): ?string { return $this->footerText; }
+    /** Setzt den Fußtext der Rechnung. */
     public function setFooterText(?string $v): static { $this->footerText = $v; return $this; }
 }

@@ -74,6 +74,7 @@ class LandingFeeRule
     #[ORM\Column(name: 'remark', type: 'string', length: 255, nullable: true)]
     private ?string $remark = null;
 
+    /** Legt eine Landegebühr-Regel für einen Platz ab einem Datum an; weitere Bedingungen per Setter. */
     public function __construct(int $clientid, string $airportIcao, \DateTimeImmutable $validFrom, string $price)
     {
         $this->clientid    = $clientid;
@@ -82,31 +83,58 @@ class LandingFeeRule
         $this->price       = $price;
     }
 
+    /** Liefert die ID. */
     public function getId(): ?int { return $this->id; }
+    /** Liefert die Mandanten-ID. */
     public function getClientid(): int { return $this->clientid; }
+    /** Liefert den Flugplatz (ICAO-Code). */
     public function getAirportIcao(): string { return $this->airportIcao; }
+    /** Liefert die Flugzeug-ID (leer = alle Flugzeuge). */
     public function getAircraftId(): ?int { return $this->aircraftId; }
+    /** Setzt die Flugzeug-ID (leer = alle Flugzeuge). */
     public function setAircraftId(?int $v): static { $this->aircraftId = $v; return $this; }
+    /** Liefert das Mindestgewicht (MTOW, kg) der Regel. */
     public function getMtowFrom(): ?int { return $this->mtowFrom; }
+    /** Liefert das Höchstgewicht (MTOW, kg) der Regel. */
     public function getMtowTo(): ?int { return $this->mtowTo; }
+    /** Setzt die Gewichtsklasse (MTOW von/bis in kg, leer = offen). */
     public function setMtowRange(?int $from, ?int $to): static { $this->mtowFrom = $from; $this->mtowTo = $to; return $this; }
+    /** Liefert die Lärmschutzklasse. */
     public function getNoiseClass(): ?string { return $this->noiseClass; }
+    /** Setzt die Lärmschutzklasse. */
     public function setNoiseClass(?string $v): static { $this->noiseClass = $v; return $this; }
+    /** Liefert die Preisart (charter/school, bei Flugarten auch none). */
     public function getRateKind(): ?string { return $this->rateKind; }
+    /** Setzt die Preisart (charter/school, bei Flugarten auch none). */
     public function setRateKind(?string $v): static { $this->rateKind = $v === null ? null : BillingConst::assertIn($v, BillingConst::RATE_KINDS, 'rate_kind'); return $this; }
+    /** Liefert die Wochentage als Ziffern 1 (Mo) bis 7 (So). */
     public function getWeekdays(): string { return $this->weekdays; }
+    /** Setzt die Wochentage als Ziffern 1 (Mo) bis 7 (So). */
     public function setWeekdays(string $v): static { $this->weekdays = BillingConst::normalizeWeekdays($v); return $this; }
+    /** Liefert die Uhrzeit, ab der die Regel gilt. */
     public function getTimeFrom(): ?\DateTimeImmutable { return $this->timeFrom; }
+    /** Liefert die Uhrzeit, bis zu der die Regel gilt. */
     public function getTimeTo(): ?\DateTimeImmutable { return $this->timeTo; }
+    /** Setzt das Zeitfenster (von/bis, leer = ganztägig). */
     public function setTimeRange(?\DateTimeImmutable $from, ?\DateTimeImmutable $to): static { $this->timeFrom = $from; $this->timeTo = $to; return $this; }
+    /** Liefert das Datum, ab dem der Wert gilt. */
     public function getValidFrom(): \DateTimeImmutable { return $this->validFrom; }
+    /** Liefert den letzten Tag der Gültigkeit (leer = unbegrenzt). */
     public function getValidTo(): ?\DateTimeImmutable { return $this->validTo; }
+    /** Setzt den letzten Tag der Gültigkeit (leer = unbegrenzt). */
     public function setValidTo(?\DateTimeImmutable $v): static { $this->validTo = $v; return $this; }
+    /** Liefert die Gebühr je Landung. */
     public function getPrice(): string { return $this->price; }
+    /** Liefert ob die Gebühr netto oder brutto erfasst ist. */
     public function getPriceBasis(): string { return $this->priceBasis; }
+    /** Setzt ob die Gebühr netto oder brutto erfasst ist. */
     public function setPriceBasis(string $v): static { $this->priceBasis = BillingConst::assertIn($v, BillingConst::PRICE_BASES, 'price_basis'); return $this; }
+    /** Liefert den MwSt-Satz in Prozent. */
     public function getVatRate(): string { return $this->vatRate; }
+    /** Setzt den MwSt-Satz in Prozent. */
     public function setVatRate(string $v): static { $this->vatRate = $v; return $this; }
+    /** Liefert die Bemerkung. */
     public function getRemark(): ?string { return $this->remark; }
+    /** Setzt die Bemerkung. */
     public function setRemark(?string $v): static { $this->remark = $v; return $this; }
 }
