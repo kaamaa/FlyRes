@@ -103,6 +103,8 @@ final class BillingFlightLogController extends AbstractController
             $items = self::mergePosted($items, $posted, $postedNoFlight);
         }
 
+        $accounts = $this->log->accounts($cid);
+
         return $this->render('modern/billing/flightlog.html.twig', [
             'enabled'   => $this->voter->isEnabled($cid),
             'aircraft'  => $aircraft,
@@ -112,7 +114,9 @@ final class BillingFlightLogController extends AbstractController
             'next'      => $month->modify('+1 month'),
             'items'     => $items,
             'types'     => $this->log->typesById($cid),
-            'accounts'  => $this->log->accounts($cid),
+            'accounts'  => $accounts,
+            'accountList' => array_map(static fn ($id, $n) => [(string) $id, $n], array_keys($accounts), $accounts),
+            'instructors' => array_intersect_key($accounts, $this->data->instructors($cid)),
             'reasons'   => FlightLog::NO_FLIGHT_REASONS,
             'errors'    => $errors,
             'stats'     => ['flights' => $flights, 'block' => $block, 'open' => $open, 'bookings' => $booked, 'done' => $booked - $open],

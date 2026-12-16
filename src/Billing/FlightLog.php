@@ -305,7 +305,7 @@ final class FlightLog
             return 'Bitte wähle den Piloten.';
         }
         $instructor = (int) ($r['instructor'] ?? 0) ?: null;
-        $invoice    = (int) ($r['invoice'] ?? 0) ?: null;
+        $invoice    = (int) ($r['invoice'] ?? 0) ?: null;   // „Rechnung an" ist in der Seite nicht mehr vorgesehen (Pilot zahlt selbst)
         if (($instructor && !isset($accounts[$instructor])) || ($invoice && !isset($accounts[$invoice]))) {
             return 'Lehrer oder „Rechnung an" ist unbekannt.';
         }

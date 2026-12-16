@@ -74,7 +74,12 @@ final class FlightLogPagesTest extends DatabaseTestCase
         self::assertStringContainsString('name="noflight[' . $this->booking . ']"', $html);
         self::assertStringContainsString('<b>1 offen</b>', $html);
         self::assertStringContainsString('fl-pill amber">Vorschlag', $html);
-        self::assertMatchesRegularExpression('/name="rows\[0\]\[pilot\]".*?<option value="' . $this->pilot->getId() . '" selected/s', $html);
+        self::assertStringContainsString('name="rows[0][pilot]" value="' . $this->pilot->getId() . '"', $html);
+        self::assertStringContainsString('value="Test, Pilot"', $html, 'Name steht im Suchfeld');
+        self::assertStringNotContainsString('[invoice]', $html, 'kein Feld „Rechnung an"');
+        preg_match('/name="rows\[0\]\[instructor\]".*?<\/select>/s', $html, $sel);
+        self::assertStringContainsString('value="' . $this->fi->getId() . '"', $sel[0]);
+        self::assertStringNotContainsString('value="' . $this->pilot->getId() . '"', $sel[0], 'nur Fluglehrer in der Lehrer-Auswahl');
         self::assertMatchesRegularExpression('/name="rows\[0\]\[instructor\]".*?<option value="' . $this->fi->getId() . '" selected/s', $html);
         self::assertMatchesRegularExpression('/name="rows\[0\]\[type\]".*?<option value="' . $this->school->getId() . '" selected/s', $html);
     }
