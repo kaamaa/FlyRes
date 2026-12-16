@@ -19,7 +19,8 @@ use Symfony\Component\Console\Style\SymfonyStyle;
  * Lädt Landegebühr-Regeln je Platz aus einer JSON-Datei (Entgeltordnung, z. B. data/landegebuehren/2026.json).
  * Bisherige Regeln des Platzes, die aus FSM oder dem Samstagsregel-Befehl stammen, enden am Vortag des neuen
  * „gültig ab"; solche, die erst ab diesem Tag beginnen würden, werden entfernt (sonst hätten sie als
- * flugzeugbezogene Regeln Vorrang). Von Hand angelegte Regeln bleiben unberührt und werden gemeldet.
+ * flugzeugbezogene Regeln Vorrang). Regeln einer früheren Fassung derselben Ordnung (gleicher Platz und „gültig ab"),
+ * die nicht mehr in der Datei stehen, werden entfernt. Von Hand angelegte Regeln bleiben unberührt und werden gemeldet.
  * Ohne --uebernehmen nur Anzeige. Wiederholbar: gleiche Regeln werden übersprungen.
  */
 #[AsCommand(name: 'app:abrechnung:landegebuehren-laden', description: 'Landegebuehr-Regeln nach Entgeltordnung aus JSON laden')]
@@ -79,6 +80,7 @@ final class LandingFeeLoadCommand extends Command
             $basis  = $p['basis'] ?? BillingConst::PRICE_NET;
             $remark = mb_substr('Entgeltordnung: ' . $p['quelle'], 0, 255);
             $existing = $this->data->landingFeeRules($cid, $icao);
+            $matched  = [];
 
             foreach ($p['regeln'] as $i => $r) {
                 $acId  = null;
@@ -102,6 +104,9 @@ final class LandingFeeLoadCommand extends Command
                     && $x->getWeekdays() === BillingConst::normalizeWeekdays($r['tage']) && $x->getTimeTo()?->format('H:i') === $to?->format('H:i'));
                 if ($same) {
                     $skip[] = $icao;
+                    foreach ($same as $x) {
+                        $matched[$x->getId()] = true;
+                    }
                     continue;
                 }
                 $rule = new LandingFeeRule($cid, $icao, $from, number_format((float) $r['preis'], 2, '.', ''));
@@ -113,6 +118,10 @@ final class LandingFeeLoadCommand extends Command
 
             foreach ($existing as $x) {
                 if (str_starts_with((string) $x->getRemark(), 'Entgeltordnung: ')) {
+                    // Regel aus einer früheren Fassung derselben Ordnung, die nicht mehr in der Datei steht
+                    if ($x->getValidFrom() == $from && !isset($matched[$x->getId()])) {
+                        $drop[] = $x;
+                    }
                     continue;
                 }
                 $replaceable = (bool) array_filter(self::REPLACEABLE, static fn ($s) => str_starts_with((string) $x->getRemark(), $s));

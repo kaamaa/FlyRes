@@ -55,6 +55,17 @@ final class LandingFeeLoadTest extends DatabaseTestCase
         $cmd->execute($args);
         self::assertStringContainsString('0 Regeln angelegt', $cmd->getDisplay());
 
+        // geänderte Fassung: Flugzeug-Ausnahme entfällt -> wird entfernt, Rest bleibt
+        $def = json_decode((string) file_get_contents($file), true);
+        array_pop($def['plaetze'][0]['regeln']);
+        file_put_contents($file, json_encode($def));
+        $cmd->execute($args);
+        self::assertStringContainsString('0 Regeln angelegt, 0 alte beendet, 1 alte entfernt', $cmd->getDisplay());
+        self::assertSame(3, (int) $this->em->getConnection()->fetchOne("SELECT COUNT(*) FROM fres_landing_fee_rule WHERE clientid = ? AND remark LIKE 'Entgeltordnung:%'", [$cid]));
+        $def['plaetze'][0]['regeln'][] = ['flugzeug' => 'D-MBBB', 'art' => null, 'tage' => '1234567', 'preis' => '7.00'];
+        file_put_contents($file, json_encode($def));
+        $cmd->execute($args);
+
         $conn = $this->em->getConnection();
         self::assertSame('2026-01-31', $conn->fetchOne('SELECT valid_to FROM fres_landing_fee_rule WHERE id = ?', [$oldId]), 'FSM-Regel endet am Vortag');
         self::assertFalse($conn->fetchOne('SELECT id FROM fres_landing_fee_rule WHERE id = ?', [$sameId]), 'gleichzeitig beginnende Altregel entfernt');
