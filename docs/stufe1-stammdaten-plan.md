@@ -90,7 +90,7 @@ Werkzeug `tools/fsm-import/` (liest die dBASE-Dateien direkt, wiederholbar, erst
 
 | Schritt | Inhalt | Ergebnis |
 |---|---|---|
-| 1a | SQL-Skript + Entities + Voter + Tests, lokal | Tabellen da, `schema:validate` OK |
+| 1a ✓ | SQL-Skript + Entities + Voter + Tests, lokal | **erledigt 2026-12-16**: `sql/2026-12-abrechnung-stammdaten.sql`, `src/Entity/Billing/`, `src/Security/Voter/BillingVoter.php`; lokal ausgeführt, `schema:validate` OK, 182 Tests grün. Noch **nicht** auf Produktion. |
 | 1b | Seite „Abrechnung → Stammdaten": Einstellungen, Preisgruppen, Flugarten, Flugzeuge, Lehrer, Rollzeit | Preise pflegbar |
 | 1c | Landegebühr-Regeln + Testfeld, Artikel | komplett pflegbar |
 | 1d | Import Flugarten/Artikel/Rollzeit/Landegebühren; Preisstufen-Vorschlagsliste | Preise mit Historie da |

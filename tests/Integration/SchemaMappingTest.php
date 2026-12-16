@@ -35,6 +35,9 @@ final class SchemaMappingTest extends DatabaseTestCase
             'fk_booking_clientid', 'fk_booking_aircraftid', 'fk_booking_owner_user_id',
             'fk_booking_cancelled_by_user_id', 'fk_accounts_clientid', 'fk_aircraft_aircrafttype',
             'fk_userlicences_clientid',
+            // Abrechnung, Stammdaten
+            'fk_client_billing_clientid', 'fk_aircraft_rate_aircraft', 'fk_instructor_rate_account',
+            'fk_landing_fee_aircraft', 'fk_account_billing_account', 'fk_flight_type_flightpurpose',
         ] as $name) {
             self::assertContains($name, $fks);
         }

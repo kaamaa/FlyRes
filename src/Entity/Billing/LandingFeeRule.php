@@ -1,0 +1,112 @@
+<?php
+
+namespace App\Entity\Billing;
+
+use Doctrine\ORM\Mapping as ORM;
+
+/**
+ * Regel fuer die Landegebuehr an einem Platz. Je nach Platz haengt die Gebuehr ab von Flugzeug oder
+ * Gewichtsklasse (MTOW), Laermschutzklasse, Schule/Charter, Wochentag und Uhrzeit. Leere Bedingung =
+ * gilt fuer alle. Bei mehreren passenden Regeln gilt die spezifischste. Ergebnis ist immer ein Vorschlag,
+ * den die Buchhaltung aendern kann (FSM-Befund: viele Landegebuehren werden von Hand korrigiert).
+ * weekdays: Ziffern 1 (Mo) … 7 (So). valid_to: letzter gueltiger Tag oder null.
+ */
+#[ORM\Entity]
+#[ORM\Table(name: 'fres_landing_fee_rule')]
+#[ORM\Index(name: 'idx_landing_fee_lookup', columns: ['clientid', 'airport_icao', 'valid_from'])]
+#[ORM\Index(name: 'idx_landing_fee_aircraft', columns: ['aircraft_id'])]
+#[ORM\HasLifecycleCallbacks]
+class LandingFeeRule
+{
+    use BillingAuditTrait;
+
+    #[ORM\Id]
+    #[ORM\GeneratedValue(strategy: 'IDENTITY')]
+    #[ORM\Column(name: 'id', type: 'integer')]
+    private ?int $id = null;
+
+    #[ORM\Column(name: 'clientid', type: 'integer')]
+    private int $clientid;
+
+    #[ORM\Column(name: 'airport_icao', type: 'string', length: 4, options: ['fixed' => true])]
+    private string $airportIcao;
+
+    #[ORM\Column(name: 'aircraft_id', type: 'integer', nullable: true)]
+    private ?int $aircraftId = null;
+
+    #[ORM\Column(name: 'mtow_from', type: 'integer', nullable: true)]
+    private ?int $mtowFrom = null;
+
+    #[ORM\Column(name: 'mtow_to', type: 'integer', nullable: true)]
+    private ?int $mtowTo = null;
+
+    #[ORM\Column(name: 'noise_class', type: 'string', length: 10, nullable: true)]
+    private ?string $noiseClass = null;
+
+    /** charter, school oder null (beide). */
+    #[ORM\Column(name: 'rate_kind', type: 'string', length: 10, nullable: true)]
+    private ?string $rateKind = null;
+
+    #[ORM\Column(name: 'weekdays', type: 'string', length: 7, options: ['default' => '1234567'])]
+    private string $weekdays = '1234567';
+
+    #[ORM\Column(name: 'time_from', type: 'time_immutable', nullable: true)]
+    private ?\DateTimeImmutable $timeFrom = null;
+
+    #[ORM\Column(name: 'time_to', type: 'time_immutable', nullable: true)]
+    private ?\DateTimeImmutable $timeTo = null;
+
+    #[ORM\Column(name: 'valid_from', type: 'date_immutable')]
+    private \DateTimeImmutable $validFrom;
+
+    #[ORM\Column(name: 'valid_to', type: 'date_immutable', nullable: true)]
+    private ?\DateTimeImmutable $validTo = null;
+
+    #[ORM\Column(name: 'price', type: 'decimal', precision: 12, scale: 2)]
+    private string $price;
+
+    #[ORM\Column(name: 'price_basis', type: 'string', length: 6, options: ['default' => 'netto'])]
+    private string $priceBasis = BillingConst::PRICE_NET;
+
+    #[ORM\Column(name: 'vat_rate', type: 'decimal', precision: 5, scale: 2, options: ['default' => '19.00'])]
+    private string $vatRate = '19.00';
+
+    #[ORM\Column(name: 'remark', type: 'string', length: 255, nullable: true)]
+    private ?string $remark = null;
+
+    public function __construct(int $clientid, string $airportIcao, \DateTimeImmutable $validFrom, string $price)
+    {
+        $this->clientid    = $clientid;
+        $this->airportIcao = strtoupper($airportIcao);
+        $this->validFrom   = $validFrom;
+        $this->price       = $price;
+    }
+
+    public function getId(): ?int { return $this->id; }
+    public function getClientid(): int { return $this->clientid; }
+    public function getAirportIcao(): string { return $this->airportIcao; }
+    public function getAircraftId(): ?int { return $this->aircraftId; }
+    public function setAircraftId(?int $v): static { $this->aircraftId = $v; return $this; }
+    public function getMtowFrom(): ?int { return $this->mtowFrom; }
+    public function getMtowTo(): ?int { return $this->mtowTo; }
+    public function setMtowRange(?int $from, ?int $to): static { $this->mtowFrom = $from; $this->mtowTo = $to; return $this; }
+    public function getNoiseClass(): ?string { return $this->noiseClass; }
+    public function setNoiseClass(?string $v): static { $this->noiseClass = $v; return $this; }
+    public function getRateKind(): ?string { return $this->rateKind; }
+    public function setRateKind(?string $v): static { $this->rateKind = $v === null ? null : BillingConst::assertIn($v, BillingConst::RATE_KINDS, 'rate_kind'); return $this; }
+    public function getWeekdays(): string { return $this->weekdays; }
+    public function setWeekdays(string $v): static { $this->weekdays = BillingConst::normalizeWeekdays($v); return $this; }
+    public function getTimeFrom(): ?\DateTimeImmutable { return $this->timeFrom; }
+    public function getTimeTo(): ?\DateTimeImmutable { return $this->timeTo; }
+    public function setTimeRange(?\DateTimeImmutable $from, ?\DateTimeImmutable $to): static { $this->timeFrom = $from; $this->timeTo = $to; return $this; }
+    public function getValidFrom(): \DateTimeImmutable { return $this->validFrom; }
+    public function getValidTo(): ?\DateTimeImmutable { return $this->validTo; }
+    public function setValidTo(?\DateTimeImmutable $v): static { $this->validTo = $v; return $this; }
+    public function getPrice(): string { return $this->price; }
+    public function getPriceBasis(): string { return $this->priceBasis; }
+    public function setPriceBasis(string $v): static { $this->priceBasis = BillingConst::assertIn($v, BillingConst::PRICE_BASES, 'price_basis'); return $this; }
+    public function getVatRate(): string { return $this->vatRate; }
+    public function setVatRate(string $v): static { $this->vatRate = $v; return $this; }
+    public function getRemark(): ?string { return $this->remark; }
+    public function setRemark(?string $v): static { $this->remark = $v; return $this; }
+}

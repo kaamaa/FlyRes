@@ -49,13 +49,13 @@ class FresAccounts implements UserInterface, PasswordAuthenticatedUserInterface
    *
    *
    */
-  #[ORM\Column(name: 'firstname', type: 'string', length: 30, nullable: true)]
+  #[ORM\Column(name: 'firstname', type: 'string', length: 60, nullable: true)]
   private $firstname;
 
   /**
    * @var string $lastname
    */
-  #[ORM\Column(name: 'lastname', type: 'string', length: 30, nullable: true)]
+  #[ORM\Column(name: 'lastname', type: 'string', length: 80, nullable: true)]
   private $lastname;
 
   /**
@@ -73,7 +73,7 @@ class FresAccounts implements UserInterface, PasswordAuthenticatedUserInterface
   /**
    * @var string $email
    */
-  #[ORM\Column(name: 'email', type: 'string', length: 50, nullable: true)]
+  #[ORM\Column(name: 'email', type: 'string', length: 254, nullable: true)]
   private $email;
   
    #[ORM\JoinTable(name: 'FRes_user2Functions')]

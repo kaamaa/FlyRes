@@ -53,6 +53,36 @@ final class SchemaForeignKeys
         'fres_fi_availability' => ['fk_fi_availability_clientid' => ['clientid', self::CLIENT]],
         'fres_note'            => ['fk_note_clientid' => ['clientid', self::CLIENT]],
         'fres_userlicences'    => ['fk_userlicences_clientid' => ['clientid', self::CLIENT]],
+
+        // Abrechnung, Stammdaten (sql/2026-12-abrechnung-stammdaten.sql)
+        'fres_client_billing'   => ['fk_client_billing_clientid' => ['clientid', self::CLIENT]],
+        'fres_price_group'      => ['fk_price_group_clientid' => ['clientid', self::CLIENT]],
+        'fres_flight_type'      => [
+            'fk_flight_type_clientid'      => ['clientid', self::CLIENT],
+            'fk_flight_type_flightpurpose' => ['flight_purpose_id', 'FRes_flightPurpose'],
+        ],
+        'fres_aircraft_rate'    => [
+            'fk_aircraft_rate_clientid' => ['clientid', self::CLIENT],
+            'fk_aircraft_rate_aircraft' => ['aircraft_id', 'FRes_aircraft'],
+        ],
+        'fres_instructor_rate'  => [
+            'fk_instructor_rate_clientid' => ['clientid', self::CLIENT],
+            'fk_instructor_rate_account'  => ['instructor_account_id', self::ACCOUNTS],
+        ],
+        'fres_taxi_rule'        => [
+            'fk_taxi_rule_clientid' => ['clientid', self::CLIENT],
+            'fk_taxi_rule_aircraft' => ['aircraft_id', 'FRes_aircraft'],
+        ],
+        'fres_landing_fee_rule' => [
+            'fk_landing_fee_clientid' => ['clientid', self::CLIENT],
+            'fk_landing_fee_aircraft' => ['aircraft_id', 'FRes_aircraft'],
+        ],
+        'fres_article'          => ['fk_article_clientid' => ['clientid', self::CLIENT]],
+        'fres_article_price'    => ['fk_article_price_clientid' => ['clientid', self::CLIENT]],
+        'fres_account_billing'  => [
+            'fk_account_billing_account'  => ['account_id', self::ACCOUNTS],
+            'fk_account_billing_clientid' => ['clientid', self::CLIENT],
+        ],
     ];
 
     /**

@@ -72,6 +72,19 @@ class FresAircraft
     #[ORM\Column(name: 'advancebooking', type: 'integer', nullable: false, options: ['default' => 0])]
     private $advancebooking;  
 
+    /** Hoechstabfluggewicht in kg – fuer Landegebuehr-Regeln nach Gewichtsklasse (Abrechnung). */
+    #[ORM\Column(name: 'mtow_kg', type: 'integer', nullable: true)]
+    private ?int $mtowKg = null;
+
+    /** Laermschutzklasse/-zeugnis, frei (z. B. "Kap. 10", "A", "B") – fuer Landegebuehr-Regeln. */
+    #[ORM\Column(name: 'noise_class', type: 'string', length: 10, nullable: true)]
+    private ?string $noiseClass = null;
+
+    public function getMtowKg(): ?int { return $this->mtowKg; }
+    public function setMtowKg(?int $v): static { $this->mtowKg = $v; return $this; }
+    public function getNoiseClass(): ?string { return $this->noiseClass; }
+    public function setNoiseClass(?string $v): static { $this->noiseClass = $v === '' ? null : $v; return $this; }
+
 
     /**
      * Set clientid

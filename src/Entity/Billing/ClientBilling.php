@@ -1,0 +1,114 @@
+<?php
+
+namespace App\Entity\Billing;
+
+use Doctrine\ORM\Mapping as ORM;
+
+/**
+ * Abrechnung je Mandant: an/aus, Absender und Bank fuer Rechnungen, Zahlungsziel, Nummernformat.
+ * Genau eine Zeile je Mandant (Schluessel = clientid). Fehlt sie, ist die Abrechnung aus.
+ */
+#[ORM\Entity]
+#[ORM\Table(name: 'fres_client_billing')]
+#[ORM\HasLifecycleCallbacks]
+class ClientBilling
+{
+    use BillingAuditTrait;
+
+    #[ORM\Id]
+    #[ORM\Column(name: 'clientid', type: 'integer')]
+    private int $clientid;
+
+    #[ORM\Column(name: 'enabled', type: 'boolean', options: ['default' => 0])]
+    private bool $enabled = false;
+
+    #[ORM\Column(name: 'sender_name', type: 'string', length: 120, nullable: true)]
+    private ?string $senderName = null;
+
+    #[ORM\Column(name: 'sender_street', type: 'string', length: 100, nullable: true)]
+    private ?string $senderStreet = null;
+
+    #[ORM\Column(name: 'sender_zip', type: 'string', length: 10, nullable: true)]
+    private ?string $senderZip = null;
+
+    #[ORM\Column(name: 'sender_city', type: 'string', length: 60, nullable: true)]
+    private ?string $senderCity = null;
+
+    #[ORM\Column(name: 'sender_country', type: 'string', length: 2, options: ['fixed' => true, 'default' => 'DE'])]
+    private string $senderCountry = 'DE';
+
+    #[ORM\Column(name: 'sender_email', type: 'string', length: 254, nullable: true)]
+    private ?string $senderEmail = null;
+
+    #[ORM\Column(name: 'sender_phone', type: 'string', length: 40, nullable: true)]
+    private ?string $senderPhone = null;
+
+    #[ORM\Column(name: 'vat_id', type: 'string', length: 20, nullable: true)]
+    private ?string $vatId = null;
+
+    #[ORM\Column(name: 'tax_number', type: 'string', length: 30, nullable: true)]
+    private ?string $taxNumber = null;
+
+    #[ORM\Column(name: 'bank_name', type: 'string', length: 80, nullable: true)]
+    private ?string $bankName = null;
+
+    #[ORM\Column(name: 'iban', type: 'string', length: 34, nullable: true)]
+    private ?string $iban = null;
+
+    #[ORM\Column(name: 'bic', type: 'string', length: 11, nullable: true)]
+    private ?string $bic = null;
+
+    #[ORM\Column(name: 'payment_terms_days', type: 'smallint', options: ['default' => 14])]
+    private int $paymentTermsDays = 14;
+
+    /** Platzhalter {yyyy}, {yy}, {nnnn} (fortlaufend, mit Nullen), z. B. "{yy}{nnnn}" -> 260001 wie FSM. */
+    #[ORM\Column(name: 'number_format', type: 'string', length: 30, options: ['default' => '{yy}{nnnn}'])]
+    private string $numberFormat = '{yy}{nnnn}';
+
+    #[ORM\Column(name: 'default_vat_rate', type: 'decimal', precision: 5, scale: 2, options: ['default' => '19.00'])]
+    private string $defaultVatRate = '19.00';
+
+    #[ORM\Column(name: 'footer_text', type: 'text', nullable: true)]
+    private ?string $footerText = null;
+
+    public function __construct(int $clientid)
+    {
+        $this->clientid = $clientid;
+    }
+
+    public function getClientid(): int { return $this->clientid; }
+    public function isEnabled(): bool { return $this->enabled; }
+    public function setEnabled(bool $v): static { $this->enabled = $v; return $this; }
+    public function getSenderName(): ?string { return $this->senderName; }
+    public function setSenderName(?string $v): static { $this->senderName = $v; return $this; }
+    public function getSenderStreet(): ?string { return $this->senderStreet; }
+    public function setSenderStreet(?string $v): static { $this->senderStreet = $v; return $this; }
+    public function getSenderZip(): ?string { return $this->senderZip; }
+    public function setSenderZip(?string $v): static { $this->senderZip = $v; return $this; }
+    public function getSenderCity(): ?string { return $this->senderCity; }
+    public function setSenderCity(?string $v): static { $this->senderCity = $v; return $this; }
+    public function getSenderCountry(): string { return $this->senderCountry; }
+    public function setSenderCountry(string $v): static { $this->senderCountry = strtoupper($v); return $this; }
+    public function getSenderEmail(): ?string { return $this->senderEmail; }
+    public function setSenderEmail(?string $v): static { $this->senderEmail = $v; return $this; }
+    public function getSenderPhone(): ?string { return $this->senderPhone; }
+    public function setSenderPhone(?string $v): static { $this->senderPhone = $v; return $this; }
+    public function getVatId(): ?string { return $this->vatId; }
+    public function setVatId(?string $v): static { $this->vatId = $v; return $this; }
+    public function getTaxNumber(): ?string { return $this->taxNumber; }
+    public function setTaxNumber(?string $v): static { $this->taxNumber = $v; return $this; }
+    public function getBankName(): ?string { return $this->bankName; }
+    public function setBankName(?string $v): static { $this->bankName = $v; return $this; }
+    public function getIban(): ?string { return $this->iban; }
+    public function setIban(?string $v): static { $this->iban = $v === null ? null : strtoupper(str_replace(' ', '', $v)); return $this; }
+    public function getBic(): ?string { return $this->bic; }
+    public function setBic(?string $v): static { $this->bic = $v === null ? null : strtoupper(trim($v)); return $this; }
+    public function getPaymentTermsDays(): int { return $this->paymentTermsDays; }
+    public function setPaymentTermsDays(int $v): static { $this->paymentTermsDays = $v; return $this; }
+    public function getNumberFormat(): string { return $this->numberFormat; }
+    public function setNumberFormat(string $v): static { $this->numberFormat = $v; return $this; }
+    public function getDefaultVatRate(): string { return $this->defaultVatRate; }
+    public function setDefaultVatRate(string $v): static { $this->defaultVatRate = $v; return $this; }
+    public function getFooterText(): ?string { return $this->footerText; }
+    public function setFooterText(?string $v): static { $this->footerText = $v; return $this; }
+}
