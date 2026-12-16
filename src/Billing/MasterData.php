@@ -98,6 +98,14 @@ final class MasterData
         return $list;
     }
 
+    /** @return list<string> Kennungen der inaktiven (nicht geloeschten) Flugzeuge des Mandanten */
+    public function inactiveAircraftKennungen(int $clientid): array
+    {
+        return $this->em->createQuery('SELECT b.kennung FROM App\Entity\FresAircraft b WHERE b.clientid = :c AND '
+                . SoftDelete::notDeleted('b') . ' AND b.status = :s ORDER BY b.kennung')
+            ->setParameters(['c' => $clientid, 's' => Planes::const_inactive])->getSingleColumnResult();
+    }
+
     /** Liefert ein Flugzeug des Mandanten (auch inaktiv, nicht geloescht) oder null. */
     public function findAircraft(int $clientid, int $id): ?FresAircraft
     {

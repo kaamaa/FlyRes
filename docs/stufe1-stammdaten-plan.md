@@ -74,7 +74,16 @@ Landegebühr, Artikel) – alle späteren Abläufe nutzen ihn. Dazu Unit-Tests m
 
 ## 4. Datenübernahme aus FSM (nur ASW)
 
-Werkzeug `tools/fsm-import/` (liest die dBASE-Dateien direkt, wiederholbar, erst lokal, dann Prod):
+Werkzeug: Konsolenbefehl `app:fsm:stammdaten` (`src/Command/FsmMasterDataCommand.php`, Logik in `src/Fsm/`;
+liest die dBASE-Dateien direkt, wiederholbar, erst lokal, dann Prod). Umgesetzt 2026-12-16 – Abweichungen zum Plan:
+- Flugzeugpreise nur für **aktive** FlyRes-Flugzeuge; inaktive stehen im Bericht als Hinweis.
+- Preisstufen: Monatswert = häufigster Preis, Rundungsvarianten (< 0,0001 €/Min bzw. < 1 Cent) zählen gleich,
+  Stufen mit < 3 Positionen entfallen. Bei Abweichung zwischen FSM-Stamm und Rechnungen gilt der Rechnungsstand.
+- Rollzeit aus dem Flugbuch: 2/1 Min. (bis 01/2021), 3/2 ab 01.02.2021, 5/2 ab 01.11.2026 (Letzteres offen mit Buchhaltung).
+- Lehrer: 0 €/Min für alle (im Schulpreis enthalten, wie FSM).
+- Landegebühren: je Platz allgemeiner Preis + abweichende Flugzeuge; Gegenprobe mit dem Rechner: jede FSM-Zeile ergibt ihren FSM-Preis.
+
+Ursprünglicher Plan:
 
 1. **Flugarten, Artikel, Rollzeit-Regeln** – direkt.
 2. **Flugzeugpreise mit Historie** – aus den Rechnungspositionen abgeleitete Preisstufen werden **als
@@ -93,7 +102,7 @@ Werkzeug `tools/fsm-import/` (liest die dBASE-Dateien direkt, wiederholbar, erst
 | 1a ✓ | SQL-Skript + Entities + Voter + Tests, lokal | **erledigt 2026-12-16**: `sql/2026-12-abrechnung-stammdaten.sql`, `src/Entity/Billing/`, `src/Security/Voter/BillingVoter.php`; lokal ausgeführt, `schema:validate` OK, 182 Tests grün. Noch **nicht** auf Produktion. |
 | 1b ✓ | Seite „Abrechnung → Stammdaten": Einstellungen, Preisgruppen, Flugarten, Flugzeuge, Lehrer, Rollzeit | **erledigt 2026-12-16** (lokal): `BillingMasterDataController`, `src/Billing/`, `templates/modern/billing/`; Menü „Abrechnung → Stammdaten" nur für System-Admins. |
 | 1c ✓ | Landegebühr-Regeln + Testfeld, Artikel | **erledigt 2026-12-16** (lokal): Reiter Landegebühren (Regeln, Filter nach Platz, „Als Vorlage", Testfeld) und Artikel (Suche, Gruppen, Preise mit Verlauf); `LandingFeeCalculator`. |
-| 1d | Import Flugarten/Artikel/Rollzeit/Landegebühren; Preisstufen-Vorschlagsliste | Preise mit Historie da |
+| 1d (Werkzeug ✓) | Import Flugarten/Artikel/Rollzeit/Landegebühren; Preisstufen-Vorschlagsliste | **Werkzeug fertig 2026-12-16**: `php bin/console app:fsm:stammdaten <mandant> --fsm=<pfad>` → Bericht `var/fsm-import/stammdaten-<mandant>.md`; nach Bestätigung `--uebernehmen` (wiederholbar, überschreibt nichts). Vorschlag für ASW wartet auf Martins Bestätigung. |
 | 1e | Doppelte Konten zusammenführen, Kundenzuordnung, Kundendaten | Kunden da |
 | 1f | Upload auf Produktion (SQL vor Code), Import auf Prod nach Backup | Stammdaten live, nur für System-Admins sichtbar |
 
