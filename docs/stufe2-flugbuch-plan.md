@@ -92,8 +92,24 @@ Jahreswechsel beginnt bei `JJ0001`.
 | # | Frage | Vorschlag |
 |---|---|---|
 | F1 | Zeiten in der Erfassung: **UTC wie im Bordbuch** eintippen? | **entschieden Martin 2026-12-16: ja** – FlyRes zeigt die Ortszeit daneben; Flugtag und Landegebühr-Zeiten (z. B. „Sa ab 13 Uhr") rechnen mit Ortszeit |
-| F2 | Was bedeuten die Belegarten T und B im Altsystem? | für Stufe 3 klären |
-| F3 | Firmenkunden: reicht die Bereitstellung im Portal als E-Rechnung? | mit Steuerberater klären (Stufe 3) |
+| F2 | Was bedeuten die Belegarten T und B im Altsystem? | **geklärt per Auswertung 2026-12-16**, siehe unten |
+| F3 | E-Rechnung? | **entschieden Martin 2026-12-16: immer E-Rechnung** (ZUGFeRD, wie im Altsystem seit 2025). Schnittstelle zum Steuerberater später |
+| F4 | Soloflug: Lehrer berechnen? | **entschieden Martin 2026-12-16: ja** – Flugart S „mit Lehrer" (`sql/2026-12-flugart-solo-mit-lehrer.sql`), Lehrer Pflicht, Lehrerzeit = Blockzeit. Altsystem: 738 von 769 Soloflügen 2024–26 mit Lehrer |
+| F5 | Rollzeit | **bestätigt Martin 2026-12-16:** 5 vor / 2 nach ab 01.11.2026. Frühere Regeln aus den Altrechnungen: 2 / 1 ab 2013, 3 / 2 ab 01.02.2021 (in `fres_taxi_rule` hinterlegt). Weiterflug ohne Abstellen wird nicht genutzt |
+
+### Belegarten im Altsystem (Auswertung `rechkopf`/`rechposi`, nur Summen)
+
+| Art | Anzahl seit 2013 | Bedeutung | in FlyRes |
+|---|---|---|---|
+| R | 14.911 | Rechnung (Flüge, Artikel) | Rechnung |
+| T | 165 (~10/Jahr, zuletzt 2026) | **Storno** – Gegenbeleg mit negativem Betrag; 151 heben eine R auf (148 auf den Cent), 3 eine B. Positionen = Kopie der Originalrechnung | Storno (vollständiger Gegenbeleg, eigene Nummer, Verweis) |
+| B | 26 (zuletzt 2024) | **Barverkauf** – Werkstatt-/Ersatzteile, nie Flüge; jeder Beleg mit Kassenbuch-Nummer, 10 ohne Kunde | Rechnung mit Zahlungsart bar (Kasse); kein eigener Typ |
+| G | 6 | Gutschrift | Gutschrift |
+| L | 329 | Lieferschein (eigener Kreis `L…`, ohne Betrag) | später (Werkstatt) |
+| A | 8 (2015–2023) | Werkstatt-Teile, nicht im Hauptbuch → vermutlich **Angebot** | später (Werkstatt) |
+| C | 7 (2014–2022) | Werkstatt-Teile, nicht im Hauptbuch → vermutlich Auftrag/Kostenvoranschlag | später (Werkstatt) |
+
+Früher wurde auch per negativer R storniert (18 Fälle) – beim Import als Storno behandeln.
 
 ## Umsetzung 2b – Details (2026-12-16)
 
