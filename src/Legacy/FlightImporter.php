@@ -43,18 +43,27 @@ final class FlightImporter
 
     /**
      * Führt die Übernahme aus ($write = false: nur zählen und vergleichen) und liefert die Daten für den Bericht.
+     * $fixedInstructors: feste Zuordnung Lehrer-Kürzel => Konto-ID oder anderes Kürzel (geht vor der automatischen).
+     * $customerHints: Kundennummer => Konto-ID aus dem Kundenvorschlag (zweite Nummern derselben Person), als Rückfall.
      *
      * @return array<string, mixed>
      */
-    public function run(int $cid, FlightSource $src, string $from, string $compareFrom, bool $write, string $user): array
+    public function run(int $cid, FlightSource $src, string $from, string $compareFrom, bool $write, string $user, array $fixedInstructors = [], array $customerHints = []): array
     {
         $aircraft   = $this->aircraftIds($cid);
         $customers  = $this->customerIds($cid);
+        $aliases    = self::aliasCustomers($customers, $src->customerNames());
+        foreach ($customerHints as $knr => $acc) {
+            if (!isset($customers[(string) $knr])) {
+                $customers[(string) $knr] = (int) $acc;
+                $aliases++;
+            }
+        }
         $types      = [];
         foreach ($this->data->flightTypes($cid) as $t) {
             $types[strtoupper($t->getCode())] = $t;
         }
-        [$instructors, $instrReport] = $this->instructorIds($cid, $src->instructors(), $customers);
+        [$instructors, $instrReport] = $this->instructorIds($cid, $src->instructors(), $customers, $fixedInstructors);
         $existing   = $this->existing($cid);
         $captured   = $this->captured($cid);
         $bookings   = $this->bookings($cid);
@@ -183,7 +192,7 @@ final class FlightImporter
             $this->em->clear();
         }
 
-        return ['stats' => $st, 'skip' => $skip, 'unknown' => $unknown, 'instructors' => $instrReport, 'compare' => $cmp,
+        return ['stats' => $st, 'skip' => $skip, 'unknown' => $unknown, 'instructors' => $instrReport, 'aliases' => $aliases, 'compare' => $cmp,
                 'from' => $from, 'compareFrom' => $compareFrom, 'write' => $write];
     }
 
@@ -213,7 +222,8 @@ final class FlightImporter
 
             $legFee = round($pos['LD'] ?? 0, 2);
             $flyFee = $it['fee'];
-            $whyFee = $flyFee === null ? 'keine Regel in FlyRes' : ($legFee == 0.0 ? 'im Altsystem keine Landegebühr berechnet' : 'Betrag');
+            $whyFee = $flyFee === null ? 'keine Regel in FlyRes' : ($legFee == 0.0
+                ? ($r['arr'] === 'EDFV' ? 'Worms: nicht auf der Rechnung (meist bar bezahlt)' : 'im Altsystem keine Landegebühr berechnet') : 'Betrag');
             self::collect($cmp['fee'], abs(($flyFee ?? 0) - $legFee) > 0.02, $whyFee, ($flyFee ?? 0) - $legFee,
                 $ex + ['flyres' => $flyFee, 'legacy' => $legFee, 'arr' => $r['arr'], 'landings' => $r['landings']]);
 
@@ -305,7 +315,7 @@ final class FlightImporter
         foreach ($this->em->getConnection()->fetchAllAssociative(
             'SELECT b.legacy_customer_number AS k, b.account_id AS a FROM fres_account_billing b
                JOIN FRes_accounts a ON a.id = b.account_id
-              WHERE b.clientid = ? AND b.legacy_customer_number IS NOT NULL AND a.is_deleted = 0', [$cid]) as $r) {
+              WHERE b.clientid = ? AND b.legacy_customer_number IS NOT NULL', [$cid]) as $r) {
             $out[trim((string) $r['k'])] = (int) $r['a'];
         }
 
@@ -313,44 +323,119 @@ final class FlightImporter
     }
 
     /**
-     * Lehrer-Kürzel => Konto-ID: über die Kundennummer des Lehrers, sonst über Nachname + Vorname (eindeutig, Fluglehrer
-     * bevorzugt). Liefert die Zuordnung und eine Liste für den Bericht.
+     * Ergänzt Kundennummern ohne Konto, deren Altsystem-Name genau einer schon zugeordneten Kundennummer gleicht
+     * (zweite Kundennummer derselben Person). Liefert die Anzahl ergänzter Nummern.
+     */
+    private static function aliasCustomers(array &$customers, array $names): int
+    {
+        $byName = [];
+        foreach ($names as $knr => $key) {
+            if ($key !== '' && isset($customers[$knr])) {
+                $byName[$key][$customers[$knr]] = true;
+            }
+        }
+        $n = 0;
+        foreach ($names as $knr => $key) {
+            if ($key !== '' && !isset($customers[$knr]) && count($byName[$key] ?? []) === 1) {
+                $customers[$knr] = (int) array_key_first($byName[$key]);
+                $n++;
+            }
+        }
+
+        return $n;
+    }
+
+    /**
+     * Lehrer-Kürzel => Konto-ID: feste Vorgabe (--lehrer=KÜRZEL:KONTO), sonst Kundennummer des Lehrers, sonst Name
+     * (siehe nameMatch; gleicher Vorname vor Vorname-Anfang, Fluglehrer bevorzugt, nur eindeutig).
+     * Liefert die Zuordnung und eine Liste für den Bericht.
      *
      * @return array{0: array<string,int>, 1: list<array{code: string, name: string, how: string}>}
      */
-    private function instructorIds(int $cid, array $legacy, array $customers): array
+    private function instructorIds(int $cid, array $legacy, array $customers, array $fixed): array
     {
-        $byName = [];
+        $accounts = [];
         foreach ($this->em->getConnection()->fetchAllAssociative(
-            "SELECT a.id, a.lastname, a.firstname, MAX(f.role = 'ROLE_FI') AS fi FROM FRes_accounts a
+            "SELECT a.id, a.lastname, a.firstname, a.is_deleted, MAX(f.role = 'ROLE_FI') AS fi FROM FRes_accounts a
                LEFT JOIN FRes_user2Functions af ON af.userid = a.id LEFT JOIN FRes_function f ON f.id = af.functionid
-              WHERE a.clientid = ? AND a.is_deleted = 0 GROUP BY a.id, a.lastname, a.firstname", [$cid]) as $a) {
-            $byName[mb_strtolower(trim((string) $a['lastname']))][] = ['id' => (int) $a['id'], 'fi' => (bool) $a['fi'], 'first' => mb_strtolower(trim((string) $a['firstname']))];
+              WHERE a.clientid = ? GROUP BY a.id, a.lastname, a.firstname, a.is_deleted", [$cid]) as $a) {
+            $accounts[] = ['id' => (int) $a['id'], 'fi' => (bool) $a['fi'], 'del' => (bool) $a['is_deleted'], 'last' => self::norm((string) $a['lastname']), 'first' => self::norm((string) $a['firstname'])];
         }
         $map = [];
         $rep = [];
         foreach ($legacy as $code => $l) {
-            $name = trim($l['lastname'] . ', ' . $l['firstname'], ', ');
+            $name = trim($l['lastname'] . ', ' . $l['firstname'], ', ') . ($l['deleted'] ?? false ? ' (in der Lehrerliste gelöscht)' : '');
+            if (isset($fixed[$code]) && is_int($fixed[$code])) {
+                $map[$code] = $fixed[$code];
+                $rep[] = ['code' => $code, 'name' => $name, 'how' => "fest vorgegeben (Konto #{$fixed[$code]})"];
+                continue;
+            }
             if ($l['customer'] !== '' && isset($customers[$l['customer']])) {
                 $map[$code] = $customers[$l['customer']];
                 $rep[] = ['code' => $code, 'name' => $name, 'how' => 'über Kundennummer'];
                 continue;
             }
-            // gleicher Nachname, Vorname gleich oder einer beginnt mit dem anderen („Andreas" ↔ „Andreas Peter")
-            $first = mb_strtolower($l['firstname']);
-            $cands = array_values(array_filter($byName[mb_strtolower($l['lastname'])] ?? [], static fn ($c) => $first !== '' && $c['first'] !== ''
-                && (str_starts_with($c['first'], $first) || str_starts_with($first, $c['first']))));
-            $fi    = array_values(array_filter($cands, static fn ($c) => $c['fi']));
-            $pick  = count($fi) === 1 ? $fi[0] : (count($cands) === 1 ? $cands[0] : null);
+            $last  = self::norm($l['lastname']);
+            $first = self::norm($l['firstname']);
+            $cands = [];
+            foreach ($accounts as $a) {
+                // aktive Konten vor gelöschten (frühere Lehrer haben oft nur noch ein gelöschtes Konto)
+                $q = self::nameMatch($last, $first, $a['last'], $a['first']) * 2 + ($a['del'] ? 0 : 1);
+                if ($q > 1) {
+                    $cands[$q][] = $a;
+                }
+            }
+            krsort($cands);
+            $best  = $cands ? reset($cands) : [];
+            $fi    = array_values(array_filter($best, static fn ($c) => $c['fi']));
+            $pick  = count($fi) === 1 ? $fi[0] : (count($best) === 1 ? $best[0] : null);
             if ($pick) {
                 $map[$code] = $pick['id'];
-                $rep[] = ['code' => $code, 'name' => $name, 'how' => 'über den Namen' . ($pick['fi'] ? ' (Fluglehrer)' : '')];
+                $rep[] = ['code' => $code, 'name' => $name, 'how' => 'über den Namen' . ($pick['fi'] ? ' (Fluglehrer)' : '') . ($pick['del'] ? ' (gelöschtes Konto)' : '')];
             } else {
-                $rep[] = ['code' => $code, 'name' => $name, 'how' => count($cands) > 1 ? 'nicht eindeutig – ohne Lehrer übernommen' : 'kein Konto gefunden – ohne Lehrer übernommen'];
+                $rep[] = ['code' => $code, 'name' => $name, 'how' => count($best) > 1 ? 'nicht eindeutig – ohne Lehrer übernommen' : 'kein Konto gefunden – ohne Lehrer übernommen'];
+            }
+        }
+
+        // Vorgabe „Kürzel wie anderes Kürzel" (auch für Kürzel, die in der Lehrerliste fehlen, z. B. Tippfehler)
+        foreach ($fixed as $code => $target) {
+            if (is_string($target)) {
+                if (isset($map[$target])) {
+                    $map[$code] = $map[$target];
+                }
+                $rep[] = ['code' => $code, 'name' => "wie {$target}", 'how' => isset($map[$target]) ? 'fest vorgegeben' : "{$target} hat kein Konto – ohne Lehrer"];
             }
         }
 
         return [$map, $rep];
+    }
+
+    /**
+     * Güte eines Namensvergleichs (0 = passt nicht): Nachname gleich, als eigenes Wort enthalten („González" in
+     * „de San Jose Gonzalez") oder ein Buchstabe Unterschied („Vajsada"/„Vejsada"); Vorname gleich (2) oder einer
+     * beginnt mit dem anderen (1, „Hans"/„Hans-Joachim").
+     */
+    private static function nameMatch(string $last, string $first, string $accLast, string $accFirst): int
+    {
+        if ($last === '' || $first === '' || $accLast === '' || $accFirst === '') {
+            return 0;
+        }
+        $lastOk = $last === $accLast || str_contains(" {$accLast} ", " {$last} ")
+            || (strlen($last) >= 6 && levenshtein($last, $accLast) <= 1);
+        if (!$lastOk) {
+            return 0;
+        }
+
+        return $first === $accFirst ? 2 : (str_starts_with($accFirst, $first) || str_starts_with($first, $accFirst) ? 1 : 0);
+    }
+
+    /** Vergleichsform eines Namens: klein, Akzente/Umlaute aufgelöst, Bindestriche als Leerzeichen, nur Buchstaben. */
+    private static function norm(string $s): string
+    {
+        $s = strtr(mb_strtolower(trim($s)), ['ä' => 'ae', 'ö' => 'oe', 'ü' => 'ue', 'ß' => 'ss']);
+        $s = class_exists(\Transliterator::class) ? (string) \Transliterator::create('Latin-ASCII')->transliterate($s) : $s;
+
+        return trim((string) preg_replace('/\s+/', ' ', (string) preg_replace('/[^a-z ]/', '', str_replace('-', ' ', $s))));
     }
 
     /** Altsystem-Flugnummer => Flug-ID der schon übernommenen Flüge. */

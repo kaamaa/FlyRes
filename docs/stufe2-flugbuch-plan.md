@@ -190,9 +190,20 @@ Martin hat **A** gewählt. Umsetzung in derselben Seite:
   In FlyRes erfasste Flüge zur selben Zeit werden nicht überschrieben, sondern im Bericht gegenübergestellt.
 - Felder: STARTNACH = Start-, LANDUNGAUS = Landeplatz (Kette 99,5 %); FLUGDAUER = Blockzeit; Lehrer-Kürzel über
   `lehrer.DBF` (Kundennummer oder Name, Vorname-Varianten).
-- Lokaler Lauf: 36.303 gelesen, 21.459 übernommen (20.812 abgerechnet, 647 Klärung), 14.946 mit Reservierung.
-  Nicht übernommen: 1.528 im Altsystem noch offen, ~9.000 Flüge von 469 Altkunden ohne FlyRes-Konto (2013–2023),
-  Flüge von 6 alten Flugzeugen, die es in FlyRes nicht gibt.
-- Abgleich 2026 (1.830 abgerechnete Flüge): offene Punkte für Martin siehe Abschnitt 7 / Antwort 2026-12-16
-  (Landegebühr Worms seit 02/2026 nicht berechnet, Weiterflug ohne Rollzeit im Altsystem, Lehrerpreis vor 03/2026,
-  Rabatt auf Schulpreis, Lehrer-Kürzel JG/MM/HB, Altkunden und alte Flugzeuge).
+- **Vollständige Historie (2026-12-16, Martins Wunsch):**
+  - Altkunden mit Flügen: `app:altsystem:kunden 1 --quelle=… --archiv` hängt sie an ihr gelöschtes FlyRes-Konto
+    (317 Fälle; bei zwei gelöschten das neueste) oder legt ein gelöschtes Archivkonto ohne Login an (139). Status „archiv".
+  - Zweite Kundennummern derselben Person: über gleichen Namen in piloten.DBF bzw. aus dem Kundenvorschlag
+    (`var/altsystem-import/kunden-1.json`) – 18 Nummern.
+  - 6 alte Flugzeuge inaktiv angelegt: `sql/2026-12-altsystem-flugzeuge.sql`.
+  - Lehrer: auch gelöschte Sätze in lehrer.DBF (WW = Wilhelm Wolf über Kundennummer, WOWI, TB, AW, MV, MS, FK …),
+    Namen tolerant (Akzente, Doppelnamen, ein Buchstabe Unterschied), gelöschte Konten als Rückfall.
+    Vorgaben von Martin: `--lehrer=EG:GE --lehrer=END:ME --lehrer=EM:ME` (Tippfehler-Kürzel).
+- Lokaler Lauf (vollständig): 36.303 gelesen, **34.767 übernommen** (33.823 abgerechnet, 879 Klärung, 65 neu im
+  letzten Lauf), 16.008 mit Reservierung, alle Lehrer-Kürzel zugeordnet, kein Flug ohne Kunde. Nicht übernommen nur:
+  1.528 im Altsystem noch offen (kommen mit späterem Lauf), 6 mit ungültigem Datum.
+- Abgleich 2026: Landegebühr Worms wurde 2026 meist bar bezahlt (steht daher nicht auf der Rechnung) – im Bericht als
+  eigene Ursache. Offen: Lehrerpreis vor 03/2026, Rabatt auf Schulpreis.
+- Server-Reihenfolge: Code hochladen → DB-Sicherung → SQL Flugzeuge → Kunden-Vorschlag mit `--archiv` (gegen Prod) und
+  übernehmen → Flüge mit den Lehrer-Vorgaben übernehmen.
+- Mögliche Doppelkonten (Martin prüfen): Hans Biedert #429 / Hans-Joachim #1038 (Lehrer HB/BI → #429).

@@ -28,6 +28,7 @@ final class LegacyCustomerImportTest extends DatabaseTestCase
             ['knr' => '200', 'status' => 'neu', 'accountId' => null, 'data' => self::data()],
             ['knr' => '300', 'status' => 'neu', 'accountId' => null, 'data' => self::data(['firstname' => null, 'lastname' => 'Werft GmbH', 'company' => 'Werft GmbH', 'email' => null])],
             ['knr' => '400', 'status' => 'mehrdeutig', 'accountId' => null, 'data' => self::data()],
+            ['knr' => '500', 'status' => 'archiv', 'accountId' => null, 'data' => self::data(['firstname' => 'Alfred'])],
         ]];
     }
 
@@ -38,9 +39,9 @@ final class LegacyCustomerImportTest extends DatabaseTestCase
         $pilot = $this->createUser($t, 'pia');
         $imp   = static::getContainer()->get(CustomerImporter::class);
 
-        self::assertSame(['verknuepft' => 1, 'neu' => 2, 'vorhanden' => 0, 'nummer_belegt' => 0], $imp->import($t->getId(), self::proposal($pilot->getId()), 'altsystem-import'));
+        self::assertSame(['verknuepft' => 1, 'neu' => 2, 'archiv' => 0, 'archiv_neu' => 1, 'vorhanden' => 0, 'nummer_belegt' => 0], $imp->import($t->getId(), self::proposal($pilot->getId()), 'altsystem-import'));
         $this->em->clear();
-        self::assertSame(['verknuepft' => 0, 'neu' => 0, 'vorhanden' => 3, 'nummer_belegt' => 0], $imp->import($t->getId(), self::proposal($pilot->getId()), 'altsystem-import'));
+        self::assertSame(['verknuepft' => 0, 'neu' => 0, 'archiv' => 0, 'archiv_neu' => 0, 'vorhanden' => 4, 'nummer_belegt' => 0], $imp->import($t->getId(), self::proposal($pilot->getId()), 'altsystem-import'));
 
         $b = $this->em->find(AccountBilling::class, $pilot->getId());
         self::assertSame(['100', '100', BillingConst::ACCESS_PILOT, 'DE', '1980-01-02', '5.00'],
@@ -57,6 +58,27 @@ final class LegacyCustomerImportTest extends DatabaseTestCase
         $firm = $this->em->getRepository(FresAccounts::class)->findOneBy(['clientid' => $t->getId(), 'username' => 'kunde-300']);
         self::assertSame([null, 'Werft GmbH'], [$firm->getFirstname(), $firm->getLastname()]);
         self::assertNull($this->em->getRepository(FresAccounts::class)->findOneBy(['clientid' => $t->getId(), 'username' => 'kunde-400']));
+
+        $arch = $this->em->getRepository(FresAccounts::class)->findOneBy(['clientid' => $t->getId(), 'username' => 'kunde-500']);
+        self::assertTrue($arch->isDeleted(), 'Archivkonto ist gelöscht (nur Historie)');
+        self::assertTrue((bool) $arch->getIslocked());
+        self::assertSame('500', $this->em->find(AccountBilling::class, $arch->getId())->getLegacyCustomerNumber());
+    }
+
+    /** Archiv: Kundendaten an ein vorhandenes gelöschtes Konto; das Konto bleibt gelöscht. */
+    public function testArchiveToDeletedAccount(): void
+    {
+        $t   = $this->createTenant();
+        $old = $this->createUser($t, 'frueher');
+        $old->markDeleted(null);
+        $this->em->flush();
+        $p = ['customers' => [['knr' => '700', 'status' => 'archiv', 'accountId' => $old->getId(), 'data' => self::data()]]];
+
+        $stats = static::getContainer()->get(CustomerImporter::class)->import($t->getId(), $p, 'altsystem-import');
+        self::assertSame([1, 0], [$stats['archiv'], $stats['archiv_neu']]);
+        $this->em->clear();
+        self::assertTrue($this->em->find(FresAccounts::class, $old->getId())->isDeleted());
+        self::assertSame(BillingConst::ACCESS_NONE, $this->em->find(AccountBilling::class, $old->getId())->getAccessType());
     }
 
     /** Konten ohne Login brechen die Seiten der Benutzerverwaltung nicht, und anmelden können sie sich nicht. */

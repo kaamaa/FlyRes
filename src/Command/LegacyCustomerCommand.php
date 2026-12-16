@@ -46,6 +46,7 @@ final class LegacyCustomerCommand extends Command
             ->addOption('zuordnen', null, InputOption::VALUE_REQUIRED | InputOption::VALUE_IS_ARRAY, 'Entscheidung KNR:KONTO-ID')
             ->addOption('neu', null, InputOption::VALUE_REQUIRED | InputOption::VALUE_IS_ARRAY, 'Entscheidung: KNR bekommt ein neues Konto ohne Login')
             ->addOption('auslassen', null, InputOption::VALUE_REQUIRED | InputOption::VALUE_IS_ARRAY, 'Entscheidung: KNR nicht uebernehmen')
+            ->addOption('archiv', null, InputOption::VALUE_NONE, 'Altkunden mit Flügen für die Historie übernehmen (gelöschtes Konto)')
             ->addOption('uebernehmen', null, InputOption::VALUE_NONE, 'Vorschlag aus der Datei uebernehmen')
             ->addOption('ja', null, InputOption::VALUE_NONE, 'Ohne Rueckfrage uebernehmen')
             ->addOption('benutzer', null, InputOption::VALUE_REQUIRED, 'Wird als "angelegt von" eingetragen', 'altsystem-import');
@@ -75,7 +76,7 @@ final class LegacyCustomerCommand extends Command
             return Command::FAILURE;
         }
         $decisions = $this->decisions($base . '-entscheidungen.json', $input, $io);
-        $p = (new CustomerProposal($src, $accounts, (string) $input->getOption('seit'), $decisions))->build();
+        $p = (new CustomerProposal($src, $accounts, (string) $input->getOption('seit'), $decisions, (bool) $input->getOption('archiv')))->build();
         $p['meta']['mandant'] = $cid;
 
         @mkdir(dirname($base), 0775, true);
@@ -111,8 +112,8 @@ final class LegacyCustomerCommand extends Command
             return Command::FAILURE;
         }
         $stats = $this->importer->import($cid, $p, $user);
-        $io->table(['an vorhandenes Konto', 'neues Konto (ohne Login)', 'schon übernommen', 'Kundennummer belegt'],
-            [[$stats['verknuepft'], $stats['neu'], $stats['vorhanden'], $stats['nummer_belegt']]]);
+        $io->table(['an vorhandenes Konto', 'neues Konto (ohne Login)', 'Archiv: an gelöschtes Konto', 'Archiv: neues gelöschtes Konto', 'schon übernommen', 'Kundennummer belegt'],
+            [[$stats['verknuepft'], $stats['neu'], $stats['archiv'], $stats['archiv_neu'], $stats['vorhanden'], $stats['nummer_belegt']]]);
         $io->success('Übernommen.');
 
         return Command::SUCCESS;
@@ -166,6 +167,7 @@ final class LegacyCustomerCommand extends Command
             ($g('mail') + $g('name') + $g('entschieden')) . ' an vorhandenes Konto (Mail ' . $g('mail') . ', Name ' . $g('name') . ', entschieden ' . $g('entschieden') . ')',
             $g('neu') . ' neue Konten ohne Login (Zugangsart „keiner")',
             ($g('konflikt') + $g('mehrdeutig')) . ' zu entscheiden (Konflikt ' . $g('konflikt') . ', mehrdeutig ' . $g('mehrdeutig') . ') – werden ausgelassen, bis entschieden',
+            $g('archiv') . ' Altkunden mit Flügen fürs Archiv (gelöschtes Konto, nur Historie)',
             $g('alt') . ' Altkunden (vor ' . $p['meta']['stichtag'] . ' zuletzt aktiv, nicht übernommen), ' . $g('ausgelassen') . ' bewusst ausgelassen',
             count($p['kontenOhneKunde']) . ' aktive FlyRes-Konten ohne Altsystem-Kunde',
         ];
@@ -215,6 +217,16 @@ final class LegacyCustomerCommand extends Command
         foreach ($by['neu'] ?? [] as $c) {
             $hint = $c['geloeschteKonten'] ? 'gelöschtes Konto: ' . implode(', ', array_map($acc, $c['geloeschteKonten'])) : ($c['data']['company'] && !$c['data']['firstname'] ? 'Firma/Verein' : '');
             $o[] = "| {$c['knr']} | {$esc($c['name'])} | {$esc($c['email'])} | {$c['letzteAktivitaet']} | {$esc($hint)} |";
+        }
+
+        if ($by['archiv'] ?? []) {
+            $o[] = '';
+            $o[] = '## Archiv: Altkunden mit Flügen (gelöschtes Konto, nur Historie)';
+            $o[] = '| KNR | Altsystem-Kunde | zuletzt aktiv | FlyRes-Konto |';
+            $o[] = '|---|---|---|---|';
+            foreach ($by['archiv'] as $c) {
+                $o[] = "| {$c['knr']} | {$esc($c['name'])} | {$c['letzteAktivitaet']} | " . ($c['accountId'] ? $esc($acc((int) $c['accountId'])) : 'neues gelöschtes Konto') . ' |';
+            }
         }
 
         $o[] = '';

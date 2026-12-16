@@ -13,6 +13,7 @@ use Doctrine\ORM\EntityManagerInterface;
  * Übernimmt eine bestätigte Kundenzuordnung (siehe CustomerProposal) in fres_account_billing.
  *  - zugeordnete Kunden (Mail, Name, Entscheidung): Kundendaten an das vorhandene Konto, Zugangsart "pilot"
  *  - neue Kunden: gesperrtes Konto ohne Passwort, ohne Rolle und ohne Mails, Zugangsart "keiner"
+ *  - Altkunden fürs Archiv (Historie): an ihr gelöschtes Konto bzw. neues, gleich gelöschtes Konto ohne Login
  * Wiederholbar: Kunden, deren Alt-Kundennummer schon übernommen ist, und Konten mit vorhandenen
  * Kundendaten werden übersprungen – nichts wird überschrieben. Eine Transaktion für alles.
  */
@@ -27,13 +28,13 @@ final class CustomerImporter
     }
 
     /**
-     * Übernimmt die Kunden und liefert Zähler: verknuepft, neu, vorhanden, nummer_belegt.
+     * Übernimmt die Kunden und liefert Zähler: verknuepft, neu, archiv (an gelöschtes Konto), archiv_neu, vorhanden, nummer_belegt.
      *
      * @return array<string, int>
      */
     public function import(int $clientid, array $proposal, string $username): array
     {
-        $stats = ['verknuepft' => 0, 'neu' => 0, 'vorhanden' => 0, 'nummer_belegt' => 0];
+        $stats = ['verknuepft' => 0, 'neu' => 0, 'archiv' => 0, 'archiv_neu' => 0, 'vorhanden' => 0, 'nummer_belegt' => 0];
         $this->em->wrapInTransaction(function () use ($clientid, $proposal, $username, &$stats): void {
             $repo = $this->em->getRepository(AccountBilling::class);
             $done = $numbers = [];
@@ -56,7 +57,24 @@ final class CustomerImporter
                     continue;
                 }
 
-                if ($c['status'] === CustomerProposal::NEW) {
+                if ($c['status'] === CustomerProposal::ARCHIVE) {
+                    // Historie: gelöschtes Konto derselben Person oder neues, gleich gelöschtes Archivkonto
+                    $account = $c['accountId'] ? $this->em->getRepository(FresAccounts::class)->findOneBy(['id' => (int) $c['accountId'], 'clientid' => $clientid]) : null;
+                    if ($account && $repo->find($account->getId())) {
+                        $stats['vorhanden']++;
+                        continue;
+                    }
+                    if (!$account) {
+                        $d = $c['data'];
+                        $account = $this->customers->createAccountWithoutLogin($clientid, $knr, $d['firstname'], $d['lastname'] ?? $d['company'] ?? ('Kunde ' . $knr), $d['email']);
+                        $account->markDeleted(null);
+                        $account->setStatus('geloescht');
+                        $stats['archiv_neu']++;
+                    } else {
+                        $stats['archiv']++;
+                    }
+                    $access = BillingConst::ACCESS_NONE;
+                } elseif ($c['status'] === CustomerProposal::NEW) {
                     $d = $c['data'];
                     $account = $this->customers->createAccountWithoutLogin($clientid, $knr, $d['firstname'], $d['lastname'] ?? $d['company'] ?? ('Kunde ' . $knr), $d['email']);
                     $access = BillingConst::ACCESS_NONE;

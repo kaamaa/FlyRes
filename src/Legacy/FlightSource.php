@@ -80,15 +80,43 @@ final class FlightSource
     /**
      * Fluglehrer des Altsystems (daten/lehrer.DBF): Kürzel => Name, Vorname, Kundennummer.
      *
-     * @return array<string, array{lastname: string, firstname: string, customer: string}>
+     * @return array<string, array{lastname: string, firstname: string, customer: string, rank: int, deleted: bool}>
      */
     public function instructors(): array
     {
         $out = [];
-        foreach ((new DbfReader($this->dir . '/daten/lehrer.DBF'))->rows(['LEHRER', 'NAME', 'VORNAME', 'KNR']) as $r) {
+        // Auch gelöschte Lehrer (frühere Fluglehrer); ein aktiver Satz und Sätze mit Kundennummer gehen vor.
+        foreach ((new DbfReader($this->dir . '/daten/lehrer.DBF'))->rows(['LEHRER', 'NAME', 'VORNAME', 'KNR'], true) as $r) {
             $code = strtoupper(trim((string) $r['LEHRER']));
-            if ($code !== '') {
-                $out[$code] = ['lastname' => trim((string) $r['NAME']), 'firstname' => trim((string) $r['VORNAME']), 'customer' => trim((string) $r['KNR'])];
+            if ($code === '') {
+                continue;
+            }
+            [$last, $first] = [trim((string) $r['NAME']), trim((string) $r['VORNAME'])];
+            if (str_contains($last, ',')) {                           // „Barthel, Thorsten" im Nachnamen
+                [$last, $rest] = array_map('trim', explode(',', $last, 2));
+                $first = $first !== '' ? $first : $rest;
+            } elseif ($last === '' && str_contains($first, ' ')) {    // „Hans Biedert" im Vornamen
+                [$first, $last] = array_map('trim', explode(' ', $first, 2));
+            } elseif ($first !== '' && str_ends_with($first, ' ' . $last)) {  // „Thorsten Barthel" im Vornamen
+                $first = trim(substr($first, 0, -strlen($last) - 1));
+            }
+            $rank = ($r['_deleted'] ? 0 : 2) + (trim((string) $r['KNR']) !== '' ? 1 : 0);
+            if (!isset($out[$code]) || $rank > $out[$code]['rank']) {
+                $out[$code] = ['lastname' => $last, 'firstname' => $first, 'customer' => trim((string) $r['KNR']), 'rank' => $rank, 'deleted' => (bool) $r['_deleted']];
+            }
+        }
+
+        return $out;
+    }
+
+    /** Liefert je Kundennummer den Namens-Vergleichsschlüssel aus piloten.DBF (Vor- und Nachname, siehe CustomerProposal). */
+    public function customerNames(): array
+    {
+        $out = [];
+        foreach ((new DbfReader($this->dir . '/daten/piloten.DBF'))->rows(['KUNDENNR', 'NAME', 'VORNAME']) as $r) {
+            $knr = trim((string) $r['KUNDENNR']);
+            if ($knr !== '') {
+                $out[$knr] = CustomerProposal::nameKey((string) $r['VORNAME'], (string) $r['NAME']);
             }
         }
 

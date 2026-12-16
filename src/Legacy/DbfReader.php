@@ -74,9 +74,10 @@ final class DbfReader
      * Zahlen wie gespeichert ("2.91300"), Datum als "JJJJMMTT", logisch als "T"/"F"/"".
      *
      * @param list<string>|null $only nur diese Felder (Grossschreibung egal); null = alle
+     * @param bool              $withDeleted auch gelöschte Sätze liefern (dann mit Schlüssel "_deleted" = true)
      * @return \Generator<int, array<string, string>>
      */
-    public function rows(?array $only = null): \Generator
+    public function rows(?array $only = null, bool $withDeleted = false): \Generator
     {
         $want   = $only === null ? null : array_flip(array_map('strtoupper', $only));
         $fields = array_values(array_filter($this->fields, static fn ($f) => $want === null || isset($want[$f['name']])));
@@ -88,10 +89,11 @@ final class DbfReader
                 if ($raw === false || strlen($raw) < $this->recordLength) {
                     break;
                 }
-                if ($raw[0] === '*') {
+                $deleted = $raw[0] === '*';
+                if ($deleted && !$withDeleted) {
                     continue;
                 }
-                $row = [];
+                $row = $withDeleted ? ['_deleted' => $deleted] : [];
                 foreach ($fields as $f) {
                     $v = rtrim(str_replace("\0", '', substr($raw, $f['offset'], $f['length'])));
                     $row[$f['name']] = in_array($f['type'], ['C', 'M'], true) ? mb_convert_encoding($v, 'UTF-8', 'Windows-1252') : trim($v);

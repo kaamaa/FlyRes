@@ -72,8 +72,21 @@ final class LegacyFlightImportTest extends DatabaseTestCase
             $row(['FLUGNR' => '103', 'DATUM' => '20261113', 'LEHRER' => '', 'FLUGART' => 'C', 'RECHNUNGNR' => '', 'RECHARTS' => 'blockiert', 'LANDUNGAUS' => 'EDFM']),
             $row(['FLUGNR' => '104', 'DATUM' => '20261114', 'LEHRER' => 'XX', 'FLUGART' => 'C', 'STARTZEIT' => '14:00', 'LANDEZEIT' => '14:30', 'OFFBLOCK' => '13:57', 'ONBLOCK' => '14:32', 'FLUGDAUER' => '00:35']),
             $row(['FLUGNR' => '105', 'DATUM' => '20261115', '_deleted' => '1']),
+            $row(['FLUGNR' => '106', 'DATUM' => '20261116', 'LEHRER' => 'OL']),
+            $row(['FLUGNR' => '107', 'DATUM' => '20261117', 'KUNDENNR' => '5678']),
+            $row(['FLUGNR' => '108', 'DATUM' => '20261118', 'LEHRER' => 'TT']),
         ]);
-        DbfWriter::write($this->dir . '/daten/lehrer.DBF', ['LEHRER', 'NAME', 'VORNAME', 'KNR'], [['LEHRER' => 'TL', 'NAME' => 'Test', 'VORNAME' => 'Lehrer', 'KNR' => '']]);
+        // 5678 = zweite Kundennummer derselben Person wie 1234 (gleicher Name) → wird über den Namen zugeordnet
+        DbfWriter::write($this->dir . '/daten/piloten.DBF', ['KUNDENNR', 'NAME', 'VORNAME'], [
+            ['KUNDENNR' => '1234', 'NAME' => 'Test', 'VORNAME' => 'Pilot'],
+            ['KUNDENNR' => '5678', 'NAME' => 'Test', 'VORNAME' => 'Pilot'],
+            ['KUNDENNR' => '9999', 'NAME' => 'Anders', 'VORNAME' => 'Jemand'],
+        ]);
+        DbfWriter::write($this->dir . '/daten/lehrer.DBF', ['LEHRER', 'NAME', 'VORNAME', 'KNR'], [
+            ['LEHRER' => 'TL', 'NAME' => 'Test', 'VORNAME' => 'Lehrer', 'KNR' => ''],
+            // früherer Lehrer: nur noch als gelöschter Satz, Name im Format „Nachname, Vorname"
+            ['LEHRER' => 'OL', 'NAME' => 'Test, Lehrer', 'VORNAME' => '', 'KNR' => '', '_deleted' => '1'],
+        ]);
         DbfWriter::write($this->dir . '/daten/rechposi.DBF', ['FLUGNR', 'PA', 'MENGE', 'GP', 'RABATT', 'LEISTUNGSDATUM', 'DATUM'], [
             ['FLUGNR' => '100', 'PA' => 'F1', 'MENGE' => '50', 'GP' => '125.00', 'RABATT' => '0', 'LEISTUNGSDATUM' => '20261110', 'DATUM' => '20261130'],
             ['FLUGNR' => '100', 'PA' => 'FT', 'MENGE' => '50', 'GP' => '0.00', 'RABATT' => '0', 'LEISTUNGSDATUM' => '20261110', 'DATUM' => '20261130'],
@@ -94,14 +107,18 @@ final class LegacyFlightImportTest extends DatabaseTestCase
     public function testImport(): void
     {
         $res = $this->run_(true);
-        self::assertSame(['gelesen' => 5, 'neu' => 3, 'aktualisiert' => 0, 'mit Reservierung' => 1, 'abgerechnet' => 2, 'Klärung (blockiert)' => 1], $res['stats']);
+        self::assertSame(['gelesen' => 8, 'neu' => 6, 'aktualisiert' => 0, 'mit Reservierung' => 1, 'abgerechnet' => 5, 'Klärung (blockiert)' => 1], $res['stats']);
         self::assertSame(1, $res['skip']['im Altsystem noch offen/vorläufig (kommt später)']);
         self::assertSame(1, $res['unknown']['Kunde']);
+        self::assertSame(1, $res['aliases']);
         self::assertSame(['XX' => 1], $res['unknown']['Lehrer']);
 
         $f = $this->flights();
-        self::assertCount(3, $f);
-        [$a, $b, $c] = $f;
+        self::assertCount(6, $f);
+        [$a, $b, $c, $d, $e, $g] = $f;
+        self::assertSame($this->fi->getId(), $g->getInstructorAccountId(), 'Vorgabe TT wie TL');
+        self::assertSame($this->pilot->getId(), $e->getPilotAccountId(), 'zweite Kundennummer → gleiches Konto');
+        self::assertSame($this->fi->getId(), $d->getInstructorAccountId(), 'gelöschter Lehrer-Satz zählt mit');
         self::assertSame([Flight::STATUS_BILLED, '260001', 100, Flight::SOURCE_LEGACY], [$a->getStatus(), $a->getLegacyInvoiceNo(), $a->getLegacyFlightNo(), $a->getSource()]);
         self::assertSame($this->booking, $a->getBookingId(), 'Reservierung 10–12 Uhr Ortszeit = 09–11 UTC');
         self::assertSame($this->fi->getId(), $a->getInstructorAccountId(), 'Lehrer über lehrer.DBF (Name)');
@@ -119,15 +136,15 @@ final class LegacyFlightImportTest extends DatabaseTestCase
 
         // Zweiter Lauf: aktualisiert, keine Doppel
         $res = $this->run_(true);
-        self::assertSame([0, 3], [$res['stats']['neu'], $res['stats']['aktualisiert']]);
-        self::assertCount(3, $this->flights());
+        self::assertSame([0, 6], [$res['stats']['neu'], $res['stats']['aktualisiert']]);
+        self::assertCount(6, $this->flights());
     }
 
     /** Probelauf schreibt nichts; ein in FlyRes erfasster Flug zur gleichen Zeit wird verglichen statt übernommen. */
     public function testDryRunAndCapturedFlight(): void
     {
         $res = $this->run_(false);
-        self::assertSame(3, $res['stats']['neu']);
+        self::assertSame(6, $res['stats']['neu']);
         self::assertCount(0, $this->flights());
 
         $this->em->getConnection()->insert('fres_flight', ['clientid' => $this->tenant->getId(), 'aircraft_id' => $this->plane->getId(),
@@ -136,19 +153,19 @@ final class LegacyFlightImportTest extends DatabaseTestCase
             'offblock_utc' => '2026-11-14 14:02:00', 'onblock_utc' => '2026-11-14 14:37:00', 'flight_minutes' => 30, 'block_minutes' => 35,
             'dep_icao' => 'EDFV', 'arr_icao' => 'EDFV', 'landings' => 1, 'status' => 'erfasst', 'source' => 'erfasst', 'created_at' => '2026-11-20 10:00:00']);
         $res = $this->run_(true);
-        self::assertSame(2, $res['stats']['neu']);
+        self::assertSame(5, $res['stats']['neu']);
         self::assertCount(1, $res['compare']['both']);
         self::assertSame(104, $res['compare']['both'][0]['no']);
     }
 
     // ------------------------------------------------------------------ Helfer
 
-    /** Startet die Übernahme (ab 2026-01-01, Abgleich ab 2026-01-01). */
+    /** Startet die Übernahme (ab 2026-01-01, Abgleich ab 2026-01-01, Vorgabe: Kürzel TT wie TL). */
     private function run_(bool $write): array
     {
         $this->em->clear();
 
-        return self::getContainer()->get(FlightImporter::class)->run($this->tenant->getId(), new FlightSource($this->dir), '2026-01-01', '2026-01-01', $write, 'test');
+        return self::getContainer()->get(FlightImporter::class)->run($this->tenant->getId(), new FlightSource($this->dir), '2026-01-01', '2026-01-01', $write, 'test', ['TT' => 'TL']);
     }
 
     /** @return list<Flight> Flüge des Mandanten nach Start */

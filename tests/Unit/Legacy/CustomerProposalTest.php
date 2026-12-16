@@ -38,11 +38,13 @@ final class CustomerProposalTest extends TestCase
                 $p('106', 'Gustav', 'Gestern'),
                 $p('107', 'Anna', 'Alt', 'anna@example.org'),
                 $p('108', 'Bernd', 'Berg'),
+                $p('109', 'Carla', 'Chor'),
             ]);
         DbfWriter::write($this->dir . '/daten/flugbuch.DBF', ['KUNDENNR', 'DATUM'], [
             ['KUNDENNR' => '100', 'DATUM' => '20260301'], ['KUNDENNR' => '102', 'DATUM' => '20250501'],
             ['KUNDENNR' => '104', 'DATUM' => '20250601'], ['KUNDENNR' => '106', 'DATUM' => '20190101'],
             ['KUNDENNR' => '107', 'DATUM' => '20180101'], ['KUNDENNR' => '108', 'DATUM' => '20260701'],
+            ['KUNDENNR' => '109', 'DATUM' => '20170101'],
         ]);
         DbfWriter::write($this->dir . '/daten/rechkopf.DBF', ['KUNDE', 'DATUM'], [
             ['KUNDE' => '105', 'DATUM' => '20250801'], ['KUNDE' => '101', 'DATUM' => '20250101'],
@@ -58,9 +60,9 @@ final class CustomerProposalTest extends TestCase
     }
 
     /** Liefert den Vorschlag als [KNR => Kunde]. */
-    private function build(array $decisions = []): array
+    private function build(array $decisions = [], bool $archive = false): array
     {
-        $p = (new CustomerProposal($this->dir, self::ACCOUNTS, '2024-01-01', $decisions))->build();
+        $p = (new CustomerProposal($this->dir, self::ACCOUNTS, '2024-01-01', $decisions, $archive))->build();
 
         return array_column($p['customers'], null, 'knr') + ['_ohne' => $p['kontenOhneKunde']];
     }
@@ -79,6 +81,16 @@ final class CustomerProposalTest extends TestCase
         self::assertSame('neu', $c['105']['status'], 'Firma nicht ueber die Mail an Person haengen');
         self::assertSame('alt', $c['106']['status']);
         self::assertSame([['id' => 5, 'name' => 'Emil Dach'], ['id' => 6, 'name' => 'Ohne Kunde']], $c['_ohne']);
+    }
+
+    /** Archiv (Historie): Altkunden mit Flügen an ihr gelöschtes Konto bzw. neues Konto; zweite Kundennummern bleiben alt. */
+    public function testArchive(): void
+    {
+        $c = $this->build([], true);
+        self::assertSame(['archiv', null], [$c['106']['status'], $c['106']['accountId']], 'kein Konto: neues gelöschtes Konto');
+        self::assertSame(['archiv', 3], [$c['109']['status'], $c['109']['accountId']], 'gelöschtes Konto derselben Person');
+        self::assertSame('alt', $c['107']['status'], 'zweite Kundennummer einer Person mit Konto');
+        self::assertSame('alt', $this->build()['109']['status'], 'ohne --archiv unverändert');
     }
 
     /** Kundendaten werden fuer fres_account_billing aufbereitet. */

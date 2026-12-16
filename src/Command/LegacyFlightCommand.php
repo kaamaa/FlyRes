@@ -40,6 +40,7 @@ final class LegacyFlightCommand extends Command
             ->addOption('quelle', null, InputOption::VALUE_REQUIRED, 'Altsystem-Verzeichnis (mit Unterordner daten/)')
             ->addOption('ab', null, InputOption::VALUE_REQUIRED, 'Nur Flüge ab diesem Tag (JJJJ-MM-TT)', '2013-01-01')
             ->addOption('vergleich-ab', null, InputOption::VALUE_REQUIRED, 'Abgleich mit den Rechnungen ab diesem Tag', '2026-01-01')
+            ->addOption('lehrer', null, InputOption::VALUE_REQUIRED | InputOption::VALUE_IS_ARRAY, 'Feste Lehrer-Zuordnung KÜRZEL:KONTO-ID oder KÜRZEL:ANDERES-KÜRZEL (mehrfach möglich)')
             ->addOption('uebernehmen', null, InputOption::VALUE_NONE, 'In die Datenbank schreiben (sonst nur Probelauf)')
             ->addOption('ja', null, InputOption::VALUE_NONE, 'Ohne Rückfrage übernehmen')
             ->addOption('benutzer', null, InputOption::VALUE_REQUIRED, 'Wird als „geändert von" eingetragen', 'altsystem-import');
@@ -64,6 +65,15 @@ final class LegacyFlightCommand extends Command
 
             return Command::FAILURE;
         }
+        $fixed = [];
+        foreach ((array) $input->getOption('lehrer') as $l) {
+            if (!preg_match('/^\s*(\w+)\s*:\s*(\w+)\s*$/u', $l, $m)) {
+                $io->error("--lehrer={$l}: bitte als KÜRZEL:KONTO-ID oder KÜRZEL:KÜRZEL, z. B. --lehrer=EM:ME");
+
+                return Command::FAILURE;
+            }
+            $fixed[strtoupper($m[1])] = ctype_digit($m[2]) ? (int) $m[2] : strtoupper($m[2]);
+        }
         if ($write) {
             $p = $this->db->getParams();
             $io->writeln(sprintf('Ziel-Datenbank: <info>%s</info> auf <info>%s</info>, Mandant %d, Flüge ab %s', $p['dbname'] ?? '?', $p['host'] ?? '?', $cid, $from));
@@ -74,7 +84,7 @@ final class LegacyFlightCommand extends Command
             }
         }
 
-        $res  = $this->importer->run($cid, new FlightSource($src), $from, $cmp, $write, (string) $input->getOption('benutzer'));
+        $res  = $this->importer->run($cid, new FlightSource($src), $from, $cmp, $write, (string) $input->getOption('benutzer'), $fixed, $this->customerHints($cid));
         $file = $this->projectDir . "/var/altsystem-import/fluege-{$cid}.md";
         @mkdir(dirname($file), 0775, true);
         file_put_contents($file, self::report($res));
@@ -83,6 +93,30 @@ final class LegacyFlightCommand extends Command
         $io->listing(array_map(static fn ($k, $v) => "{$k}: {$v}", array_keys($res['stats']), $res['stats']));
 
         return Command::SUCCESS;
+    }
+
+    /**
+     * Zweite Kundennummern derselben Person aus dem Kundenvorschlag (var/altsystem-import/kunden-<mandant>.json):
+     * „alt" mit genau einem Kandidaten-Konto bzw. „archiv", dessen gelöschtes Konto schon eine andere Nummer hat.
+     *
+     * @return array<string, int> Kundennummer => Konto-ID
+     */
+    private function customerHints(int $cid): array
+    {
+        $file = $this->projectDir . "/var/altsystem-import/kunden-{$cid}.json";
+        if (!is_file($file)) {
+            return [];
+        }
+        $out = [];
+        foreach (json_decode((string) file_get_contents($file), true)['customers'] ?? [] as $c) {
+            if ($c['status'] === 'alt' && count($c['kandidaten'] ?? []) === 1 && is_int($c['kandidaten'][0])) {
+                $out[(string) $c['knr']] = $c['kandidaten'][0];
+            } elseif ($c['status'] === 'archiv' && !empty($c['accountId'])) {
+                $out[(string) $c['knr']] = (int) $c['accountId'];
+            }
+        }
+
+        return $out;
     }
 
     /** Baut den Bericht (Markdown). Enthält Flugnummern, Daten und Kennungen, aber keine Namen von Piloten. */
@@ -98,6 +132,7 @@ final class LegacyFlightCommand extends Command
             $md .= "| nicht übernommen: {$k} | {$v} |\n";
         }
         $md .= "| nicht übernommen: Kunde ohne FlyRes-Konto | {$r['unknown']['Kunde']} |\n";
+        $md .= "| zweite Kundennummer derselben Person (über Namen bzw. Kundenvorschlag zugeordnet) | {$r['aliases']} Nummern |\n";
         foreach (['Flugzeug' => 'Flugzeug nicht in FlyRes', 'Flugart' => 'Flugart nicht in FlyRes', 'Lehrer' => 'Lehrer-Kürzel ohne Konto (Flug ohne Lehrer übernommen)'] as $k => $label) {
             if ($r['unknown'][$k]) {
                 arsort($r['unknown'][$k]);

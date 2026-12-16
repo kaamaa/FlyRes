@@ -20,10 +20,10 @@ final class CustomerProposal
 {
     /** Status einer Zuordnung. */
     public const MAIL = 'mail', NAME = 'name', DECIDED = 'entschieden', NEW = 'neu', AMBIGUOUS = 'mehrdeutig',
-        CONFLICT = 'konflikt', OLD = 'alt', SKIP = 'ausgelassen';
+        CONFLICT = 'konflikt', OLD = 'alt', SKIP = 'ausgelassen', ARCHIVE = 'archiv';
 
     /** Status, bei denen die Übernahme etwas anlegt. */
-    public const IMPORTED = [self::MAIL, self::NAME, self::DECIDED, self::NEW];
+    public const IMPORTED = [self::MAIL, self::NAME, self::DECIDED, self::NEW, self::ARCHIVE];
 
     /** Altsystem-Länderkürzel → ISO 3166 (zweistellig). */
     private const COUNTRY = ['D' => 'DE', 'A' => 'AT', 'CH' => 'CH', 'F' => 'FR', 'L' => 'LU', 'NL' => 'NL', 'B' => 'BE',
@@ -34,19 +34,22 @@ final class CustomerProposal
      * @param list<array{id: int, firstname: ?string, lastname: ?string, email: ?string, deleted: bool}> $accounts Konten des Mandanten
      * @param string $since    Stichtag JJJJ-MM-TT: ohne Konto werden nur Kunden übernommen, die seitdem aktiv waren
      * @param array{zuordnen?: array<string, int>, neu?: list<string>, auslassen?: list<string>} $decisions Entscheidungen je Kundennr.
+     * @param bool   $archive  Altkunden mit Flügen für die Historie übernehmen: an ihr gelöschtes FlyRes-Konto hängen oder
+     *                         ein gelöschtes Archivkonto anlegen (Status „archiv")
      */
     public function __construct(
         private readonly string $sourceDir,
         private readonly array $accounts,
         private readonly string $since = '2024-01-01',
         private readonly array $decisions = [],
+        private readonly bool $archive = false,
     ) {
     }
 
     /** Baut den Vorschlag: Kunden mit Status, Konto und Daten sowie aktive Konten ohne Altsystem-Kunde. */
     public function build(): array
     {
-        $activity = $this->lastActivity();
+        [$activity, $flown] = $this->lastActivity();
         [$byMail, $byName, $deletedByMail, $deletedByName, $accountsById] = $this->indexAccounts();
         $decided = array_map('intval', $this->decisions['zuordnen'] ?? []);
         $forceNew = array_flip(array_map('strval', $this->decisions['neu'] ?? []));
@@ -124,6 +127,18 @@ final class CustomerProposal
             $customers[$lose]['status'] = ($customers[$lose]['letzteAktivitaet'] ?? '') >= $this->since ? self::CONFLICT : self::OLD;
         }
 
+        // Historie: Altkunden mit Flügen ins Archiv – an das gelöschte Konto derselben Person (bei mehreren das neueste)
+        // oder ein neues, gelöschtes Konto. Zweite Kundennummern einer Person (alt mit Kandidat) bleiben „alt";
+        // ihre Flüge ordnet die Flugübernahme über den Namen zu.
+        if ($this->archive) {
+            foreach ($customers as $i => $c) {
+                if ($c['status'] === self::OLD && !$c['kandidaten'] && isset($flown[$c['knr']])) {
+                    $customers[$i]['status']    = self::ARCHIVE;
+                    $customers[$i]['accountId'] = $c['geloeschteKonten'] ? max($c['geloeschteKonten']) : null;
+                }
+            }
+        }
+
         $linked = array_flip(array_keys($owner));
         $withoutCustomer = [];
         foreach ($this->accounts as $a) {
@@ -135,21 +150,24 @@ final class CustomerProposal
         return ['meta' => ['erstellt' => date('Y-m-d H:i'), 'stichtag' => $this->since], 'customers' => $customers, 'kontenOhneKunde' => $withoutCustomer];
     }
 
-    /** Liefert je Kundennummer das Datum des letzten Flugs oder der letzten Rechnung (JJJJ-MM-TT). */
+    /** Liefert je Kundennummer das Datum des letzten Flugs oder der letzten Rechnung (JJJJ-MM-TT) und die Kunden mit Flügen. */
     private function lastActivity(): array
     {
-        $last = [];
+        $last = $flown = [];
         foreach ([['flugbuch', 'KUNDENNR'], ['rechkopf', 'KUNDE']] as [$table, $field]) {
             foreach ((new DbfReader($this->sourceDir . "/daten/{$table}.DBF"))->rows([$field, 'DATUM']) as $r) {
                 $d = MasterDataProposal::date($r['DATUM']);
                 $k = trim($r[$field]);
+                if ($table === 'flugbuch' && $k !== '') {
+                    $flown[$k] = true;
+                }
                 if ($d !== null && $k !== '' && $d > ($last[$k] ?? '')) {
                     $last[$k] = $d;
                 }
             }
         }
 
-        return $last;
+        return [$last, $flown];
     }
 
     /** Baut die Suchindizes über die Konten (aktiv/gelöscht × Mail/Name). */
