@@ -163,6 +163,9 @@ final class FlightImporter
                 $st['abgerechnet']++;
             } elseif ($reason = self::noChargeReason($r, $type->getCode())) {
                 $f->setLegacyInvoiceNo(null)->setNoCharge($reason);
+                if (!$f->getRemark()) {
+                    $f->setRemark('im Altsystem blockiert');
+                }
                 $st['ohne Rechnung (blockiert, eingeordnet)']++;
             } else {
                 $f->setStatus(Flight::STATUS_BLOCKED)->setLegacyInvoiceNo(null);
@@ -322,21 +325,23 @@ final class FlightImporter
     }
 
     /**
-     * Einordnung blockierter Altflüge bis 2025 (abgestimmt mit Martin 2026-12-16): Rundflug und „Pilot für 1 Tag" →
-     * Gutschein/bar, Werkstattflug → Werkstatt, Bemerkung „ASW…" → Vereinskonto. Sonst null (bleibt Klärung); 2026 bleibt
-     * immer Klärung, weil dort vielleicht noch eine Rechnung fällig ist.
+     * Einordnung blockierter Altflüge (abgestimmt mit Martin 2026-12-16): bis 2025 Rundflug und „Pilot für 1 Tag" →
+     * Gutschein/bar, Werkstattflug → Werkstatt, Bemerkung „ASW…" → Vereinskonto; der Rest bis 2022 → Sonstiges
+     * (verjährt). 2026: Rundflüge → Gutschein. Sonst null (bleibt Klärung).
      */
     private static function noChargeReason(array $r, string $typeCode): ?string
     {
+        $code = strtoupper($typeCode);
         if ($r['date'] >= '2026-01-01') {
-            return null;
+            return $code === 'R' ? 'gutschein' : null;
         }
 
         return match (true) {
-            in_array(strtoupper($typeCode), ['R', 'P'], true) => 'gutschein',
-            strtoupper($typeCode) === 'W'                     => 'werkstatt',
-            (bool) preg_match('/^\s*ASW\b/i', $r['remark'])     => 'verein',
-            default                                            => null,
+            in_array($code, ['R', 'P'], true)                => 'gutschein',
+            $code === 'W'                                     => 'werkstatt',
+            (bool) preg_match('/^\s*ASW\b/i', $r['remark'])    => 'verein',
+            $r['date'] < '2023-01-01'                         => 'sonstiges',
+            default                                           => null,
         };
     }
 

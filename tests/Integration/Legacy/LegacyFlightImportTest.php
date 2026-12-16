@@ -79,6 +79,8 @@ final class LegacyFlightImportTest extends DatabaseTestCase
             // blockiert 2025: Charter mit „ASW" → ohne Rechnung (Vereinskonto); Charter ohne Hinweis bleibt Klärung
             $row(['FLUGNR' => '110', 'DATUM' => '20250610', 'LEHRER' => '', 'FLUGART' => 'C', 'RECHNUNGNR' => '', 'RECHARTS' => 'blockiert', 'BEMERKUNG' => 'ASW!']),
             $row(['FLUGNR' => '111', 'DATUM' => '20250611', 'LEHRER' => '', 'FLUGART' => 'C', 'RECHNUNGNR' => '', 'RECHARTS' => 'blockiert']),
+            // blockiert 2022 ohne Hinweis → ohne Rechnung (Sonstiges, verjährt)
+            $row(['FLUGNR' => '112', 'DATUM' => '20220301', 'LEHRER' => '', 'FLUGART' => 'C', 'RECHNUNGNR' => '', 'RECHARTS' => 'blockiert']),
         ]);
         // 5678 = zweite Kundennummer derselben Person wie 1234 (gleicher Name) → wird über den Namen zugeordnet
         DbfWriter::write($this->dir . '/daten/piloten.DBF', ['KUNDENNR', 'NAME', 'VORNAME'], [
@@ -111,15 +113,16 @@ final class LegacyFlightImportTest extends DatabaseTestCase
     public function testImport(): void
     {
         $res = $this->run_(true);
-        self::assertSame(['gelesen' => 11, 'neu' => 9, 'aktualisiert' => 0, 'mit Reservierung' => 1, 'abgerechnet' => 6, 'ohne Rechnung (blockiert, eingeordnet)' => 1, 'Klärung (blockiert)' => 2], $res['stats']);
+        self::assertSame(['gelesen' => 12, 'neu' => 10, 'aktualisiert' => 0, 'mit Reservierung' => 1, 'abgerechnet' => 6, 'ohne Rechnung (blockiert, eingeordnet)' => 2, 'Klärung (blockiert)' => 2], $res['stats']);
         self::assertSame(1, $res['skip']['im Altsystem noch offen/vorläufig (kommt später)']);
         self::assertSame(1, $res['unknown']['Kunde']);
         self::assertSame(1, $res['aliases']);
         self::assertSame(['XX' => 1], $res['unknown']['Lehrer']);
 
         $f = $this->flights();
-        self::assertCount(9, $f);
-        [$x, $y] = array_splice($f, 0, 2);   // die beiden Flüge von 2025 zuerst
+        self::assertCount(10, $f);
+        [$z, $x, $y] = array_splice($f, 0, 3);   // die Flüge von 2022 und 2025 zuerst
+        self::assertSame([Flight::STATUS_NO_CHARGE, 'sonstiges', 'im Altsystem blockiert'], [$z->getStatus(), $z->getNoChargeReason(), $z->getRemark()]);
         self::assertSame([Flight::STATUS_NO_CHARGE, 'verein'], [$x->getStatus(), $x->getNoChargeReason()]);
         self::assertSame(Flight::STATUS_BLOCKED, $y->getStatus());
         [$a, $b, $c, $d, $e, $g, $h] = $f;
@@ -153,10 +156,10 @@ final class LegacyFlightImportTest extends DatabaseTestCase
 
         // Zweiter Lauf: aktualisiert, keine Doppel
         $res = $this->run_(true);
-        self::assertSame([0, 8], [$res['stats']['neu'], $res['stats']['aktualisiert']]);
+        self::assertSame([0, 9], [$res['stats']['neu'], $res['stats']['aktualisiert']]);
         self::assertSame(1, $res['skip']['in FlyRes schon entschieden (unverändert)']);
-        self::assertSame(1, $res['stats']['ohne Rechnung (blockiert, eingeordnet)'], 'eigene Einordnung wird erneuert');
-        self::assertCount(9, $this->flights());
+        self::assertSame(2, $res['stats']['ohne Rechnung (blockiert, eingeordnet)'], 'eigene Einordnung wird erneuert');
+        self::assertCount(10, $this->flights());
         self::assertSame(Flight::STATUS_CAPTURED, $this->em->find(Flight::class, $y->getId())->getStatus());
     }
 
@@ -164,7 +167,7 @@ final class LegacyFlightImportTest extends DatabaseTestCase
     public function testDryRunAndCapturedFlight(): void
     {
         $res = $this->run_(false);
-        self::assertSame(9, $res['stats']['neu']);
+        self::assertSame(10, $res['stats']['neu']);
         self::assertCount(0, $this->flights());
 
         $this->em->getConnection()->insert('fres_flight', ['clientid' => $this->tenant->getId(), 'aircraft_id' => $this->plane->getId(),
@@ -173,19 +176,19 @@ final class LegacyFlightImportTest extends DatabaseTestCase
             'offblock_utc' => '2026-11-14 14:02:00', 'onblock_utc' => '2026-11-14 14:37:00', 'flight_minutes' => 30, 'block_minutes' => 35,
             'dep_icao' => 'EDFV', 'arr_icao' => 'EDFV', 'landings' => 1, 'status' => 'erfasst', 'source' => 'erfasst', 'created_at' => '2026-11-20 10:00:00']);
         $res = $this->run_(true);
-        self::assertSame(8, $res['stats']['neu']);
+        self::assertSame(9, $res['stats']['neu']);
         self::assertCount(1, $res['compare']['both']);
         self::assertSame(104, $res['compare']['both'][0]['no']);
     }
 
     // ------------------------------------------------------------------ Helfer
 
-    /** Startet die Übernahme (ab 2025-01-01, Abgleich ab 2026-01-01, Vorgabe: Kürzel TT wie TL). */
+    /** Startet die Übernahme (ab 2022-01-01, Abgleich ab 2026-01-01, Vorgabe: Kürzel TT wie TL). */
     private function run_(bool $write): array
     {
         $this->em->clear();
 
-        return self::getContainer()->get(FlightImporter::class)->run($this->tenant->getId(), new FlightSource($this->dir), '2025-01-01', '2026-01-01', $write, 'test', ['TT' => 'TL']);
+        return self::getContainer()->get(FlightImporter::class)->run($this->tenant->getId(), new FlightSource($this->dir), '2022-01-01', '2026-01-01', $write, 'test', ['TT' => 'TL']);
     }
 
     /** @return list<Flight> Flüge des Mandanten nach Start */
