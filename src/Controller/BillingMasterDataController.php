@@ -89,7 +89,13 @@ final class BillingMasterDataController extends AbstractController
             'format'       => $in->text('number_format', 'das Format der Rechnungsnummer', 30, true),
             'vat'          => $in->decimal('default_vat_rate', 'den Standard-MwSt-Satz', 2, '0', '99'),
             'footer'       => $in->text('footer_text', 'Der Fußtext', 2000),
+            'noise'        => $in->text('noise_classes', 'Die Liste der Lärmklassen', 255),
         ];
+        foreach (\App\Entity\Billing\ClientBilling::splitNoiseClasses($values['noise']) as $nc) {
+            if (mb_strlen($nc) > 10) {
+                $in->errors[] = "Die Lärmklasse „{$nc}“ ist zu lang (höchstens 10 Zeichen).";
+            }
+        }
         if ($values['iban'] !== null && !preg_match('/^[A-Z]{2}\d{2}[A-Z0-9]{10,30}$/', strtoupper(str_replace(' ', '', $values['iban'])))) {
             $in->errors[] = 'Die IBAN sieht nicht gültig aus (z. B. DE12 3456 7890 1234 5678 90).';
         }
@@ -109,7 +115,7 @@ final class BillingMasterDataController extends AbstractController
           ->setSenderPhone($values['senderPhone'])->setVatId($values['vatId'])->setTaxNumber($values['taxNumber'])
           ->setBankName($values['bankName'])->setIban($values['iban'])->setBic($values['bic'])
           ->setPaymentTermsDays($values['terms'])->setNumberFormat($values['format'])
-          ->setDefaultVatRate($values['vat'])->setFooterText($values['footer'])
+          ->setDefaultVatRate($values['vat'])->setFooterText($values['footer'])->setNoiseClasses($values['noise'])
           ->touchBy($this->username());
         $this->em->persist($s);
         $this->em->flush();
@@ -252,6 +258,10 @@ final class BillingMasterDataController extends AbstractController
         $in    = new FormInput($request->request->all());
         $mtow  = $in->int('mtow_kg', 'das MTOW', 1, 100000);
         $noise = $in->text('noise_class', 'Die Lärmschutzklasse', 10);
+        $list  = $this->data->settings($this->clientid())->noiseClassList();
+        if ($noise !== null && $list && !in_array($noise, $list, true) && $noise !== $aircraft->getNoiseClass()) {
+            $in->errors[] = 'Bitte wähle eine Lärmklasse aus der Liste (Einstellungen → Lärmklassen).';
+        }
         if ($in->hasErrors()) {
             return $this->renderTab('flugzeuge', [], $in->errors);
         }

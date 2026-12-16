@@ -5,6 +5,7 @@
 -- * Legt 10 neue, leere Tabellen an und ERWEITERT zwei bestehende:
 --     fres_accounts: firstname 30 -> 60, lastname 30 -> 80, email 50 -> 254 Zeichen (nur laenger)
 --     fres_aircraft: neue Spalten mtow_kg, noise_class (leer)
+--     fres_client_billing.noise_classes: Liste der Lärmklassen (auch nachträglich ergänzt)
 --   Bestehende Daten werden nicht veraendert.
 -- * Wiederholbar: CREATE TABLE IF NOT EXISTS, neue Spalten nur wenn noch nicht vorhanden.
 -- * Rueckbau (solange die Tabellen leer sind):
@@ -34,6 +35,7 @@ CREATE TABLE IF NOT EXISTS fres_client_billing (
   number_format VARCHAR(30) DEFAULT '{yy}{nnnn}' NOT NULL,
   default_vat_rate NUMERIC(5, 2) DEFAULT '19.00' NOT NULL,
   footer_text LONGTEXT DEFAULT NULL,
+  noise_classes VARCHAR(255) DEFAULT NULL,
   created_at DATETIME NOT NULL,
   created_by VARCHAR(100) DEFAULT NULL,
   updated_at DATETIME DEFAULT NULL,
@@ -264,4 +266,9 @@ PREPARE st FROM @s; EXECUTE st; DEALLOCATE PREPARE st;
 
 SET @s = IF((SELECT COUNT(*) FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'fres_aircraft' AND COLUMN_NAME = 'noise_class') = 0,
   'ALTER TABLE fres_aircraft ADD noise_class VARCHAR(10) DEFAULT NULL', 'SELECT ''fres_aircraft.noise_class: bereits vorhanden'' AS info');
+PREPARE st FROM @s; EXECUTE st; DEALLOCATE PREPARE st;
+
+-- Lärmklassen-Liste des Mandanten (für Flugzeuge und Landegebühr-Regeln, z. B. "UL, erhöht, normal")
+SET @s = IF((SELECT COUNT(*) FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'fres_client_billing' AND COLUMN_NAME = 'noise_classes') = 0,
+  'ALTER TABLE fres_client_billing ADD noise_classes VARCHAR(255) DEFAULT NULL AFTER footer_text', 'SELECT ''fres_client_billing.noise_classes: bereits vorhanden'' AS info');
 PREPARE st FROM @s; EXECUTE st; DEALLOCATE PREPARE st;

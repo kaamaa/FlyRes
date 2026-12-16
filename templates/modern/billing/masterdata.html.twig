@@ -20,6 +20,15 @@
 {% endmacro %}
 
 {# Lösch-Knopf für einen Eintrag (POST, mit Rückfrage) #}
+{# Auswahl einer Lärmklasse aus der Mandantenliste; ein Wert außerhalb der Liste bleibt wählbar #}
+{% macro noiseSelect(name, value, list, emptyLabel) %}
+  <select name="{{ name }}">
+    <option value="">{{ emptyLabel }}</option>
+    {% for nc in list %}<option value="{{ nc }}" {{ value == nc ? 'selected' : '' }}>{{ nc }}</option>{% endfor %}
+    {% if value and value not in list %}<option value="{{ value }}" selected>{{ value }} (nicht in der Liste)</option>{% endif %}
+  </select>
+{% endmacro %}
+
 {% macro del(kind, id) %}
   {% import 'modern/_icons.html.twig' as icon %}
   <form method="post" action="{{ path('modern_billing_delete', {kind: kind, id: id}) }}"
@@ -105,6 +114,12 @@
             <div class="fr-frow"><label>IBAN</label><div class="fr-ctrl"><input type="text" name="iban" maxlength="42" value="{{ p.iban ?? s.iban }}"></div></div>
             <div class="fr-frow"><label>BIC</label><div class="fr-ctrl"><input type="text" name="bic" maxlength="11" value="{{ p.bic ?? s.bic }}"></div></div>
           </div>
+        </div>
+
+        <div class="fr-formsec">Lärmklassen</div>
+        <div class="fr-card">
+          <div class="fr-frow"><div class="fr-ctrl"><input type="text" name="noise_classes" maxlength="255" value="{{ p.noise_classes ?? s.noiseClasses }}" placeholder="z. B. UL, erhöht, normal"></div>
+            <small class="fr-hint">Kommagetrennt, je höchstens 10 Zeichen. Du ordnest jedem Flugzeug eine Klasse zu und kannst Landegebühr-Regeln auf eine Klasse beschränken.</small></div>
         </div>
 
         <div class="fr-formsec">Fußtext der Rechnung</div>
@@ -282,7 +297,7 @@
           <h3>{{ a.kennung }} <span class="fr-acard-sub">{{ a.aircraft }}</span></h3>
           <form method="post" action="{{ path('modern_billing_aircraftdata_save', {id: a.id}) }}">
             <label class="fr-fl">MTOW (kg)<div class="fr-ctrl"><input type="number" name="mtow_kg" min="1" max="100000" value="{{ a.mtowKg }}"></div></label>
-            <label class="fr-fl">Lärmschutz<div class="fr-ctrl"><input type="text" name="noise_class" maxlength="10" value="{{ a.noiseClass }}"></div></label>
+            <label class="fr-fl">Lärmklasse<div class="fr-ctrl">{% if settings.noiseClassList %}{{ m.noiseSelect('noise_class', a.noiseClass, settings.noiseClassList, 'keine') }}{% else %}<input type="text" name="noise_class" maxlength="10" value="{{ a.noiseClass }}" title="Lege die Liste unter Einstellungen → Lärmklassen an">{% endif %}</div></label>
             <button type="submit" class="fr-btn" title="MTOW und Lärmschutzklasse speichern (für Landegebühren)">Speichern</button>
           </form>
         </div>
@@ -507,7 +522,7 @@
               <div class="fr-frow"><label>oder MTOW von / bis (kg)</label><div style="display:flex;gap:6px;">
                 <div class="fr-ctrl"><input type="number" name="mtow_from" min="0" max="100000" value="{{ p.mtow_from|default('') }}" placeholder="von"></div>
                 <div class="fr-ctrl"><input type="number" name="mtow_to" min="0" max="100000" value="{{ p.mtow_to|default('') }}" placeholder="bis"></div></div></div>
-              <div class="fr-frow"><label>Lärmschutzklasse</label><div class="fr-ctrl"><input type="text" name="noise_class" maxlength="10" value="{{ p.noise_class|default('') }}"></div></div>
+              <div class="fr-frow"><label>Lärmklasse</label><div class="fr-ctrl">{% if settings.noiseClassList %}{{ m.noiseSelect('noise_class', p.noise_class|default(''), settings.noiseClassList, 'alle Klassen') }}{% else %}<input type="text" name="noise_class" maxlength="10" value="{{ p.noise_class|default('') }}">{% endif %}</div></div>
               <div class="fr-frow"><label>Uhrzeit von / bis</label><div style="display:flex;gap:6px;">
                 <div class="fr-ctrl"><input type="time" name="time_from" value="{{ p.time_from|default('') }}"></div>
                 <div class="fr-ctrl"><input type="time" name="time_to" value="{{ p.time_to|default('') }}"></div></div></div>

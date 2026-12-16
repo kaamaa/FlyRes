@@ -269,6 +269,29 @@ final class BillingMasterDataPagesTest extends DatabaseTestCase
         self::assertCount(1, $this->em->getRepository(LandingFeeRule::class)->findBy(['clientid' => $this->tenant->getId()]));
     }
 
+    /** Lärmklassen: Liste in den Einstellungen, Auswahl beim Flugzeug, Wert außerhalb der Liste abgelehnt. */
+    public function testNoiseClasses(): void
+    {
+        $base = ['enabled' => '1', 'payment_terms_days' => '14', 'number_format' => '{yy}{nnnn}', 'default_vat_rate' => '19'];
+        self::assertSame(200, $this->post('/web/abrechnung/einstellungen/speichern', $base + ['noise_classes' => 'UL, vielzulangername']));
+        self::assertStringContainsString('ist zu lang', $this->content());
+        self::assertSame(302, $this->post('/web/abrechnung/einstellungen/speichern', $base + ['noise_classes' => ' UL, erhöht,, normal, ul ']));
+        $this->em->clear();
+        self::assertSame(['UL', 'erhöht', 'normal'], $this->em->find(ClientBilling::class, $this->tenant->getId())->noiseClassList());
+
+        $url = '/web/abrechnung/flugzeug/' . $this->plane->getId() . '/daten';
+        self::assertSame(302, $this->post($url, ['mtow_kg' => '730', 'noise_class' => 'erhöht']));
+        self::assertSame(200, $this->post($url, ['mtow_kg' => '730', 'noise_class' => 'Kap. 10']));
+        self::assertStringContainsString('aus der Liste', $this->content());
+        // direkt aus der Datenbank (der Doctrine-Zwischenspeicher im Test kennt den neuen Stand nicht)
+        self::assertSame('erhöht', $this->em->getConnection()->fetchOne('SELECT noise_class FROM FRes_aircraft WHERE id = ?', [$this->plane->getId()]));
+
+        $this->get('/web/abrechnung/stammdaten/flugzeuge');
+        self::assertStringContainsString('<option value="erhöht" selected>', $this->content());
+        $this->get('/web/abrechnung/stammdaten/landegebuehren?neu=1');
+        self::assertStringContainsString('alle Klassen', $this->content());
+    }
+
     /** Artikel mit erstem Preis anlegen, Kürzel eindeutig, neuer Preis, Liste mit heutigem Preis, Suche. */
     public function testArticles(): void
     {

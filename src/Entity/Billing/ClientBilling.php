@@ -71,6 +71,10 @@ class ClientBilling
     #[ORM\Column(name: 'footer_text', type: 'text', nullable: true)]
     private ?string $footerText = null;
 
+    /** Lärmklassen des Mandanten, kommagetrennt (z. B. "UL, erhöht, normal") – Auswahl bei Flugzeug und Landegebühr-Regel. */
+    #[ORM\Column(name: 'noise_classes', type: 'string', length: 255, nullable: true)]
+    private ?string $noiseClasses = null;
+
     /** Legt die Abrechnungs-Einstellungen für einen Mandanten an (zunächst ausgeschaltet). */
     public function __construct(int $clientid)
     {
@@ -147,4 +151,33 @@ class ClientBilling
     public function getFooterText(): ?string { return $this->footerText; }
     /** Setzt den Fußtext der Rechnung. */
     public function setFooterText(?string $v): static { $this->footerText = $v; return $this; }
+
+    /** Liefert die Lärmklassen als Text (kommagetrennt). */
+    public function getNoiseClasses(): ?string { return $this->noiseClasses; }
+
+    /** Setzt die Lärmklassen (kommagetrennt, leere Einträge und Doppelte werden entfernt). */
+    public function setNoiseClasses(?string $v): static
+    {
+        $list = self::splitNoiseClasses($v);
+        $this->noiseClasses = $list ? implode(', ', $list) : null;
+
+        return $this;
+    }
+
+    /** Liefert die Lärmklassen als Liste. */
+    public function noiseClassList(): array { return self::splitNoiseClasses($this->noiseClasses); }
+
+    /** Zerlegt eine kommagetrennte Liste, ohne Leere und Doppelte (Groß-/Kleinschreibung egal). */
+    public static function splitNoiseClasses(?string $v): array
+    {
+        $out = [];
+        foreach (explode(',', (string) $v) as $x) {
+            $x = trim($x);
+            if ($x !== '' && !in_array(mb_strtolower($x), array_map('mb_strtolower', $out), true)) {
+                $out[] = $x;
+            }
+        }
+
+        return $out;
+    }
 }
