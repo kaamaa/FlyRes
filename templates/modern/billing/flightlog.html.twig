@@ -3,7 +3,7 @@
   Daten: src/Controller/BillingFlightLogController.php, src/Billing/FlightLog.php.
   Jede Reservierung ist ein Flug-Vorschlag (tbody je Reservierung); Abschnitte und Flüge ohne Reservierung stehen dabei.
   Pro Flug zwei Tabellenzeilen: die Hauptzeile (Zeiten, Strecke, Landungen) und eine aufklappbare Detailzeile
-  (Datum, Flugart, Pilot, Lehrer, Weiterflug, Bemerkung, Löschen; der Pilot zahlt immer selbst). Alles steht in EINEM Formular
+  (Datum, Flugart, Pilot, Lehrer, Bemerkung, Löschen; der Pilot zahlt immer selbst). Alles steht in EINEM Formular
   (rows[n][…]) und wird gemeinsam gespeichert. Zeiten sind UTC (Bordbuch), im Feld „times" als „0905 0950".
   Tasten im Zeitfeld: Enter = nächste Zeile, + = Abschnitt darunter, Entf (Mac: fn ⌫, leeres Feld) = nicht geflogen,
   Alt+N (Mac: ⌥ N) = Flug ohne Reservierung.
@@ -93,7 +93,6 @@
         <label>Pilot{{ m.accountSearch('rows[' ~ n ~ '][pilot]', r.pilot, accounts, 'Name tippen …', 'fl-pilot') }}</label>
         <label>Lehrer{{ instrSelect }}</label>
         {% endif %}
-        <label class="fl-chk"><input type="checkbox" name="rows[{{ n }}][continued]" value="1" {{ r.continued ? 'checked' : '' }} {{ dis }} title="Zwischenlandung, bei der der Motor weiterlief: vor diesem Start wird keine Rollzeit zugeschlagen"> Motor lief durch (keine Rollzeit vor dem Start)</label>
         <label>Bemerkung<input name="rows[{{ n }}][remark]" value="{{ r.remark }}" class="fl-remark" maxlength="255" {{ dis }}></label>
         {% if r.locked %}
         {% elseif r.id %}<label class="fl-chk fl-delete"><input type="checkbox" name="rows[{{ n }}][delete]" value="1"> {{ icon.ic('trash') }} Flug löschen</label>

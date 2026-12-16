@@ -344,7 +344,8 @@ final class FlightLog
             return 'Die Reservierung gehört nicht zu diesem Flugzeug.';
         }
 
-        $times = FlightTimes::calculate($takeoff, $landing, $rules, $dep, $aid, !empty($r['continued']), $instructor !== null);
+        // Jeder Abschnitt bekommt die volle Rollzeit („Motor lief durch" wird nicht genutzt, Martin 2026-12-16)
+        $times = FlightTimes::calculate($takeoff, $landing, $rules, $dep, $aid, false, $instructor !== null);
 
         return ['type' => $type, 'pilot' => $pilot, 'instructor' => $instructor, 'invoice' => $invoice, 'dep' => $dep, 'arr' => $arr,
                 'landings' => (int) $landings, 'booking' => $booking, 'times' => $times,

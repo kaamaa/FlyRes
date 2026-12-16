@@ -89,7 +89,7 @@ final class FlightLogPagesTest extends DatabaseTestCase
     {
         self::assertSame(302, $this->save([
             $this->row(['takeoff' => '0905', 'landing' => '0950', 'landings' => '3']),
-            $this->row(['takeoff' => '09:52', 'landing' => '10:20', 'continued' => '1']),
+            $this->row(['takeoff' => '09:52', 'landing' => '10:20', 'continued' => '1']),   // wird ignoriert
             $this->row(['booking' => '', 'date' => '2026-11-12', 'takeoff' => '1400', 'landing' => '1430', 'type' => $this->charter->getId(), 'instructor' => '', 'arr' => 'edfm']),
             $this->row(['booking' => '', 'takeoff' => '', 'landing' => '']),
         ]));
@@ -102,7 +102,7 @@ final class FlightLogPagesTest extends DatabaseTestCase
         self::assertSame([45, 50, 3, 30.0], [$f[0]->getFlightMinutes(), $f[0]->getBlockMinutes(), $f[0]->getLandings(), (float) $f[0]->getLandingFee()]);
         self::assertSame(50, $f[0]->getInstructorMinutes());
         self::assertSame($this->booking, $f[0]->getBookingId());
-        self::assertSame(30, $f[1]->getBlockMinutes(), 'Weiterflug: 28 + 0 + 2');
+        self::assertSame(33, $f[1]->getBlockMinutes(), 'jeder Abschnitt volle Rollzeit: 28 + 3 + 2');
         self::assertSame('EDFM', $f[2]->getArrIcao());
         self::assertSame(Flight::FEE_PENDING, $f[2]->getLandingFeeState(), 'für EDFM keine Regel');
         self::assertSame(0, $f[2]->getInstructorMinutes());

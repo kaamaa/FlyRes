@@ -9,7 +9,7 @@ FlyRes erfassen; wir vergleichen Zeiten und Beträge, bevor Stufe 3 (Rechnungen)
 | Thema | Entscheidung |
 |---|---|
 | Wer erfasst | **zentral die Buchhaltung** (Recht `BILLING`) |
-| Was wird eingegeben | **nur die Flugzeiten aus dem Bordbuch** (Start = Abheben, Landung = Aufsetzen). Die Blockzeit rechnet FlyRes selbst: + Rollzeit nach Regel (heute 5 Min. vor / 2 Min. nach, „gültig ab"); bei Weiterflug ohne Abstellen kein Zuschlag vor dem Start |
+| Was wird eingegeben | **nur die Flugzeiten aus dem Bordbuch** (Start = Abheben, Landung = Aufsetzen). Die Blockzeit rechnet FlyRes selbst: + Rollzeit nach Regel (heute 5 Min. vor / 2 Min. nach, „gültig ab"); **jeder Abschnitt bekommt die volle Rollzeit** – „Weiterflug ohne Abstellen“ wird nicht genutzt (Martin 2026-12-16) |
 | Leg-Tabelle in der Reservierung | Vorschlag Claude, siehe Abschnitt 3: **keine** Leg-Tabelle in der Reservierung selbst; Flüge sind eigene Datensätze mit Verweis auf die Reservierung, erfasst in der **Arbeitsliste je Flugzeug und Monat** |
 | Rechnungsnummern (für Stufe 3) | bisherige Nummerierung **weiterführen**, siehe Abschnitt 6 |
 | Rechnungsversand (für Stufe 3/5) | **Mail ohne Anhang**: „Neue Rechnung über 123,45 € liegt vor" + Link; Kunde meldet sich an und sieht/lädt sie im Portal. Ersetzt Vorschlag H im Gesamtdesign (Anhang bei „Rechnung per Mail") |
@@ -57,7 +57,7 @@ Reservierung zeigen wir später nur lesend „2 Flüge erfasst".
 | `flight_date` | Flugtag (Ortszeit) |
 | `takeoff_utc`, `landing_utc` | aus dem Bordbuch |
 | `offblock_utc`, `onblock_utc`, `flight_minutes`, `block_minutes`, `instructor_minutes` | berechnet und gespeichert (Regel zum Zeitpunkt der Erfassung; Neuberechnung nur bewusst) |
-| `continued` | Weiterflug ohne Abstellen (kein Rollzuschlag vor dem Start) |
+| `continued` | Weiterflug ohne Abstellen – vorhanden, aber nicht genutzt (immer 0) |
 | `dep_icao`, `arr_icao`, `landings` | Start-/Landeplatz, Anzahl Landungen |
 | `landing_fee`, `landing_fee_rule_id`, `landing_fee_state` | Vorschlag aus den Regeln oder von Hand; Zustand `regel` / `manuell` / `ausstehend` (fremde Rechnung abwarten) / `frei` |
 | `status` | `erfasst` → `geprueft` → `abgerechnet`; `gesperrt` (Klärung) |
@@ -122,5 +122,12 @@ Martin hat **A** gewählt. Umsetzung in derselben Seite:
   `09100958`).
 - Tasten im Zeitfeld: Enter = nächste Zeile, `+` = Abschnitt darunter, Entf im leeren Feld = nicht geflogen,
   Alt+N = Flug ohne Reservierung. Knopf „Alle offenen als nicht geflogen" (Grund „Sonstiges", änderbar).
-- Datum, Flugart, Pilot, Lehrer, Rechnung an, Weiterflug, Bemerkung, Löschen in einer aufklappbaren Detailzeile
+- Datum, Flugart, Pilot, Lehrer, Bemerkung, Löschen in einer aufklappbaren Detailzeile
   (offen bei Fehlern und bei neuen Flügen ohne Reservierung).
+
+### Nachträge (Martin 2026-12-16)
+
+- „Rechnung an“ entfällt: der Pilot zahlt immer selbst. „Weiterflug ohne Abstellen“ entfällt: volle Rollzeit je Abschnitt.
+- Pilot per Namenssuche (Anfangsbuchstaben, „bäu“/„baeu“/„bau“), Lehrer-Auswahl nur Fluglehrer.
+- Flug ohne Reservierung: Tag (nur „18“), Flugart, Pilot und Lehrer direkt in der Zeile; Flugart folgt dem Lehrer.
+  Datum muss im angezeigten Monat und darf nicht in der Zukunft liegen.
