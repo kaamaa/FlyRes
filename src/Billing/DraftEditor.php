@@ -322,7 +322,9 @@ final class DraftEditor
                         self::eur($l->getRulePrice()), self::eur($l->getUnitPrice())), 'platz' => $icao];
                 }
             }
-            if ((float) $l->getNet() == 0.0 && $l->getKind() !== 'TE') {
+            // 0 € aus einer Preisregel (Sonderpreis bzw. Lehrerpreis 0 €) ist gewollt – kein Hinweis, solange niemand die Position geändert hat
+            $byRule = $l->getFlightId() !== null && in_array($l->getKind(), ['F1', 'FT'], true) && !$l->getEditedAt();
+            if ((float) $l->getNet() == 0.0 && $l->getKind() !== 'TE' && !$byRule) {
                 $out[] = ['text' => "{$p}: Betrag 0 €.", 'platz' => null];
             }
             // In freien Einzelrechnungen (ohne Lauf, ohne Flug) ist jede Position von Hand – dort kein Hinweis

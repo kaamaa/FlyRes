@@ -481,25 +481,30 @@
                 <option value="0">Alle Fluglehrer</option>
                 {% for id, name in instructors %}<option value="{{ id }}" {{ p.instructor_account_id|default(0) == id ? 'selected' : '' }}>{{ name }}</option>{% endfor %}
               </select></div></div>
+              <div class="fr-frow"><label>Nur für Schüler</label><div class="fr-ctrl"><select name="pilot_account_id">
+                <option value="0">Alle Schüler</option>
+                {% for id, name in students %}<option value="{{ id }}" {{ p.pilot_account_id|default(0) == id ? 'selected' : '' }}>{{ name }}</option>{% endfor %}
+              </select></div></div>
               <div class="fr-frow"><label>Gültig ab</label><div class="fr-ctrl"><input type="date" name="valid_from" value="{{ p.valid_from|default(today|date('Y-m-d')) }}"></div></div>
               <div class="fr-frow"><label>Preis pro Minute (netto, €)</label><div class="fr-ctrl"><input type="text" name="price_per_min" value="{{ p.price_per_min|default('') }}" placeholder="z. B. 0,63"></div>
                 <small class="fr-hint">0,63 €/Min = 37,80 €/h (bisheriger Lehreranteil im Schulpreis)</small></div>
               <div class="fr-frow"><label>MwSt (%)</label><div class="fr-ctrl"><input type="text" name="vat_rate" value="{{ p.vat_rate|default(settings.defaultVatRate|number_format(2, ',', '')) }}"></div></div>
             </div>
             <div class="fr-frow"><label>Bemerkung</label><div class="fr-ctrl"><input type="text" name="remark" maxlength="255" value="{{ p.remark|default('') }}"></div></div>
-            <small class="fr-hint">Ein Preis für einen bestimmten Lehrer geht dem Preis „Alle Fluglehrer“ vor. Lehrerminuten = Blockzeit, das Briefing zählt nicht.</small>
+            <small class="fr-hint">Ein Preis für einen bestimmten Lehrer geht dem Preis „Alle Fluglehrer“ vor, ein Preis für Lehrer und Schüler (z. B. 0 € für das eigene Kind) geht beiden vor. Lehrerminuten = Blockzeit, das Briefing zählt nicht.</small>
           </div>
         </form>
       {% endif %}
       {% if rates %}
         <table class="fr-dtable">
-          <tr><th>Fluglehrer</th><th>Gültig</th><th class="num">€/Min netto</th><th class="num">€/h netto</th><th class="num">€/h brutto</th><th class="num">MwSt</th><th>Status</th><th></th></tr>
+          <tr><th>Fluglehrer</th><th>Schüler</th><th>Gültig</th><th class="num">€/Min netto</th><th class="num">€/h netto</th><th class="num">€/h brutto</th><th class="num">MwSt</th><th>Status</th><th></th></tr>
           {% for key, rows in rates %}
             {% for row in rows %}
               {% if showAll or row.status != 'abgeloest' %}
                 {% set r = row.entry %}
                 <tr class="{{ row.status == 'abgeloest' ? 'old' : '' }}">
                   <td>{{ r.instructorAccountId ? instructors[r.instructorAccountId]|default('Lehrer #' ~ r.instructorAccountId) : 'Alle Fluglehrer' }}</td>
+                  <td>{{ r.pilotAccountId ? students[r.pilotAccountId]|default('Konto #' ~ r.pilotAccountId) : 'alle' }}</td>
                   <td>{{ m.range(row) }}</td>
                   <td class="num"><b>{{ m.num(r.pricePerMin, 5) }}</b></td>
                   <td class="num">{{ m.num(r.pricePerMin * 60, 2) }}</td>

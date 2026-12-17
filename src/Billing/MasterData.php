@@ -167,12 +167,26 @@ final class MasterData
         return $this->em->getRepository(InstructorRate::class)->findOneBy(['id' => $id, 'clientid' => $clientid]);
     }
 
-    /** Liefert, ob es fuer Lehrer (null = alle) und Datum schon einen Lehrerpreis gibt. */
-    public function instructorRateExists(int $clientid, ?int $instructorId, \DateTimeImmutable $from): bool
+    /** Liefert, ob es fuer Lehrer (null = alle), Schüler (null = alle) und Datum schon einen Lehrerpreis gibt. */
+    public function instructorRateExists(int $clientid, ?int $instructorId, \DateTimeImmutable $from, ?int $pilotId = null): bool
     {
         return $this->em->getRepository(InstructorRate::class)->findOneBy([
-            'clientid' => $clientid, 'instructorAccountId' => $instructorId, 'validFrom' => $from,
+            'clientid' => $clientid, 'instructorAccountId' => $instructorId, 'pilotAccountId' => $pilotId, 'validFrom' => $from,
         ]) !== null;
+    }
+
+    /** @return array<int, string> Mögliche Schüler (aktive Konten des Mandanten): Konto-ID => "Name, Vorname" */
+    public function students(int $clientid): array
+    {
+        $out = [];
+        $qb  = $this->em->createQueryBuilder()->select('a')->from(FresAccounts::class, 'a')
+            ->where('a.clientid = :c')->andWhere(SoftDelete::notDeleted('a'))
+            ->orderBy('a.lastname')->addOrderBy('a.firstname')->setParameter('c', $clientid);
+        foreach ($qb->getQuery()->getResult() as $a) {
+            $out[$a->getId()] = trim($a->getLastname() . ($a->getFirstname() ? ', ' . $a->getFirstname() : ''));
+        }
+
+        return $out;
     }
 
     /** @return list<TaxiRule> alle Rollzeit-Regeln des Mandanten */

@@ -378,6 +378,18 @@ final class FlightLogPagesTest extends DatabaseTestCase
         $this->em->flush();
         $this->get($this->url());
         self::assertStringContainsString('Flugzeug 50 Min. × 1,00000 = 50,00 € (Charterpreis) [Fluglehrer]', $this->content());
+
+        // Lehrerpreis nur für diesen Schüler (0 €) geht dem Preis des Lehrers und „alle Lehrer“ vor; anderer Schüler zahlt normal
+        $this->em->persist((new InstructorRate($cid, $this->fi->getId(), new \DateTimeImmutable('2026-01-01'), '0.80000'))->touchBy('test'));
+        $this->em->persist((new InstructorRate($cid, $this->fi->getId(), new \DateTimeImmutable('2026-01-01'), '0.00000'))->setPilotAccountId($this->pilot->getId())->touchBy('test'));
+        $other = $this->createUser($this->tenant, 'anderer');
+        $this->em->persist((new InstructorRate($cid, $this->fi->getId(), new \DateTimeImmutable('2026-01-01'), '0.10000'))->setPilotAccountId($other->getId())->touchBy('test'));
+        $this->em->flush();
+        $this->get($this->url());
+        self::assertStringContainsString('Lehrer 50 Min. × 0,00000 = 0,00 €', $this->content());
+        $this->em->createQuery('DELETE FROM ' . InstructorRate::class . ' r WHERE r.pilotAccountId = :p')->setParameter('p', $this->pilot->getId())->execute();
+        $this->get($this->url());
+        self::assertStringContainsString('Lehrer 50 Min. × 0,80000 = 40,00 €', $this->content(), 'ohne Schüler-Preis: Preis des Lehrers');
     }
 
     // ------------------------------------------------------------------ Helfer

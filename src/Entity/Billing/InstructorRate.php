@@ -7,12 +7,14 @@ use Doctrine\ORM\Mapping as ORM;
 /**
  * Lehrerpreis pro Minute (netto), separat auf der Rechnung ausgewiesen (Martin 2026-12-16).
  * instructor_account_id = null: gilt fuer alle Lehrer; ein Eintrag je Lehrer geht vor.
+ * pilot_account_id: gilt nur fuer diesen Schueler (mit Lehrer), geht allem anderen vor – z. B. 0 € fuer den eigenen Sohn.
  * Lehrerminuten = Blockzeit, Briefing zaehlt nicht.
  */
 #[ORM\Entity]
 #[ORM\Table(name: 'fres_instructor_rate')]
 #[ORM\Index(name: 'idx_instructor_rate_lookup', columns: ['clientid', 'instructor_account_id', 'valid_from'])]
 #[ORM\Index(name: 'idx_instructor_rate_account', columns: ['instructor_account_id'])]
+#[ORM\Index(name: 'idx_instructor_rate_pilot', columns: ['pilot_account_id'])]
 #[ORM\HasLifecycleCallbacks]
 class InstructorRate
 {
@@ -28,6 +30,9 @@ class InstructorRate
 
     #[ORM\Column(name: 'instructor_account_id', type: 'integer', nullable: true)]
     private ?int $instructorAccountId;
+
+    #[ORM\Column(name: 'pilot_account_id', type: 'integer', nullable: true)]
+    private ?int $pilotAccountId = null;
 
     #[ORM\Column(name: 'valid_from', type: 'date_immutable')]
     private \DateTimeImmutable $validFrom;
@@ -57,6 +62,10 @@ class InstructorRate
     public function getClientid(): int { return $this->clientid; }
     /** Liefert das Lehrer-Konto (leer = gilt für alle Lehrer). */
     public function getInstructorAccountId(): ?int { return $this->instructorAccountId; }
+    /** Liefert den Schüler, für den der Preis allein gilt (leer = alle Schüler). */
+    public function getPilotAccountId(): ?int { return $this->pilotAccountId; }
+    /** Setzt den Schüler, für den der Preis allein gilt (nur zusammen mit einem Lehrer). */
+    public function setPilotAccountId(?int $v): static { $this->pilotAccountId = $v; return $this; }
     /** Liefert das Datum, ab dem der Wert gilt. */
     public function getValidFrom(): \DateTimeImmutable { return $this->validFrom; }
     /** Liefert den Nettopreis pro Minute. */

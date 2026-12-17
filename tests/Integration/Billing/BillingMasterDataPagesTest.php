@@ -186,7 +186,7 @@ final class BillingMasterDataPagesTest extends DatabaseTestCase
         self::assertSame('sysadmin', $t->getUpdatedBy());
     }
 
-    /** Lehrerpreis für alle und für einen Lehrer; fremder Lehrer wird abgelehnt. */
+    /** Lehrerpreis für alle, für einen Lehrer und für Lehrer + Schüler; fremder Lehrer bzw. Schüler ohne Lehrer wird abgelehnt. */
     public function testInstructorRates(): void
     {
         $this->enable();
@@ -199,8 +199,17 @@ final class BillingMasterDataPagesTest extends DatabaseTestCase
         self::assertSame(200, $this->post('/web/abrechnung/lehrerpreis/speichern', ['instructor_account_id' => $pilot->getId(), 'valid_from' => '2026-01-01', 'price_per_min' => '1', 'vat_rate' => '19']));
         self::assertStringContainsString('Fluglehrer aus der Liste', $this->content());
 
+        // nur für einen Schüler: braucht einen Lehrer
+        self::assertSame(200, $this->post('/web/abrechnung/lehrerpreis/speichern', ['instructor_account_id' => 0, 'pilot_account_id' => $pilot->getId(), 'valid_from' => '2026-01-01', 'price_per_min' => '0', 'vat_rate' => '19']));
+        self::assertStringContainsString('braucht einen bestimmten Fluglehrer', $this->content());
+        self::assertSame(302, $this->post('/web/abrechnung/lehrerpreis/speichern', ['instructor_account_id' => $fi->getId(), 'pilot_account_id' => $pilot->getId(), 'valid_from' => '2026-01-01', 'price_per_min' => '0', 'vat_rate' => '19']));
+        self::assertSame($pilot->getId(), $this->em->getRepository(InstructorRate::class)->findOneBy(['pricePerMin' => '0.00000'])?->getPilotAccountId());
+
         $this->get('/web/abrechnung/stammdaten/lehrer');
         self::assertStringContainsString('Alle Fluglehrer', $this->content());
+        self::assertStringContainsString('<th>Schüler</th>', $this->content());
+        $this->get('/web/abrechnung/stammdaten/lehrer?neu=1');
+        self::assertStringContainsString('Nur für Schüler', $this->content());
         self::assertStringContainsString('37,80', $this->content());
     }
 

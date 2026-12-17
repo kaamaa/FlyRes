@@ -79,6 +79,7 @@ final class BillingSqlExportCommand extends Command
         $accIds = array_merge(
             array_column($rows['fres_account_billing'], 'account_id'),
             array_filter(array_column($rows['fres_instructor_rate'], 'instructor_account_id')),
+            array_filter(array_column($rows['fres_instructor_rate'], 'pilot_account_id')),
         );
         $accounts = [];
         if ($accIds) {
@@ -176,6 +177,9 @@ final class BillingSqlExportCommand extends Command
                 }
                 if ($t === 'fres_instructor_rate' && $r['instructor_account_id'] !== null && isset($new[(int) $r['instructor_account_id']])) {
                     $raw['instructor_account_id'] = $this->accountRef($cid, $new[(int) $r['instructor_account_id']]['username']);
+                }
+                if ($t === 'fres_instructor_rate' && ($r['pilot_account_id'] ?? null) !== null && isset($new[(int) $r['pilot_account_id']])) {
+                    $raw['pilot_account_id'] = $this->accountRef($cid, $new[(int) $r['pilot_account_id']]['username']);
                 }
                 $out[] = $this->insert($t, $r, $raw);
             }

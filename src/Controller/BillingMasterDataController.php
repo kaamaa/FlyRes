@@ -343,22 +343,28 @@ final class BillingMasterDataController extends AbstractController
         if ($instructor !== null && !array_key_exists($instructor, $this->data->instructors($cid))) {
             $in->errors[] = 'Bitte wähle einen Fluglehrer aus der Liste.';
         }
+        $pilot = (int) $request->request->get('pilot_account_id', 0) ?: null;
+        if ($pilot !== null && $instructor === null) {
+            $in->errors[] = 'Ein Preis nur für einen Schüler braucht einen bestimmten Fluglehrer.';
+        } elseif ($pilot !== null && !array_key_exists($pilot, $this->data->students($cid))) {
+            $in->errors[] = 'Bitte wähle den Schüler aus der Liste.';
+        }
         $from  = $in->date('valid_from', 'das Datum „gültig ab“');
         $price = $in->decimal('price_per_min', 'den Preis pro Minute', 5, '0', '1000');
         $vat   = $in->decimal('vat_rate', 'den MwSt-Satz', 2, '0', '99');
-        if ($from && $this->data->instructorRateExists($cid, $instructor, $from)) {
-            $in->errors[] = 'Für diesen Lehrer gibt es ab ' . $from->format('d.m.Y') . ' schon einen Preis. Lösche ihn zuerst, wenn er falsch ist.';
+        if ($from && $this->data->instructorRateExists($cid, $instructor, $from, $pilot)) {
+            $in->errors[] = 'Für diesen Lehrer' . ($pilot ? ' und Schüler' : '') . ' gibt es ab ' . $from->format('d.m.Y') . ' schon einen Preis. Lösche ihn zuerst, wenn er falsch ist.';
         }
         if ($in->hasErrors()) {
             return $this->renderTab('lehrer', ['neu' => 1], $in->errors, $request->request->all());
         }
 
         $r = new InstructorRate($cid, $instructor, $from, $price, $vat);
-        $r->setRemark($in->text('remark', 'Die Bemerkung', 255))->touchBy($this->username());
+        $r->setPilotAccountId($pilot)->setRemark($in->text('remark', 'Die Bemerkung', 255))->touchBy($this->username());
         $this->em->persist($r);
         $this->em->flush();
         $this->audit->log('billing.instructor_rate.create', [
-            'id' => $r->getId(), 'instructor' => $instructor, 'valid_from' => $from->format('Y-m-d'), 'price_per_min' => $price,
+            'id' => $r->getId(), 'instructor' => $instructor, 'pilot' => $pilot, 'valid_from' => $from->format('Y-m-d'), 'price_per_min' => $price,
         ]);
         $this->addFlash('billing', 'Neuer Lehrerpreis ab ' . $from->format('d.m.Y') . ' gespeichert.');
 
@@ -676,9 +682,10 @@ final class BillingMasterDataController extends AbstractController
                 break;
             case 'lehrer':
                 $vars['instructors'] = $this->data->instructors($cid);
+                $vars['students']    = $this->data->students($cid);
                 $vars['rates']       = PriceTimeline::build(
                     $this->data->instructorRates($cid),
-                    static fn (InstructorRate $r) => (string) ($r->getInstructorAccountId() ?? 0),
+                    static fn (InstructorRate $r) => ($r->getInstructorAccountId() ?? 0) . '|' . ($r->getPilotAccountId() ?? 0),
                     $today,
                 );
                 break;

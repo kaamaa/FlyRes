@@ -68,6 +68,7 @@ final class SchemaForeignKeys
         'fres_instructor_rate'  => [
             'fk_instructor_rate_clientid' => ['clientid', self::CLIENT],
             'fk_instructor_rate_account'  => ['instructor_account_id', self::ACCOUNTS],
+            'fk_instructor_rate_pilot'    => ['pilot_account_id', self::ACCOUNTS],
         ],
         'fres_invoice'          => [
             'fk_invoice_clientid'     => ['clientid', self::CLIENT],

@@ -84,7 +84,9 @@ final class FlightCost
             // Lehrerminuten ohne Lehrer-Konto gibt es nur bei übernommenen Altflügen (z. B. Solo ohne Kürzel): Preis für alle
             $inst = $f->getInstructorAccountId();
             if ($f->getInstructorMinutes() > 0) {
-                $ir = ($inst ? PriceTimeline::validOn($instRates[$inst] ?? [], $day) : null) ?? PriceTimeline::validOn($instRates[0] ?? [], $day);
+                // Vorrang: Lehrer + Schüler, dann Lehrer, dann „alle Lehrer“
+                $ir = ($inst ? PriceTimeline::validOn($instRates[$inst . '|' . $f->getPilotAccountId()] ?? [], $day) : null)
+                    ?? ($inst ? PriceTimeline::validOn($instRates[$inst] ?? [], $day) : null) ?? PriceTimeline::validOn($instRates[0] ?? [], $day);
                 if ($ir) {
                     $c['instructor'] = self::position((float) $ir->getPricePerMin(), $f->getInstructorMinutes(), (float) $ir->getVatRate());
                 } else {
@@ -214,12 +216,13 @@ final class FlightCost
         return $hit;
     }
 
-    /** Lehrerpreise je Lehrer-ID (0 = für alle). */
+    /** Lehrerpreise je Lehrer-ID (0 = für alle; „Lehrer|Schüler“ = nur für diesen Schüler). */
     private function instructorRates(int $cid): array
     {
         $out = [];
         foreach ($this->em->getRepository(InstructorRate::class)->findBy(['clientid' => $cid]) as $r) {
-            $out[$r->getInstructorAccountId() ?? 0][] = $r;
+            $key = $r->getInstructorAccountId() ?? 0;
+            $out[$r->getPilotAccountId() && $key ? $key . '|' . $r->getPilotAccountId() : $key][] = $r;
         }
 
         return $out;
