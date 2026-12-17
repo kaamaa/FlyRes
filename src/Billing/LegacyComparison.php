@@ -112,7 +112,7 @@ final class LegacyComparison
             $cust[$acc]['diffN']++;
             $out['flights'][] = [
                 'id' => (int) $f->getId(), 'date' => $f->getFlightDate(), 'aircraft' => $planes[$f->getAircraftId()] ?? '?', 'legacyNo' => $f->getLegacyFlightNo(),
-                'pilot' => $names[$f->getPilotAccountId()] ?? '', 'customer' => $cust[$acc]['name'], 'invoice' => $l['number'],
+                'pilot' => $names[$f->getPilotAccountId()] ?? '', 'customer' => $cust[$acc]['name'], 'account' => $acc, 'invoice' => $l['number'],
                 'route' => $f->getDepIcao() . '–' . $f->getArrIcao(), 'legacy' => $leg, 'flyres' => $fly, 'diff' => round($fly - $leg, 2),
                 'causes' => $causes, 'detail' => FlightCost::describe($c), 'legacyDetail' => self::describeLegacy($l['pos']),
             ];

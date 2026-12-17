@@ -19,7 +19,7 @@ final class BillingCompareController extends AbstractController
     {
     }
 
-    /** Zeigt den Vergleich (Vorgabe: die beiden letzten vollen Monate); ?ursache= filtert die Flugliste. */
+    /** Zeigt den Vergleich (Vorgabe: die beiden letzten vollen Monate); ?ursache= bzw. ?kunde= filtert die Flugliste. */
     public function index(Request $request): Response
     {
         $this->denyAccessUnlessGranted(BillingVoter::BILLING);
@@ -30,10 +30,18 @@ final class BillingCompareController extends AbstractController
         }
         $cause  = (string) $request->query->get('ursache', '');
         $result = $this->comparison->compare((int) $this->getUser()->getClientid(), $from, $to);
-        $flights = $cause === '' ? $result['flights']
-            : array_values(array_filter($result['flights'], static fn ($f) => in_array($cause, array_column($f['causes'], 'why'), true)));
+        $customer = (int) $request->query->get('kunde', 0);
+        $flights  = array_values(array_filter($result['flights'], static fn ($f) =>
+            ($cause === '' || in_array($cause, array_column($f['causes'], 'why'), true)) && ($customer === 0 || $f['account'] === $customer)));
+        $customerName = null;
+        foreach ($result['customers'] as $x) {
+            if ($x['account'] === $customer) {
+                $customerName = $x['name'];
+            }
+        }
 
-        $response = $this->render('modern/billing/compare.html.twig', ['r' => $result, 'from' => $from, 'to' => $to, 'cause' => $cause, 'flights' => $flights]);
+        $response = $this->render('modern/billing/compare.html.twig', ['r' => $result, 'from' => $from, 'to' => $to, 'cause' => $cause,
+            'customer' => $customerName !== null ? $customer : 0, 'customerName' => $customerName, 'flights' => $flights]);
         $response->setExpires(new \DateTime());
 
         return $response;

@@ -566,6 +566,13 @@ final class BillingRunTest extends DatabaseTestCase
         self::assertStringContainsString('Schulung: anderer Gesamtpreis (Flugzeug + Lehrer)', $html);
         self::assertStringContainsString('-12,50 €', $html);
         self::assertStringContainsString('R261234', $html);
+        self::assertStringContainsString('kunde=' . $this->pilot->getId(), $html, 'Kunden: Flüge zeigen');
+        // Filter Kunde: eigener Kunde zeigt den Flug, fremde Konto-ID zeigt keinen
+        $this->get('/web/abrechnung/vergleich?von=2026-11-01&bis=2026-11-30&kunde=' . $this->pilot->getId());
+        self::assertStringContainsString('R261234', $this->content());
+        self::assertStringContainsString('alle zeigen', $this->content());
+        $this->get('/web/abrechnung/vergleich?von=2026-11-01&bis=2026-11-30&kunde=999999');
+        self::assertStringNotContainsString('R261234', $this->content());
 
         // gleicher Betrag (Altsystem: 10 % auf den ganzen Schulungspreis) → keine Abweichung, nur anders aufgeteilt
         $conn->executeStatement("UPDATE fres_invoice_line SET net = '112.50', discount_pct = '10.00' WHERE kind = 'F1' AND invoice_id = ?", [$inv]);

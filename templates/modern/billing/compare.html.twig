@@ -23,6 +23,7 @@
         <label class="fr-fl">Flüge vom <input type="date" name="von" value="{{ from|date('Y-m-d') }}"></label>
         <label class="fr-fl">bis <input type="date" name="bis" value="{{ to|date('Y-m-d') }}"></label>
         {% if cause %}<input type="hidden" name="ursache" value="{{ cause }}">{% endif %}
+        {% if customer %}<input type="hidden" name="kunde" value="{{ customer }}">{% endif %}
         <button class="fr-btn" type="submit">Vergleichen</button>
       </form>
     </div>
@@ -55,15 +56,16 @@
 
         <h3 class="cv-h">Kunden mit Abweichung</h3>
         <table class="fr-dtable">
-          <tr><th>Kunde</th><th class="num">Flüge</th><th class="num">abweichend</th><th class="num">Altsystem</th><th class="num">FlyRes</th><th class="num">Differenz</th></tr>
+          <tr><th>Kunde</th><th class="num">Flüge</th><th class="num">abweichend</th><th class="num">Altsystem</th><th class="num">FlyRes</th><th class="num">Differenz</th><th></th></tr>
           {% for x in r.customers %}
             <tr><td><a href="{{ path('modern_user_edit', {id: x.account, von: 'kunden'}) }}">{{ x.name }}</a></td><td class="num">{{ x.n }}</td><td class="num">{{ x.diffN }}</td>
               <td class="num">{{ x.legacy|number_format(2, ',', '.') }} €</td><td class="num">{{ x.flyres|number_format(2, ',', '.') }} €</td>
-              <td class="num {{ x.diff > 0 ? 'cv-plus' : (x.diff < 0 ? 'cv-minus') }}">{{ x.diff > 0 ? '+' }}{{ x.diff|number_format(2, ',', '.') }} €</td></tr>
+              <td class="num {{ x.diff > 0 ? 'cv-plus' : (x.diff < 0 ? 'cv-minus') }}">{{ x.diff > 0 ? '+' }}{{ x.diff|number_format(2, ',', '.') }} €</td>
+              <td class="act"><a href="{{ path('modern_billing_compare', {von: from|date('Y-m-d'), bis: to|date('Y-m-d'), kunde: x.account}) }}#fluege">Flüge zeigen</a></td></tr>
           {% endfor %}
         </table>
 
-        <h3 class="cv-h" id="fluege">Flüge mit Abweichung{% if cause %}: {{ cause }} · <a href="{{ path('modern_billing_compare', {von: from|date('Y-m-d'), bis: to|date('Y-m-d')}) }}#fluege">alle zeigen</a>{% endif %}</h3>
+        <h3 class="cv-h" id="fluege">Flüge mit Abweichung{% if cause %}: {{ cause }}{% endif %}{% if customerName %}{{ cause ? ',' : ':' }} {{ customerName }}{% endif %}{% if cause or customerName %} · <a href="{{ path('modern_billing_compare', {von: from|date('Y-m-d'), bis: to|date('Y-m-d')}) }}#fluege">alle zeigen</a>{% endif %}</h3>
         <table class="fr-dtable">
           <tr><th>Tag</th><th>Flugzeug</th><th>Kunde / Pilot</th><th>Altsystem-Beleg</th><th class="num">Altsystem</th><th class="num">FlyRes</th><th class="num">Differenz</th><th>Ursache und Rechnung</th></tr>
           {% for f in flights %}
