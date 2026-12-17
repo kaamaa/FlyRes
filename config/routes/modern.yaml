@@ -512,6 +512,30 @@ modern_billing_draft_close:
     methods: POST
     requirements: { id: '\d+' }
 
+modern_billing_draft_lines:
+    path: /web/abrechnung/entwurf/{id}/positionen
+    controller: App\Controller\BillingRunController::saveLines
+    methods: POST
+    requirements: { id: '\d+' }
+
+modern_billing_draft_line_add:
+    path: /web/abrechnung/entwurf/{id}/position/neu
+    controller: App\Controller\BillingRunController::addLine
+    methods: POST
+    requirements: { id: '\d+' }
+
+modern_billing_draft_line_delete:
+    path: /web/abrechnung/entwurf/{id}/position/{line}/loeschen
+    controller: App\Controller\BillingRunController::deleteLine
+    methods: POST
+    requirements: { id: '\d+', line: '\d+' }
+
+modern_billing_draft_check:
+    path: /web/abrechnung/entwurf/{id}/kontrolle
+    controller: App\Controller\BillingRunController::check
+    methods: POST
+    requirements: { id: '\d+' }
+
 modern_billing_run_close:
     path: /web/abrechnung/lauf/{id}/abschliessen
     controller: App\Controller\BillingRunController::closeRun

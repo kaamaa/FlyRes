@@ -465,6 +465,23 @@ final class FlightLog
                 'noCharge' => $noCharge !== '' ? $noCharge : null];
     }
 
+    /**
+     * Landegebühr netto je Landung laut Regel (ohne Rücksicht auf einen von Hand gesetzten Wert) – für den Vergleich
+     * in der Rechnungskontrolle. Null = keine passende Regel bzw. Flug ohne Landegebühr.
+     */
+    public function ruleFeePerLanding(int $cid, Flight $f, ?FlightType $type = null): ?string
+    {
+        $type ??= $this->typesById($cid)[$f->getFlightTypeId()] ?? null;
+        $plane = $this->em->find(FresAircraft::class, $f->getAircraftId());
+        if (!$type || !$plane || $type->isNoLandingFee() || $f->getLandings() === 0) {
+            return null;
+        }
+        $res = LandingFeeCalculator::calculate($this->data->landingFeeRules($cid, $f->getArrIcao()), FlightTimes::toLocal($f->getLandingUtc()),
+            $type->getRateKind(), (int) $plane->getId(), $plane->getMtowKg(), $plane->getNoiseClass());
+
+        return $res['rule'] ? number_format((float) $res['netExact'], 5, '.', '') : null;
+    }
+
     /** Rechnet die Landegebühr (Regel am Landeplatz zur Ortszeit der Landung × Landungen); manuelle bleiben. */
     private function applyLandingFee(int $cid, FresAircraft $plane, Flight $f, FlightType $type): void
     {

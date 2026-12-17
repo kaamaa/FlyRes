@@ -619,6 +619,22 @@
         {% endif %}
       </form>
 
+      {% if deviations %}
+        <div class="fr-msg" style="margin:0 0 14px;background:#fff6e0;color:#5c4600;border:1px solid #f0dca8;">
+          <b>In Rechnungen korrigierte Landegebühren – stimmen die Regeln noch?</b>
+          <table class="fr-dtable" style="margin-top:6px;background:transparent;">
+            <tr><th>Platz</th><th class="num">Regel je Landung</th><th class="num">korrigiert auf</th><th class="num">Positionen</th><th>zuletzt</th></tr>
+            {% for d in deviations %}
+              <tr><td><a href="{{ path('modern_billing', {tab: tab, platz: d.icao}) }}">{{ d.icao }}</a></td>
+                <td class="num">{{ d.rule is null ? 'keine Regel' : d.rule|number_format(2, ',', '.') ~ ' €' }}</td>
+                <td class="num">{{ d.price|number_format(2, ',', '.') }} €</td><td class="num">{{ d.n }}</td>
+                <td>{{ d.last ? d.last|date('d.m.Y') : '' }}</td></tr>
+            {% endfor %}
+          </table>
+          <small>Wenn der korrigierte Preis künftig gilt: Regel mit „Ändern ab Datum“ anpassen bzw. neu anlegen.</small>
+        </div>
+      {% endif %}
+
       {% if rules %}
         <small class="fr-hint" style="display:block;margin-bottom:8px;">Regeln werden nicht überschrieben, damit frühere Flüge ihren Preis behalten. Ändert sich etwas, nimm „Ändern ab Datum“; eine falsch erfasste Regel löschst du und legst sie neu an.</small>
         <table class="fr-dtable">

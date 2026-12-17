@@ -58,6 +58,7 @@ final class BillingMasterDataController extends AbstractController
         private readonly BillingVoter $voter,
         private readonly Customers $customers,
         private readonly \App\Billing\Letterhead $letterhead,
+        private readonly \App\Billing\DraftEditor $editor,
     ) {
     }
 
@@ -780,6 +781,8 @@ final class BillingMasterDataController extends AbstractController
         $vars['rules']        = $vars['showReplaced'] ? $all : array_values(array_filter($all, static fn ($r) => !$ended($r)));
         $vars['aircraftList'] = $this->data->aircraft($cid);
         $vars['weekdays']     = self::WEEKDAYS;
+        // in Rechnungen korrigierte Landegebühren (Hinweis „Regel prüfen"), optional nur für den gewählten Platz
+        $vars['deviations']   = array_values(array_filter($this->editor->deviations($cid), static fn ($d) => !$icao || $d['icao'] === $icao));
 
         // "Als Vorlage": Formular mit den Werten einer bestehenden Regel vorbelegen
         $tpl = !$posted && !empty($query['vorlage']) ? $this->data->findLandingFeeRule($cid, (int) $query['vorlage']) : null;

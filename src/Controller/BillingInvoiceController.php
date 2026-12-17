@@ -2,6 +2,7 @@
 
 namespace App\Controller;
 
+use App\Billing\DraftEditor;
 use App\Billing\InvoiceArchive;
 use App\Entity\Billing\Invoice;
 use App\Security\Voter\BillingVoter;
@@ -38,6 +39,7 @@ final class BillingInvoiceController extends AbstractController
         private readonly Connection $conn,
         private readonly InvoiceArchive $archive,
         private readonly AuditLogger $audit,
+        private readonly DraftEditor $editor,
     ) {
     }
 
@@ -114,7 +116,25 @@ final class BillingInvoiceController extends AbstractController
             }
         }
 
+        // Entwurf aus FlyRes: Kontrolle und Korrektur (Hinweise, Haken, nächster offener Entwurf)
+        $draft = $inv['status'] === Invoice::STATUS_DRAFT && $inv['source'] === Invoice::SOURCE_FLYRES
+            ? $this->editor->draft((int) $inv['clientid'], (int) $inv['id']) : null;
+        if ($draft) {
+            foreach ($lines as &$l) {
+                $l['f'] = ['qty' => self::num($l['quantity'], 0), 'price' => self::num($l['unit_price'], 2), 'discount' => self::num($l['discount_pct'], 0),
+                           'vat' => self::num($l['vat_rate'], 0), 'rule' => $l['rule_price'] !== null ? self::num($l['rule_price'], 2) : null];
+            }
+            unset($l);
+        }
+        $control = $draft ? [
+            'defaultVat' => self::num((string) ($this->conn->fetchOne('SELECT default_vat_rate FROM fres_client_billing WHERE clientid = ?', [$inv['clientid']]) ?: '19'), 0),
+            'hints' => $this->editor->hints($draft),
+            'canCheck' => $this->isGranted(BillingVoter::BILLING_CHECK),
+            'next' => $this->editor->nextUnchecked((int) $inv['clientid'], (int) $inv['id']),
+        ] : null;
+
         return $this->render('modern/billing/invoice.html.twig', [
+            'control' => $control,
             'inv' => $inv, 'lines' => $lines, 'account' => $account, 'types' => Invoice::TYPES, 'kinds' => \App\Entity\Billing\InvoiceLine::KINDS,
             'cancelledBy' => $cancelledBy, 'cancels' => $cancels, 'vat' => $vat,
             'listQuery' => self::listQuery($request->query->all()),
@@ -166,6 +186,17 @@ final class BillingInvoiceController extends AbstractController
         }
 
         return $out;
+    }
+
+    /** Zahl fürs Eingabefeld: deutsch, ohne überflüssige Nullen, mindestens $min Nachkommastellen (leer = 0). */
+    private static function num(?string $v, int $min): string
+    {
+        $v = $v ?? '0';
+        [$int, $frac] = array_pad(explode('.', $v, 2), 2, '');
+        $frac = rtrim($frac, '0');
+        $frac = str_pad($frac, $min, '0');
+
+        return $int . ($frac !== '' ? ',' . $frac : '');
     }
 
     /** Lädt einen Beleg des eigenen Mandanten oder meldet „nicht gefunden". */

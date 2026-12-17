@@ -46,6 +46,10 @@ class InvoiceLine
     #[ORM\Column(name: 'unit_price', type: 'decimal', precision: 12, scale: 5, nullable: true)]
     private ?string $unitPrice = null;
 
+    /** Landegebühr je Landung laut Regel beim Erstellen des Entwurfs (Vergleich mit dem korrigierten Preis). */
+    #[ORM\Column(name: 'rule_price', type: 'decimal', precision: 12, scale: 5, nullable: true)]
+    private ?string $rulePrice = null;
+
     #[ORM\Column(name: 'discount_pct', type: 'decimal', precision: 5, scale: 2, nullable: true)]
     private ?string $discountPct = null;
 
@@ -73,6 +77,13 @@ class InvoiceLine
     #[ORM\Column(name: 'article_id', type: 'integer', nullable: true)]
     private ?int $articleId = null;
 
+    /** Im Entwurf von Hand geändert bzw. ergänzt: wann und von wem. */
+    #[ORM\Column(name: 'edited_at', type: 'datetime_immutable', nullable: true)]
+    private ?\DateTimeImmutable $editedAt = null;
+
+    #[ORM\Column(name: 'edited_by', type: 'string', length: 100, nullable: true)]
+    private ?string $editedBy = null;
+
     /** Legt eine Position mit Nettobetrag an. */
     public function __construct(int $invoiceId, int $position, string $net)
     {
@@ -91,6 +102,35 @@ class InvoiceLine
 
         return $this;
     }
+
+    /** Liefert die Landegebühr je Landung laut Regel (nur Landungs-Positionen). */
+    public function getRulePrice(): ?string { return $this->rulePrice; }
+    /** Setzt die Landegebühr je Landung laut Regel. */
+    public function setRulePrice(?string $v): static { $this->rulePrice = $v; return $this; }
+    /** Liefert, wann die Position von Hand geändert wurde. */
+    public function getEditedAt(): ?\DateTimeImmutable { return $this->editedAt; }
+    /** Liefert, wer die Position von Hand geändert hat. */
+    public function getEditedBy(): ?string { return $this->editedBy; }
+
+    /**
+     * Ändert eine Entwurfsposition von Hand (Text, Menge, Einheit, Einzelpreis, Rabatt, MwSt) und rechnet netto/brutto neu.
+     * Netto = Menge × Einzelpreis × (1 − Rabatt), auf Cent.
+     */
+    public function edit(?string $text1, ?string $text2, string $quantity, ?string $unit, string $unitPrice, string $discountPct, string $vatRate, string $by): static
+    {
+        $net = round((float) $quantity * (float) $unitPrice * (1 - (float) $discountPct / 100), 2);
+        [$this->text1, $this->text2, $this->quantity, $this->unit, $this->unitPrice, $this->discountPct, $this->vatRate]
+            = [$text1, $text2, $quantity, $unit, $unitPrice, $discountPct, $vatRate];
+        $this->net       = number_format($net, 2, '.', '');
+        $this->gross     = number_format(round($net * (1 + (float) $vatRate / 100), 2), 2, '.', '');
+        $this->editedAt  = new \DateTimeImmutable();
+        $this->editedBy  = $by;
+
+        return $this;
+    }
+
+    /** Setzt die Positionsnummer (nach Löschen/Ergänzen neu durchzählen). */
+    public function setPosition(int $p): static { $this->position = $p; return $this; }
 
     /** Liefert die ID. */
     public function getId(): ?int { return $this->id; }

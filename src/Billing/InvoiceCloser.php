@@ -16,6 +16,7 @@ use Symfony\Component\Mime\Email;
  * Flüge auf „abgerechnet", E-Rechnung (XRechnung) und PDF mit eingebetteter XML erzeugen und ins Rechnungsarchiv
  * legen – alles in einer Transaktion. Danach im Probebetrieb Mail nur an die Test-Adresse. Probe-Dateien liegen
  * unter probe/ und werden beim Zurücksetzen gelöscht; echte Archivdateien nie.
+ * Abgeschlossen wird nur, was als „kontrolliert" markiert ist; korrigierte Landegebühren gehen im Echtbetrieb an den Flug.
  * Außerdem: Vorschau eines Entwurfs als PDF (nichts wird gespeichert).
  */
 final class InvoiceCloser
@@ -28,6 +29,7 @@ final class InvoiceCloser
         private readonly InvoiceXml $xml,
         private readonly InvoiceArchive $archive,
         private readonly InvoiceDrafts $drafts,
+        private readonly DraftEditor $editor,
         private readonly MailerInterface $mailer,
         private readonly AuditLogger $audit,
         private readonly LoggerInterface $logger,
@@ -78,6 +80,11 @@ final class InvoiceCloser
 
                 return self::fail('Der Entwurf stammt aus dem ' . ($inv->isProbe() ? 'Probebetrieb' : 'Echtbetrieb') . ' – bitte löschen und neu erstellen.');
             }
+            if (!$inv->isChecked()) {
+                $conn->rollBack();
+
+                return self::fail('Der Entwurf ist noch nicht kontrolliert – bitte ansehen und „Kontrolliert“ setzen.');
+            }
             if ((int) $conn->fetchOne('SELECT COUNT(*) FROM fres_invoice_line WHERE invoice_id = ?', [$id]) === 0) {
                 $conn->rollBack();
 
@@ -97,6 +104,10 @@ final class InvoiceCloser
             $inv->touchBy($user);
             $this->em->flush();
             $conn->executeStatement("UPDATE fres_flight SET status = 'abgerechnet' WHERE invoice_id = ? AND status = 'geprueft'", [$id]);
+            // korrigierte Landegebühren an die Flüge (nur Echtbetrieb)
+            if ($this->editor->applyFeeCorrections($inv) > 0) {
+                $this->em->flush();
+            }
 
             $row   = $conn->fetchAssociative('SELECT * FROM fres_invoice WHERE id = ?', [$id]);
             $lines = $conn->fetchAllAssociative('SELECT * FROM fres_invoice_line WHERE invoice_id = ? ORDER BY position, id', [$id]);
@@ -141,15 +152,20 @@ final class InvoiceCloser
     }
 
     /**
-     * Schließt alle Entwürfe eines Laufs ab (jeden in eigener Transaktion).
-     * @return array{closed: int, errors: list<string>, mails: int}
+     * Schließt alle kontrollierten Entwürfe eines Laufs ab (jeden in eigener Transaktion); nicht kontrollierte bleiben
+     * liegen und werden gezählt.
+     * @return array{closed: int, errors: list<string>, mails: int, unchecked: int}
      */
     public function closeRun(int $cid, int $runId, string $user): array
     {
-        $res = ['closed' => 0, 'errors' => [], 'mails' => 0];
+        $res = ['closed' => 0, 'errors' => [], 'mails' => 0, 'unchecked' => 0];
         $ids = $this->em->getConnection()->fetchAllAssociative(
-            "SELECT id, name1 FROM fres_invoice WHERE clientid = ? AND run_id = ? AND status = 'entwurf' AND source = 'flyres' ORDER BY name1, id", [$cid, $runId]);
+            "SELECT id, name1, checked_at FROM fres_invoice WHERE clientid = ? AND run_id = ? AND status = 'entwurf' AND source = 'flyres' ORDER BY name1, id", [$cid, $runId]);
         foreach ($ids as $r) {
+            if ($r['checked_at'] === null) {
+                $res['unchecked']++;
+                continue;
+            }
             $x = $this->close($cid, (int) $r['id'], $user);
             if ($x['ok']) {
                 $res['closed']++;

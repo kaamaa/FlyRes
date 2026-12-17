@@ -146,6 +146,13 @@ class Invoice
     #[ORM\Column(name: 'closed_by', type: 'string', length: 100, nullable: true)]
     private ?string $closedBy = null;
 
+    /** Haken „kontrolliert" (Entwurf): wann und von wem; jede Änderung am Entwurf nimmt ihn wieder weg. */
+    #[ORM\Column(name: 'checked_at', type: 'datetime_immutable', nullable: true)]
+    private ?\DateTimeImmutable $checkedAt = null;
+
+    #[ORM\Column(name: 'checked_by', type: 'string', length: 100, nullable: true)]
+    private ?string $checkedBy = null;
+
     /** Legt einen Beleg mit Nummer (bei Entwürfen leer), Art und Datum an. */
     public function __construct(int $clientid, ?string $number, string $docType, \DateTimeImmutable $invoiceDate)
     {
@@ -190,6 +197,22 @@ class Invoice
     public function getClosedAt(): ?\DateTimeImmutable { return $this->closedAt; }
     /** Liefert, wer abgeschlossen hat. */
     public function getClosedBy(): ?string { return $this->closedBy; }
+
+    /** Liefert, wann der Entwurf als kontrolliert markiert wurde (null = nicht kontrolliert). */
+    public function getCheckedAt(): ?\DateTimeImmutable { return $this->checkedAt; }
+    /** Liefert, wer kontrolliert hat. */
+    public function getCheckedBy(): ?string { return $this->checkedBy; }
+    /** Liefert, ob der Entwurf kontrolliert ist. */
+    public function isChecked(): bool { return $this->checkedAt !== null; }
+
+    /** Setzt bzw. entfernt den Haken „kontrolliert" (nur im Entwurf). */
+    public function markChecked(?string $by): static
+    {
+        $this->assertDraft();
+        [$this->checkedAt, $this->checkedBy] = $by === null ? [null, null] : [new \DateTimeImmutable(), $by];
+
+        return $this;
+    }
 
     /** Legt einen FlyRes-Entwurf an (ohne Nummer, Herkunft flyres, Modus probe/echt). */
     public static function draft(int $clientid, string $docType, string $mode, \DateTimeImmutable $date, ?int $runId = null): self

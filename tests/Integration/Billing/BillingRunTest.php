@@ -174,6 +174,12 @@ final class BillingRunTest extends DatabaseTestCase
         self::assertSame(200, $this->get('/web/abrechnung/rechnungen/' . $id . '/vorschau'));
         self::assertSame('application/pdf', $this->client->getResponse()->headers->get('Content-Type'));
 
+        // Noch nicht kontrolliert → kein Abschluss; dann kontrollieren
+        $this->post('/web/abrechnung/entwurf/' . $id . '/abschliessen');
+        $this->client->followRedirect();
+        self::assertStringContainsString('noch nicht kontrolliert', $this->content());
+        $this->post('/web/abrechnung/entwurf/' . $id . '/kontrolle', ['kontrolliert' => '1']);
+
         // Anschrift des Kunden fehlt noch → Meldung; dann ergänzen
         $this->post('/web/abrechnung/entwurf/' . $id . '/abschliessen');
         $this->client->followRedirect();
@@ -224,12 +230,107 @@ final class BillingRunTest extends DatabaseTestCase
         $this->em->getConnection()->executeStatement('UPDATE fres_account_billing SET street = ?, zip = ?, city = ? WHERE account_id = ?', ['Hauptstr. 1', '67547', 'Worms', $this->pilot->getId()]);
         $this->post('/web/abrechnung/lauf/anlegen', ['stichtag' => '2026-11-30', 'konten' => [$this->pilot->getId()]]);
         $run = (int) $this->em->getConnection()->fetchOne('SELECT id FROM fres_billing_run');
+        // nicht kontrollierte Entwürfe bleiben liegen
+        $this->post('/web/abrechnung/lauf/' . $run . '/abschliessen');
+        $this->client->followRedirect();
+        self::assertStringContainsString('1 Entwurf ist noch nicht kontrolliert', $this->content());
+        $id = (int) $this->em->getConnection()->fetchOne("SELECT id FROM fres_invoice WHERE source = 'flyres'");
+        $this->post('/web/abrechnung/entwurf/' . $id . '/kontrolle', ['kontrolliert' => '1']);
+        $this->get('/web/abrechnung/lauf');
+        self::assertStringContainsString('1 von 1 kontrolliert', $this->content());
         $this->post('/web/abrechnung/lauf/' . $run . '/abschliessen');
         $this->client->followRedirect();
         self::assertStringContainsString('1 Belege abgeschlossen, 1 Probe-Mails an die Test-Adresse', $this->content());
 
         $this->expectException(\LogicException::class);
         static::getContainer()->get(\App\Billing\InvoiceArchive::class)->discardProbe($this->tenant->getId() . '/2026/R260001.pdf');
+    }
+
+    /**
+     * Kontrolle und Korrektur im Entwurf: Landegebühr ändern (Regelwert bleibt, Hinweis, Haken fällt weg), Fehler speichern
+     * nichts, Position ergänzen und löschen, Abweichungsliste bei den Landegebühren; im Probebetrieb bleibt der Flug unverändert.
+     */
+    public function testDraftControlAndCorrection(): void
+    {
+        $conn = $this->em->getConnection();
+        $conn->executeStatement('UPDATE fres_account_billing SET street = ?, zip = ?, city = ? WHERE account_id = ?', ['Hauptstr. 1', '67547', 'Worms', $this->pilot->getId()]);
+        $this->post('/web/abrechnung/lauf/anlegen', ['stichtag' => '2026-11-30', 'konten' => [$this->pilot->getId()]]);
+        $id = (int) $conn->fetchOne("SELECT id FROM fres_invoice WHERE source = 'flyres'");
+        $ld = $conn->fetchAssociative("SELECT * FROM fres_invoice_line WHERE invoice_id = ? AND kind = 'LD'", [$id]);
+        self::assertSame(['10.00000', '10.00000', '3.000'], [$ld['rule_price'], $ld['unit_price'], $ld['quantity']]);
+
+        self::assertSame(200, $this->get('/web/abrechnung/rechnungen/' . $id));
+        self::assertStringContainsString('Noch nicht kontrolliert', $this->content());
+        self::assertStringContainsString('Regel 10,00', $this->content());
+        self::assertStringContainsString('Keine Auffälligkeiten', $this->content());
+        $this->post('/web/abrechnung/entwurf/' . $id . '/kontrolle', ['kontrolliert' => '1']);
+        self::assertNotNull($conn->fetchOne('SELECT checked_at FROM fres_invoice WHERE id = ?', [$id]));
+
+        $row = fn (string $price) => ['pos' => [$ld['id'] => ['text1' => $ld['text1'], 'text2' => '', 'qty' => '3', 'unit' => 'Ldg.', 'price' => $price, 'discount' => '0', 'vat' => '19']]];
+        // ungültige Zahl: nichts gespeichert, Haken bleibt
+        $this->post('/web/abrechnung/entwurf/' . $id . '/positionen', $row('zwölf'));
+        $this->client->followRedirect();
+        self::assertStringContainsString('keine gültige Zahl', $this->content());
+        self::assertNotNull($conn->fetchOne('SELECT checked_at FROM fres_invoice WHERE id = ?', [$id]));
+
+        // Landegebühr auf 12,50 € je Landung: 37,50 netto, Summe 152,50 / brutto 181,48, Haken weg, Regelwert bleibt
+        $this->post('/web/abrechnung/entwurf/' . $id . '/positionen', $row('12,50'));
+        $l = $conn->fetchAssociative('SELECT * FROM fres_invoice_line WHERE id = ?', [$ld['id']]);
+        self::assertSame(['37.50', '44.63', '10.00000'], [$l['net'], $l['gross'], $l['rule_price']]);
+        self::assertStringEndsWith(':sysadmin', $l['edited_by']);
+        $inv = $conn->fetchAssociative('SELECT * FROM fres_invoice WHERE id = ?', [$id]);
+        self::assertSame(['152.50', '181.48', null], [$inv['net_total'], $inv['gross_total'], $inv['checked_at']]);
+        $this->client->followRedirect();
+        self::assertStringContainsString('Landegebühr von Hand geändert (Regel 10,00 €, jetzt 12,50 € je Landung)', $this->content());
+        self::assertStringContainsString('Regeln EDFV ansehen', $this->content());
+        self::assertSame('30.00000', $this->flight()->getLandingFee(), 'Probebetrieb: Flug bleibt unverändert');
+
+        // freie Position ergänzen und wieder löschen
+        $this->post('/web/abrechnung/entwurf/' . $id . '/position/neu', ['neu' => ['text1' => 'Kniebrett KB-2', 'qty' => '1', 'unit' => 'Stück', 'price' => '24,37', 'discount' => '0', 'vat' => '19']]);
+        $new = $conn->fetchAssociative("SELECT * FROM fres_invoice_line WHERE invoice_id = ? AND kind = 'MA'", [$id]);
+        self::assertSame(['4', '24.37'], [(string) $new['position'], $new['net']]);
+        self::assertSame('176.87', $conn->fetchOne('SELECT net_total FROM fres_invoice WHERE id = ?', [$id]));
+        $this->post('/web/abrechnung/entwurf/' . $id . '/position/' . $new['id'] . '/loeschen');
+        self::assertSame(3, (int) $conn->fetchOne('SELECT COUNT(*) FROM fres_invoice_line WHERE invoice_id = ?', [$id]));
+        self::assertSame('152.50', $conn->fetchOne('SELECT net_total FROM fres_invoice WHERE id = ?', [$id]));
+
+        // Abweichungsliste bei den Landegebühren
+        $this->get('/web/abrechnung/stammdaten/landegebuehren');
+        self::assertStringContainsString('In Rechnungen korrigierte Landegebühren', $this->content());
+        self::assertStringContainsString('12,50 €', $this->content());
+
+        // Fremder Mandant kommt an den Entwurf nicht heran
+        $other = $this->createTenant();
+        $this->loginAs($this->createUser($other, 'fremd', ['ROLE_SYSTEM_ADMIN']));
+        $this->em->persist((new ClientBilling($other->getId()))->setEnabled(true)->touchBy('test'));
+        $this->em->flush();
+        $this->post('/web/abrechnung/entwurf/' . $id . '/kontrolle', ['kontrolliert' => '1']);
+        self::assertNull($conn->fetchOne('SELECT checked_at FROM fres_invoice WHERE id = ?', [$id]));
+        $this->post('/web/abrechnung/entwurf/' . $id . '/positionen', $row('1'));
+        self::assertSame('37.50', $conn->fetchOne('SELECT net FROM fres_invoice_line WHERE id = ?', [$ld['id']]));
+
+        // Pilot ohne Admin-Recht darf nicht kontrollieren
+        $this->loginAs($this->pilot);
+        self::assertSame(403, $this->post('/web/abrechnung/entwurf/' . $id . '/kontrolle', ['kontrolliert' => '1']));
+    }
+
+    /** Echtbetrieb: die korrigierte Landegebühr landet beim Abschließen am Flug (Status manuell). */
+    public function testRealCloseWritesCorrectedFeeToFlight(): void
+    {
+        $conn = $this->em->getConnection();
+        $this->completeSettings();
+        $conn->executeStatement("UPDATE fres_client_billing SET invoice_mode = 'echt' WHERE clientid = ?", [$this->tenant->getId()]);
+        $conn->executeStatement('UPDATE fres_account_billing SET street = ?, zip = ?, city = ? WHERE account_id = ?', ['Hauptstr. 1', '67547', 'Worms', $this->pilot->getId()]);
+        $this->post('/web/abrechnung/lauf/anlegen', ['stichtag' => '2026-11-30', 'konten' => [$this->pilot->getId()]]);
+        $id = (int) $conn->fetchOne("SELECT id FROM fres_invoice WHERE source = 'flyres'");
+        $ld = $conn->fetchAssociative("SELECT * FROM fres_invoice_line WHERE invoice_id = ? AND kind = 'LD'", [$id]);
+        $this->post('/web/abrechnung/entwurf/' . $id . '/positionen', ['pos' => [$ld['id'] => ['text1' => $ld['text1'], 'text2' => '', 'qty' => '3',
+            'unit' => 'Ldg.', 'price' => '12,5', 'discount' => '0', 'vat' => '19']]]);
+        $this->post('/web/abrechnung/entwurf/' . $id . '/kontrolle', ['kontrolliert' => '1']);
+        $this->post('/web/abrechnung/entwurf/' . $id . '/abschliessen');
+        self::assertSame('abgeschlossen', $conn->fetchOne('SELECT status FROM fres_invoice WHERE id = ?', [$id]));
+        $f = $this->flight();
+        self::assertSame(['37.50000', Flight::FEE_MANUAL, Flight::STATUS_BILLED], [$f->getLandingFee(), $f->getLandingFeeState(), $f->getStatus()]);
     }
 
     /** Briefpapier: falsches Format abgelehnt, A4-Bild gespeichert, angezeigt und entfernt. */

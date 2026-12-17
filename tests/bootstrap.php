@@ -67,5 +67,12 @@ if ($_SERVER['APP_DEBUG']) {
     $conn->executeStatement('SET FOREIGN_KEY_CHECKS = 1');
     $tool->createSchema($meta);
 
+    // Test-Rechnungsarchiv leeren: Die Datenbank beginnt jedes Mal neu (gleiche Mandanten-IDs), alte Dateien würden
+    // sonst mit neuen Belegen kollidieren. Nur der Ordner im Test-Cache, nie var/invoices.
+    $archive = $kernel->getCacheDir() . '/invoices';
+    if (is_dir($archive) && str_contains($archive, '/cache/test/')) {
+        (new Symfony\Component\Filesystem\Filesystem())->remove($archive);
+    }
+
     $kernel->shutdown();
 })();

@@ -19,15 +19,21 @@ Stand: 2026-12-17, **nur Konzept, noch nicht umgesetzt**. Baut auf `docs/abrechn
 | Kundensicht | **voller Kontoauszug** und „noch nicht abgerechnet" |
 | Priorität | Guthaben vor Shop/Werft |
 
-## Phase A – Kontrolle und Korrektur im Entwurf
+## Phase A – Kontrolle und Korrektur im Entwurf (lokal umgesetzt 2026-12-17)
 
-- Entwurfspositionen ändern, ergänzen, löschen (Text, Menge, Preis, Rabatt); jede Änderung im Audit-Log.
-- Landegebühr in der Position korrigieren → Betrag wird auch am Flug gespeichert (Flugbuch/Auswertungen stimmen).
-  Die Position zeigt Regelwert und korrigierten Wert; bei Abweichung Hinweis „Regel prüfen" mit Sprung zur Regel
-  des Platzes (neue Regel ab Datum anlegen). Zusätzlich Liste „Abweichungen je Platz" (Anzahl, Regel vs. korrigiert).
-- Kontrollansicht im Abrechnungslauf: Hinweise je Entwurf (keine Regel, von Hand geändert, Betrag 0, Anschrift
-  fehlt), Haken „kontrolliert" (Recht wie oben), Filter „noch nicht kontrolliert". Abschließen nur kontrolliert;
-  jede spätere Änderung nimmt den Haken wieder weg.
+SQL: `sql/2026-12-rechnungen-kontrolle.sql` (checked_at/by am Beleg, rule_price und edited_at/by an der Position).
+Code: `src/Billing/DraftEditor.php`, Recht `BILLING_CHECK` (System-Admin), Belegansicht als Bearbeitungstabelle.
+
+- Entwurfspositionen ändern, ergänzen, löschen (Text, Menge, Einheit, Preis, Rabatt, MwSt); jede Änderung im Audit-Log.
+- Landegebühr in der Position korrigieren. Die Position zeigt den Regelwert (beim Erstellen gespeichert); bei
+  Abweichung Hinweis „stimmt die Regel noch?" mit Sprung zu den Regeln des Platzes. Auf dem Reiter Landegebühren
+  steht die Liste „In Rechnungen korrigierte Landegebühren" (je Platz: Regel, korrigiert auf, Anzahl, zuletzt; 12 Monate).
+- Der korrigierte Betrag wird **beim Abschließen im Echtbetrieb** auch am Flug gespeichert (Status „manuell").
+  Im Probebetrieb bleiben die Flüge unverändert, damit „Zurücksetzen" wirklich alles zurücknimmt.
+- Hinweise je Entwurf (keine Regel, Landegebühr abweichend, von Hand geändert/ergänzt, Betrag 0, Anschrift
+  unvollständig, Summe ≤ 0). Haken „Kontrolliert" bzw. „Kontrolliert & nächster" (springt zum nächsten offenen
+  Entwurf). Abschließen nur kontrolliert; „Kontrollierte abschließen" im Lauf lässt die übrigen liegen und meldet sie.
+  Jede Änderung nimmt den Haken wieder weg. Abrechnungslauf zeigt je Entwurf „kontrolliert/offen" und „x von y".
 
 ## Phase C – Zahlungen und Guthaben
 

@@ -18,6 +18,16 @@
     .iv-table td.num,.iv-table th.num{white-space:nowrap;}
     .iv-sum td{font-weight:700;border-top:2px solid var(--fr-line);}
     .iv-mut{color:var(--fr-mut);}
+    .iv-edit input{width:100%;box-sizing:border-box;font:inherit;padding:3px 5px;border:1px solid var(--fr-line);border-radius:5px;}
+    .iv-edit input.n{text-align:right;}
+    .iv-edit td{padding-top:4px;padding-bottom:4px;}
+    .iv-edit .w-q{width:70px;}.iv-edit .w-u{width:56px;}.iv-edit .w-p{width:92px;}.iv-edit .w-s{width:56px;}
+    .iv-rule{font-size:12px;color:var(--fr-mut);white-space:nowrap;}
+    .iv-rule.off{color:#9a5b00;font-weight:700;}
+    .iv-ctl{margin:0 0 14px;padding:10px 14px;border-radius:8px;border:1px solid #f0dca8;background:#fff6e0;color:#5c4600;}
+    .iv-ctl.ok{border-color:#bfe3c6;background:#eef9f0;color:#1d5a2a;}
+    .iv-ctl ul{margin:6px 0 0 18px;padding:0;}
+    .iv-ctl a{color:inherit;font-weight:700;}
   </style>
 
   <div class="fr-panel">
@@ -25,9 +35,28 @@
       {% if inv.status == 'entwurf' %}
         <a class="fr-btn" href="{{ path('modern_billing_run') }}">{{ icon.ic('chevleft') }} Zum Abrechnungslauf</a>
         <a class="fr-btn" href="{{ path('modern_invoice_preview', {id: inv.id}) }}" target="_blank" rel="noopener">{{ icon.ic('file') }} Vorschau (PDF)</a>
+        {% if control %}
+          <button class="fr-btn" type="submit" form="iv-lines">{{ icon.ic('edit') }} Positionen speichern</button>
+          {% if control.canCheck %}
+            {% if inv.checked_at %}
+              <form style="display:inline;margin:0;" method="post" action="{{ path('modern_billing_draft_check', {id: inv.id}) }}">
+                <input type="hidden" name="kontrolliert" value="0">
+                <button class="fr-btn" type="submit">Kontrolle aufheben</button>
+              </form>
+            {% else %}
+              <form style="display:inline;margin:0;" method="post" action="{{ path('modern_billing_draft_check', {id: inv.id}) }}">
+                <input type="hidden" name="kontrolliert" value="1">
+                <button class="fr-btn" type="submit" name="weiter" value="0">{{ icon.ic('check') }} Kontrolliert</button>
+                {% if control.next %}<button class="fr-btn" type="submit" name="weiter" value="1">{{ icon.ic('check') }} Kontrolliert &amp; nächster</button>{% endif %}
+              </form>
+            {% endif %}
+          {% endif %}
+        {% endif %}
+        {% if not control or inv.checked_at %}
         <form style="display:inline;margin:0;" method="post" action="{{ path('modern_billing_draft_close', {id: inv.id}) }}">
           <button class="fr-btn" type="submit">{{ icon.ic('edit') }} Abschließen</button>
         </form>
+        {% endif %}
         <form style="display:inline;margin:0;" method="post" action="{{ path('modern_billing_draft_delete', {id: inv.id}) }}" onsubmit="return confirm('Diesen Entwurf löschen? Seine Flüge werden wieder offen.');">
           <button class="fr-btn del" type="submit">{{ icon.ic('trash') }} Entwurf löschen</button>
         </form>
@@ -41,6 +70,22 @@
     <div class="fr-pbody">
       {% if inv.mode == 'probe' %}
         <div class="fr-msg" style="margin:0 0 14px;background:#fff6e0;color:#7a5d00;border:1px solid #f0dca8;"><b>Probebetrieb</b> – dieser Beleg gilt nicht und lässt sich im Abrechnungslauf rückgängig machen.</div>
+      {% endif %}
+      {% include 'modern/billing/_messages.html.twig' with {errors: []} %}
+      {% if control %}
+        <div class="iv-ctl{{ inv.checked_at ? ' ok' : '' }}">
+          {% if inv.checked_at %}
+            <b>Kontrolliert</b> von {{ inv.checked_by|split(':')|last }} am {{ inv.checked_at|date('d.m.Y H:i') }} – kann abgeschlossen werden. Jede Änderung nimmt den Haken wieder weg.
+          {% else %}
+            <b>Noch nicht kontrolliert.</b> Prüfe die Positionen, korrigiere sie bei Bedarf (z. B. Landegebühren nach der Rechnung des Platzes) und setze dann „Kontrolliert“. Erst danach lässt sich der Entwurf abschließen.
+          {% endif %}
+          {% if control.hints %}
+            <ul>{% for h in control.hints %}<li>{{ h.text }}{% if h.platz %} <a href="{{ path('modern_billing', {tab: 'landegebuehren', platz: h.platz}) }}">Regeln {{ h.platz }} ansehen</a>{% endif %}</li>{% endfor %}</ul>
+          {% else %}
+            <div style="margin-top:4px;">Keine Auffälligkeiten.</div>
+          {% endif %}
+          {% if not control.canCheck %}<div style="margin-top:4px;">Den Haken „Kontrolliert“ dürfen nur System-Admins setzen.</div>{% endif %}
+        </div>
       {% endif %}
       <div class="fr-msg" style="margin:0 0 14px;">
         {% if inv.source == 'flyres' %}{{ inv.status == 'entwurf' ? 'Entwurf aus FlyRes – noch ohne Nummer; die Anschrift wird beim Abschließen aktualisiert. Die E-Rechnung entsteht beim Abschließen.' : 'In FlyRes erstellt.' }}
@@ -75,6 +120,55 @@
         </div>
       </div>
 
+      {% if control %}
+      <form id="iv-lines" method="post" action="{{ path('modern_billing_draft_lines', {id: inv.id}) }}"></form>
+      <form id="iv-add" method="post" action="{{ path('modern_billing_draft_line_add', {id: inv.id}) }}"></form>
+      <div style="overflow-x:auto;">
+      <table class="fr-dtable iv-table iv-edit">
+        <thead><tr><th>Pos.</th><th>Datum</th><th>Leistung</th><th class="num">Menge</th><th>Einheit</th><th class="num">Einzelpreis</th><th class="num">Rabatt %</th><th class="num">MwSt %</th><th class="num">netto</th><th></th></tr></thead>
+        <tbody>
+        {% for l in lines %}
+          {% set n = 'pos[' ~ l.id ~ ']' %}
+          <tr>
+            <td>{{ l.position }}</td>
+            <td>{{ l.service_date ? l.service_date|date('d.m.Y') : '' }}</td>
+            <td style="min-width:260px;">
+              <input form="iv-lines" name="{{ n }}[text1]" value="{{ l.text1 }}" maxlength="120" aria-label="Text Position {{ l.position }}">
+              <input form="iv-lines" name="{{ n }}[text2]" value="{{ l.text2 }}" maxlength="120" aria-label="zweite Zeile Position {{ l.position }}" style="margin-top:3px;">
+              {% if l.aircraft or l.kind %}<span class="iv-mut" style="font-size:12px;">{{ kinds[l.kind]|default(l.kind) }}{% if l.aircraft %} · {{ l.aircraft }}{% endif %}{% if l.edited_at %} · geändert von {{ l.edited_by|split(':')|last }}{% endif %}</span>{% endif %}
+            </td>
+            <td class="w-q"><input form="iv-lines" class="n" name="{{ n }}[qty]" value="{{ l.f.qty }}" inputmode="decimal"></td>
+            <td class="w-u"><input form="iv-lines" name="{{ n }}[unit]" value="{{ l.unit }}" maxlength="10"></td>
+            <td class="w-p"><input form="iv-lines" class="n" name="{{ n }}[price]" value="{{ l.f.price }}" inputmode="decimal">
+              {% if l.kind == 'LD' %}<div class="iv-rule{{ l.f.rule is null or l.f.rule != l.f.price ? ' off' : '' }}">{{ l.f.rule is null ? 'keine Regel' : 'Regel ' ~ l.f.rule }}</div>{% endif %}</td>
+            <td class="w-s"><input form="iv-lines" class="n" name="{{ n }}[discount]" value="{{ l.f.discount }}" inputmode="decimal"></td>
+            <td class="w-s"><input form="iv-lines" class="n" name="{{ n }}[vat]" value="{{ l.f.vat }}" inputmode="decimal"></td>
+            <td class="num">{{ l.net|number_format(2, ',', '.') }}</td>
+            <td><form method="post" action="{{ path('modern_billing_draft_line_delete', {id: inv.id, line: l.id}) }}" style="margin:0;" onsubmit="return confirm('Position {{ l.position }} löschen?');">
+              <button class="fr-btn del" type="submit" title="Position löschen" aria-label="Position {{ l.position }} löschen">{{ icon.ic('trash') }}</button></form></td>
+          </tr>
+        {% endfor %}
+          <tr>
+            <td>neu</td>
+            <td><input form="iv-add" type="date" name="neu[date]" aria-label="Datum neue Position"></td>
+            <td><input form="iv-add" name="neu[text1]" maxlength="120" placeholder="Text der neuen Position" aria-label="Text neue Position">
+                <input form="iv-add" name="neu[text2]" maxlength="120" placeholder="zweite Zeile (optional)" aria-label="zweite Zeile neue Position" style="margin-top:3px;"></td>
+            <td class="w-q"><input form="iv-add" class="n" name="neu[qty]" value="1" inputmode="decimal" aria-label="Menge neue Position"></td>
+            <td class="w-u"><input form="iv-add" name="neu[unit]" value="Stück" maxlength="10" aria-label="Einheit neue Position"></td>
+            <td class="w-p"><input form="iv-add" class="n" name="neu[price]" inputmode="decimal" placeholder="0,00" aria-label="Einzelpreis neue Position"></td>
+            <td class="w-s"><input form="iv-add" class="n" name="neu[discount]" value="0" inputmode="decimal" aria-label="Rabatt neue Position"></td>
+            <td class="w-s"><input form="iv-add" class="n" name="neu[vat]" value="{{ control.defaultVat }}" inputmode="decimal" aria-label="MwSt neue Position"></td>
+            <td colspan="2"><button class="fr-btn" type="submit" form="iv-add">{{ icon.ic('plus') }} Ergänzen</button></td>
+          </tr>
+        </tbody>
+        <tfoot>
+          <tr class="iv-sum"><td colspan="8">Summe netto</td><td class="num">{{ inv.net_total|number_format(2, ',', '.') }}</td><td></td></tr>
+          <tr class="iv-sum"><td colspan="8">Summe brutto</td><td class="num">{{ inv.gross_total|number_format(2, ',', '.') }}</td><td></td></tr>
+        </tfoot>
+      </table>
+      </div>
+      <p class="iv-mut" style="margin-top:8px;">Preise netto; Netto = Menge × Einzelpreis × (1 − Rabatt). Geänderte Landegebühren werden beim Abschließen im Echtbetrieb auch am Flug gespeichert (im Probebetrieb bleiben die Flüge unverändert).</p>
+      {% else %}
       <div style="overflow-x:auto;">
       <table class="fr-dtable iv-table">
         <thead><tr><th>Pos.</th><th>Datum</th><th>Leistung</th><th class="num">Menge</th><th class="num">Einzelpreis</th><th class="num">Rabatt</th><th class="num">MwSt</th><th class="num">netto</th></tr></thead>
@@ -102,6 +196,7 @@
         </tfoot>
       </table>
       </div>
+      {% endif %}
       {% if inv.doc_type == 'T' %}<p class="iv-mut" style="margin-top:8px;">Beim Storno zeigt das Altsystem die Positionen der aufgehobenen Rechnung; maßgeblich ist die Summe oben.</p>{% endif %}
     </div>
   </div>

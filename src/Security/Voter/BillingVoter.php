@@ -19,6 +19,8 @@ use Symfony\Contracts\Service\ResetInterface;
  *  - BILLING:       alle Abrechnungsfunktionen (Stammdaten, spaeter Flugbuch, Rechnungen).
  *                   Erlaubt fuer System-Admins, und nur wenn die Abrechnung fuer den Mandanten
  *                   eingeschaltet ist (fres_client_billing.enabled).
+ *  - BILLING_CHECK: Rechnungsentwürfe als „kontrolliert" markieren (Voraussetzung fürs Abschließen) – wie BILLING,
+ *                   eigenes Recht, damit es später getrennt vergeben werden kann.
  *
  * Spaeter soll das Recht auch einzelnen Konten (z. B. Buchhaltung, ROLE_BILLING) gegeben werden
  * koennen – dann aendert sich nur requiredRole(), Seiten und Controller bleiben gleich.
@@ -28,6 +30,7 @@ final class BillingVoter extends Voter implements ResetInterface
 {
     public const BILLING       = 'BILLING';
     public const BILLING_SETUP = 'BILLING_SETUP';
+    public const BILLING_CHECK = 'BILLING_CHECK';
 
     private const REQUIRED_ROLE = 'ROLE_SYSTEM_ADMIN';
 
@@ -41,13 +44,13 @@ final class BillingVoter extends Voter implements ResetInterface
     ) {
     }
 
-    /** Zuständig nur für die Rechte BILLING und BILLING_SETUP. */
+    /** Zuständig nur für die Rechte BILLING, BILLING_SETUP und BILLING_CHECK. */
     protected function supports(string $attribute, mixed $subject): bool
     {
-        return $attribute === self::BILLING || $attribute === self::BILLING_SETUP;
+        return in_array($attribute, [self::BILLING, self::BILLING_SETUP, self::BILLING_CHECK], true);
     }
 
-    /** Entscheidet: System-Admin nötig; für BILLING muss zusätzlich die Abrechnung des eigenen Mandanten eingeschaltet sein. */
+    /** Entscheidet: System-Admin nötig; für BILLING/BILLING_CHECK muss zusätzlich die Abrechnung des eigenen Mandanten eingeschaltet sein. */
     protected function voteOnAttribute(string $attribute, mixed $subject, TokenInterface $token, ?Vote $vote = null): bool
     {
         $user = $token->getUser();

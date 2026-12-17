@@ -96,6 +96,7 @@ final class InvoiceDrafts
             $this->em->flush();
             $vat = (string) ($this->em->find(ClientBilling::class, $cid)?->getDefaultVatRate() ?? '19.00');
             $texts = $this->lineTexts($cid, array_merge(...array_map(static fn ($c) => $c['ok'], array_values($cand))));
+            $types = $this->log->typesById($cid);
             $n = 0;
             $fl = 0;
             foreach ($cand as $acc => $c) {
@@ -109,7 +110,8 @@ final class InvoiceDrafts
                     $inv = $this->newDraft($cid, $mode, $acc, $run->getId(), $user);
                     $lines = [];
                     foreach ($flights as $f) {
-                        foreach ($this->flightLines($f, $c['costs'][$f->getId()], $texts, $vat) as $l) {
+                        $rule = $this->log->ruleFeePerLanding($cid, $f, $types[$f->getFlightTypeId()] ?? null);
+                        foreach ($this->flightLines($f, $c['costs'][$f->getId()], $texts, $vat, $rule) as $l) {
                             $lines[] = $l;
                         }
                     }
@@ -249,10 +251,11 @@ final class InvoiceDrafts
     }
 
     /**
-     * Positionen eines Flugs wie im Altsystem: Flugzeit (mit Rabatt-Spalte), Fluglehrer, Landungen.
+     * Positionen eines Flugs wie im Altsystem: Flugzeit (mit Rabatt-Spalte), Fluglehrer, Landungen
+     * (mit dem Regelpreis je Landung für die Kontrolle).
      * @return list<array<string, mixed>>
      */
-    private function flightLines(Flight $f, array $c, array $texts, string $defaultVat): array
+    private function flightLines(Flight $f, array $c, array $texts, string $defaultVat, ?string $rulePrice = null): array
     {
         $date = $f->getFlightDate();
         $common = ['date' => $date, 'aircraft' => $texts['plane'][$f->getAircraftId()]['kennung'] ?? null, 'legacy' => $f->getLegacyFlightNo(), 'flight' => $f->getId()];
@@ -273,7 +276,7 @@ final class InvoiceDrafts
         if ($c['fee'] && $c['fee']['net'] != 0.0) {
             $qty = max(1, $f->getLandings());
             $out[] = $common + ['kind' => 'LD', 'unit' => 'Ldg.', 'qty' => $qty, 'price' => round($c['fee']['net'] / $qty, 5), 'vat' => $c['fee']['vat'],
-                'discount' => 0, 'net' => $c['fee']['net'], 'text1' => 'Landungen in ' . ($texts['airfield'][$f->getArrIcao()] ?? $f->getArrIcao()), 'text2' => null];
+                'discount' => 0, 'net' => $c['fee']['net'], 'rule' => $rulePrice, 'text1' => 'Landungen in ' . ($texts['airfield'][$f->getArrIcao()] ?? $f->getArrIcao()), 'text2' => null];
         }
 
         return $out;
@@ -289,6 +292,7 @@ final class InvoiceDrafts
                 ->fill($l['kind'], $l['text1'], $l['text2'], (string) $l['qty'], $l['unit'], number_format($l['price'], 5, '.', ''),
                     number_format((float) $l['discount'], 2, '.', ''), number_format($l['vat'], 2, '.', ''), number_format($gross, 2, '.', ''),
                     $l['date'], $l['aircraft'], $l['legacy'], $l['flight']);
+            $line->setRulePrice($l['rule'] ?? null);
             $this->em->persist($line);
             $byVat[(string) $l['vat']] = ($byVat[(string) $l['vat']] ?? 0) + $l['net'];
         }

@@ -5,6 +5,7 @@ namespace App\Controller;
 use App\Billing\MasterData;
 use App\Billing\InvoiceCloser;
 use App\Billing\InvoiceDrafts;
+use App\Billing\DraftEditor;
 use App\Billing\Letterhead;
 use App\Entity\Billing\ClientBilling;
 use App\Security\Voter\BillingVoter;
@@ -26,6 +27,7 @@ final class BillingRunController extends AbstractController
     public function __construct(
         private readonly InvoiceDrafts $drafts,
         private readonly InvoiceCloser $closer,
+        private readonly DraftEditor $editor,
         private readonly Letterhead $letterhead,
         private readonly MasterData $data,
         private readonly Connection $conn,
@@ -41,12 +43,12 @@ final class BillingRunController extends AbstractController
         $cand   = $this->drafts->candidates($cid, $cutoff);
         $runs   = $this->conn->fetchAllAssociative(
             "SELECT r.id, r.mode, r.cutoff_date, r.created_at, r.created_by,
-                    SUM(i.status = 'entwurf') AS drafts, SUM(i.status = 'abgeschlossen') AS closed,
+                    SUM(i.status = 'entwurf') AS drafts, SUM(i.status = 'entwurf' AND i.checked_at IS NOT NULL) AS checked, SUM(i.status = 'abgeschlossen') AS closed,
                     COALESCE(SUM(i.gross_total), 0) AS gross, COUNT(i.id) AS n
                FROM fres_billing_run r LEFT JOIN fres_invoice i ON i.run_id = r.id
               WHERE r.clientid = ? GROUP BY r.id ORDER BY r.id DESC LIMIT 50", [$cid]);
         $drafts = $this->conn->fetchAllAssociative(
-            "SELECT i.id, i.run_id, i.name1, i.name2, i.net_total, i.gross_total, i.mode, COUNT(DISTINCT f.id) AS flights
+            "SELECT i.id, i.run_id, i.name1, i.name2, i.net_total, i.gross_total, i.mode, i.checked_at, i.checked_by, COUNT(DISTINCT f.id) AS flights
                FROM fres_invoice i LEFT JOIN fres_flight f ON f.invoice_id = i.id
               WHERE i.clientid = ? AND i.status = 'entwurf' GROUP BY i.id ORDER BY i.name1, i.id", [$cid]);
         $probeCount = (int) $this->conn->fetchOne("SELECT COUNT(*) FROM fres_invoice WHERE clientid = ? AND source = 'flyres' AND mode = 'probe'", [$cid]);
@@ -124,6 +126,64 @@ final class BillingRunController extends AbstractController
         return $r['ok'] ? $this->redirectToRoute('modern_invoice_show', ['id' => $id]) : $this->redirectToRoute('modern_billing_run');
     }
 
+    /** Speichert geänderte Positionen eines Entwurfs (Kontrolle/Korrektur). */
+    public function saveLines(int $id, Request $request): Response
+    {
+        $this->denyAccessUnlessGranted(BillingVoter::BILLING);
+        $r = $this->editor->save($this->clientid(), $id, (array) ($request->request->all()['pos'] ?? []), $this->getUser()->getUserIdentifier());
+        foreach ($r['errors'] as $e) {
+            $this->addFlash('billing_error', $e);
+        }
+        if ($r['ok']) {
+            $this->addFlash('billing', $r['changed'] ? sprintf('%d %s gespeichert. Bitte danach erneut kontrollieren.', $r['changed'], $r['changed'] === 1 ? 'Position' : 'Positionen')
+                : 'Es gab nichts zu ändern.');
+        }
+
+        return $this->redirectToRoute('modern_invoice_show', ['id' => $id]);
+    }
+
+    /** Ergänzt eine freie Position im Entwurf. */
+    public function addLine(int $id, Request $request): Response
+    {
+        $this->denyAccessUnlessGranted(BillingVoter::BILLING);
+        $r = $this->editor->add($this->clientid(), $id, (array) ($request->request->all()['neu'] ?? []), $this->getUser()->getUserIdentifier());
+        foreach ($r['errors'] as $e) {
+            $this->addFlash('billing_error', $e);
+        }
+        if ($r['ok']) {
+            $this->addFlash('billing', 'Position ergänzt.');
+        }
+
+        return $this->redirectToRoute('modern_invoice_show', ['id' => $id]);
+    }
+
+    /** Löscht eine Position im Entwurf. */
+    public function deleteLine(int $id, int $line): Response
+    {
+        $this->denyAccessUnlessGranted(BillingVoter::BILLING);
+        $ok = $this->editor->delete($this->clientid(), $id, $line, $this->getUser()->getUserIdentifier());
+        $this->addFlash($ok ? 'billing' : 'billing_error', $ok ? 'Position gelöscht.' : 'Diese Position gibt es nicht (mehr).');
+
+        return $this->redirectToRoute('modern_invoice_show', ['id' => $id]);
+    }
+
+    /** Setzt oder entfernt den Haken „kontrolliert" (Recht BILLING_CHECK); „weiter" springt zum nächsten offenen Entwurf. */
+    public function check(int $id, Request $request): Response
+    {
+        $this->denyAccessUnlessGranted(BillingVoter::BILLING_CHECK);
+        $on = $request->request->get('kontrolliert') === '1';
+        $ok = $this->editor->setChecked($this->clientid(), $id, $on, $this->getUser()->getUserIdentifier());
+        if (!$ok) {
+            $this->addFlash('billing_error', 'Diesen Entwurf gibt es nicht (mehr).');
+
+            return $this->redirectToRoute('modern_billing_run');
+        }
+        $this->addFlash('billing', $on ? 'Als kontrolliert markiert.' : 'Kontrolle aufgehoben.');
+        $next = $on && $request->request->get('weiter') === '1' ? $this->editor->nextUnchecked($this->clientid(), $id) : null;
+
+        return $next ? $this->redirectToRoute('modern_invoice_show', ['id' => $next]) : $this->redirectToRoute('modern_invoice_show', ['id' => $id]);
+    }
+
     /** Schließt alle Entwürfe eines Laufs ab. */
     public function closeRun(int $id): Response
     {
@@ -132,6 +192,10 @@ final class BillingRunController extends AbstractController
         if ($r['closed']) {
             $this->addFlash('billing', sprintf('%d Belege abgeschlossen%s.', $r['closed'],
                 $this->settings($this->clientid())->isProbe() ? sprintf(', %d Probe-Mails an die Test-Adresse', $r['mails']) : ''));
+        }
+        if ($r['unchecked']) {
+            $this->addFlash('billing_error', sprintf('%d %s noch nicht kontrolliert und bleiben als Entwurf liegen.', $r['unchecked'],
+                $r['unchecked'] === 1 ? 'Entwurf ist' : 'Entwürfe sind'));
         }
         foreach ($r['errors'] as $e) {
             $this->addFlash('billing_error', $e);
