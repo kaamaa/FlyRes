@@ -762,6 +762,9 @@ final class BillingMasterDataController extends AbstractController
             case 'artikel':
                 $this->articleVars($cid, $query, $vars, $today);
                 break;
+            case 'preisgruppen':
+                $vars['groupInfo'] = $this->data->priceGroupOverview($cid, $today);
+                break;
             case 'kunden':
                 $this->customerVars($cid, $query, $vars);
                 break;

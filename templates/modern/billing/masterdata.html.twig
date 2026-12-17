@@ -211,18 +211,67 @@
           </div>
         </form>
       {% endif %}
-      <p class="fr-hint" style="margin:0 0 10px;">Jeder Kunde gehört zu einer Preisgruppe. Gibt es für seine Gruppe keinen eigenen Preis, gilt der Standardpreis (Preis ohne Gruppe).</p>
+      <p class="fr-hint" style="margin:0 0 10px;">Eine Preisgruppe ist nur ein Name – was sie bewirkt, steht an zwei anderen Stellen:
+        die <b>Preise</b> der Gruppe trägst du beim <a href="{{ path('modern_billing', {tab: 'flugzeuge'}) }}">Flugzeug</a> bzw.
+        <a href="{{ path('modern_billing', {tab: 'artikel'}) }}">Artikel</a> ein (Preis mit dieser Gruppe), die <b>Zuordnung</b> beim
+        <a href="{{ path('modern_billing', {tab: 'kunden'}) }}">Kunden</a>. Gibt es für die Gruppe keinen eigenen Preis, gilt der Standardpreis (Preis ohne Gruppe).
+        Hier siehst du je Gruppe beides zusammen.</p>
       {% if groups %}
-        <table class="fr-dtable">
-          <tr><th>Name</th><th class="num">Sortierung</th><th>Status</th><th></th></tr>
-          {% for g in groups %}
-            <tr class="{{ g.active ? '' : 'off' }}">
-              <td><b>{{ g.name }}</b></td><td class="num">{{ g.sort }}</td>
-              <td>{% if g.active %}<span class="fr-ltag green">aktiv</span>{% else %}<span class="fr-ltag red">inaktiv</span>{% endif %}</td>
-              <td class="act"><a class="fr-iconbtn" href="{{ path('modern_billing', {tab: tab, bearbeiten: g.id}) }}" title="Bearbeiten">{{ icon.ic('edit') }}</a></td>
-            </tr>
-          {% endfor %}
-        </table>
+        {% for g in groups %}
+          {% set gi = groupInfo[g.id]|default({}) %}
+          <div class="fr-card pg-card{{ g.active ? '' : ' off' }}">
+            <div class="pg-head">
+              <b>{{ g.name }}</b>
+              {% if g.active %}<span class="fr-ltag green">aktiv</span>{% else %}<span class="fr-ltag red">inaktiv</span>{% endif %}
+              <span class="pg-mut">Sortierung {{ g.sort }}</span>
+              <a class="fr-iconbtn" style="margin-left:auto;" href="{{ path('modern_billing', {tab: tab, bearbeiten: g.id}) }}" title="Name, Sortierung, Status bearbeiten">{{ icon.ic('edit') }}</a>
+            </div>
+            {% if not gi.customers|default([]) or not (gi.aircraft|default([]) or gi.articles|default([])) %}
+              <div class="pg-warn">{{ not gi.customers|default([]) ? 'Noch kein Kunde in dieser Gruppe' : 'Noch keine eigenen Preise' }} – die Gruppe wirkt so nicht.</div>
+            {% endif %}
+            <div class="pg-grid">
+              <div>
+                <div class="pg-lab">Kunden ({{ gi.customers|default([])|length }})</div>
+                {% for c in gi.customers|default([]) %}
+                  <div><a href="{{ path('modern_billing', {tab: 'kunden', bearbeiten: c.id}) }}">{{ c.lastname }}{% if c.firstname %}, {{ c.firstname }}{% endif %}</a>{% if c.customer_number %} <span class="pg-mut">({{ c.customer_number }})</span>{% endif %}</div>
+                {% else %}<div class="pg-mut">keine – Zuordnung beim Kunden</div>{% endfor %}
+              </div>
+              <div>
+                <div class="pg-lab">Eigene Preise</div>
+                {% if gi.aircraft|default([]) or gi.articles|default([]) %}
+                  <table class="pg-prices">
+                    <tr><th>für</th><th>ab</th><th class="num">Gruppe</th><th class="num">Standard heute</th></tr>
+                    {% for r in gi.aircraft|default([]) %}
+                      <tr class="{{ r.future ? 'pg-fut' : '' }}"><td><a href="{{ path('modern_billing', {tab: 'flugzeuge'}) }}">{{ r.aircraft }}</a> <span class="pg-mut">{{ r.kind == 'school' ? 'Schulung' : 'Charter' }}{{ r.basis == 'flight' ? ', Flugzeit' : '' }}</span></td>
+                        <td>{{ r.from|date('d.m.Y') }}{% if r.future %} <span class="pg-mut">(künftig)</span>{% endif %}</td>
+                        <td class="num"><b>{{ r.perHour|number_format(2, ',', '.') }} €/h</b></td>
+                        <td class="num pg-mut">{{ r.stdPerHour is not null ? r.stdPerHour|number_format(2, ',', '.') ~ ' €/h' : '–' }}</td></tr>
+                    {% endfor %}
+                    {% for r in gi.articles|default([]) %}
+                      <tr class="{{ r.future ? 'pg-fut' : '' }}"><td><a href="{{ path('modern_billing', {tab: 'artikel', bearbeiten: r.id}) }}">{{ r.name }}</a> <span class="pg-mut">je {{ r.unit }}</span></td>
+                        <td>{{ r.from|date('d.m.Y') }}{% if r.future %} <span class="pg-mut">(künftig)</span>{% endif %}</td>
+                        <td class="num"><b>{{ r.gross|number_format(2, ',', '.') }} €</b></td>
+                        <td class="num pg-mut">{{ r.stdGross is not null ? r.stdGross|number_format(2, ',', '.') ~ ' €' : '–' }}</td></tr>
+                    {% endfor %}
+                  </table>
+                  <div class="pg-mut" style="margin-top:4px;">Preise brutto. Ändern beim Flugzeug bzw. Artikel (Preis mit dieser Gruppe).</div>
+                {% else %}<div class="pg-mut">keine – Standardpreise gelten</div>{% endif %}
+              </div>
+            </div>
+          </div>
+        {% endfor %}
+        <style>
+          .pg-card{margin:0 0 12px;} .pg-card.off{opacity:.65;}
+          .pg-head{display:flex;align-items:center;gap:10px;margin-bottom:8px;font-size:15px;}
+          .pg-mut{color:var(--fr-mut);font-size:12px;}
+          .pg-warn{background:#fff6e0;border:1px solid #f0dca8;color:#7a5d00;border-radius:8px;padding:6px 10px;margin:0 0 8px;font-size:13px;}
+          .pg-grid{display:grid;grid-template-columns:minmax(180px,1fr) 2fr;gap:16px;}
+          .pg-lab{font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:.3px;color:var(--fr-mut);margin-bottom:4px;}
+          .pg-prices{border-collapse:collapse;width:100%;font-size:13px;} .pg-prices th{text-align:left;font-size:11px;color:var(--fr-mut);font-weight:600;padding:2px 8px 4px 0;}
+          .pg-prices td{padding:3px 8px 3px 0;border-top:1px solid var(--fr-line);} .pg-prices .num{text-align:right;white-space:nowrap;}
+          .pg-fut td{color:var(--fr-mut);}
+          @media (max-width:700px){.pg-grid{grid-template-columns:1fr;}}
+        </style>
       {% else %}
         <div class="fr-empty">Noch keine Preisgruppen. Ohne Gruppe gilt für alle der Standardpreis.</div>
       {% endif %}

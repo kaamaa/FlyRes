@@ -12,6 +12,7 @@ use App\Entity\Billing\Flight;
 use App\Entity\Billing\FlightType;
 use App\Entity\Billing\InstructorRate;
 use App\Entity\Billing\LandingFeeRule;
+use App\Entity\Billing\PriceGroup;
 use App\Entity\Billing\TaxiRule;
 use App\Entity\FresAccounts;
 use App\Entity\FresAircraft;
@@ -479,6 +480,39 @@ final class BillingRunTest extends DatabaseTestCase
         $runId = (int) $conn->fetchOne('SELECT run_id FROM fres_invoice WHERE id = ?', [$inv]);
         $this->post('/web/abrechnung/lauf/' . $runId . '/rueckgaengig');
         self::assertSame(0, (int) $conn->fetchOne('SELECT COUNT(*) FROM fres_account_item WHERE invoice_id IS NOT NULL'));
+    }
+
+    /** Preisgruppen-Reiter: je Gruppe Kunden und eigene Preise (heute/künftig) mit Standardpreis; leere Gruppe mit Hinweis. */
+    public function testPriceGroupOverview(): void
+    {
+        $cid = $this->tenant->getId();
+        $g = (new PriceGroup($cid, 'Sonderpreis Test'))->touchBy('test');
+        $empty = (new PriceGroup($cid, 'Leer'))->touchBy('test');
+        $oil = (new Article($cid, 'ÖL', 'Motoröl'))->setUnit('Liter');
+        foreach ([$g, $empty, $oil] as $e) {
+            $this->em->persist($e);
+        }
+        $this->em->flush();
+        $this->em->find(AccountBilling::class, $this->pilot->getId())->setPriceGroup($g);
+        foreach ([(new AircraftRate($cid, $this->plane->getId(), $g, 'charter', new \DateTimeImmutable('2026-01-01'), '1.50000'))->touchBy('test'),
+                  (new AircraftRate($cid, $this->plane->getId(), $g, 'charter', new \DateTimeImmutable('+1 year'), '1.60000'))->touchBy('test'),
+                  new ArticlePrice($oil, null, new \DateTimeImmutable('2020-01-01'), '10.00000'),
+                  new ArticlePrice($oil, $g, new \DateTimeImmutable('2020-01-01'), '8.00000')] as $e) {
+            $this->em->persist($e);
+        }
+        $this->em->flush();
+
+        self::assertSame(200, $this->get('/web/abrechnung/stammdaten/preisgruppen'));
+        $html = $this->content();
+        self::assertStringContainsString('Kunden (1)', $html);
+        self::assertStringContainsString('Test, Pilot', $html);
+        self::assertStringContainsString('<b>107,10 €/h</b>', $html, '1,50 €/Min. × 60 × 1,19');
+        self::assertStringContainsString('142,80 €/h', $html, 'Standardpreis zum Vergleich');
+        self::assertStringContainsString('<b>114,24 €/h</b>', $html, 'künftiger Gruppenpreis');
+        self::assertStringContainsString('(künftig)', $html);
+        self::assertStringContainsString('<b>9,52 €</b>', $html, 'Artikel 8,00 netto');
+        self::assertStringContainsString('11,90 €', $html);
+        self::assertStringContainsString('Noch kein Kunde in dieser Gruppe – die Gruppe wirkt so nicht.', $html);
     }
 
     /** Lauf komplett abschließen; das Archiv löscht nur unter probe/. */
