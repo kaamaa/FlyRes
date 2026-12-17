@@ -43,7 +43,9 @@
         <div class="fr-msg" style="margin:0 0 14px;background:#fff6e0;color:#7a5d00;border:1px solid #f0dca8;"><b>Probebetrieb</b> – dieser Beleg gilt nicht und lässt sich im Abrechnungslauf rückgängig machen.</div>
       {% endif %}
       <div class="fr-msg" style="margin:0 0 14px;">
-        {% if inv.source == 'flyres' %}{{ inv.status == 'entwurf' ? 'Entwurf aus FlyRes – noch ohne Nummer; die Anschrift wird beim Abschließen aktualisiert.' : 'In FlyRes erstellt.' }}
+        {% if inv.source == 'flyres' %}{{ inv.status == 'entwurf' ? 'Entwurf aus FlyRes – noch ohne Nummer; die Anschrift wird beim Abschließen aktualisiert. Die E-Rechnung entsteht beim Abschließen.' : 'In FlyRes erstellt.' }}
+          {% if inv.status != 'entwurf' and inv.xml_path %}<br><b>E-Rechnung:</b> XRechnung 3.0 (Format CII). Sie steckt zweimal drin: als eigene XML-Datei
+            (Knopf „E-Rechnung (XML)“) und eingebettet im PDF (ZUGFeRD) – in Adobe Acrobat Reader unter „Anhänge“ (Büroklammer) als xrechnung.xml zu sehen.{% endif %}
         {% else %}Aus dem Altsystem übernommen{% if not inv.pdf_path %} – zu diesem Beleg gibt es kein PDF, du siehst hier die gespeicherten Daten{% endif %}.{% endif %}
         {% for c in cancelledBy %}<br>Storniert durch <a href="{{ path('modern_invoice_show', listQuery|merge({id: c.id})) }}">{{ types[c.doc_type] }} {{ c.number }}</a> vom {{ c.invoice_date|date('d.m.Y') }}.{% endfor %}
         {% for c in cancels %}<br>Hebt <a href="{{ path('modern_invoice_show', listQuery|merge({id: c.id})) }}">{{ types[c.doc_type] }} {{ c.number }}</a> vom {{ c.invoice_date|date('d.m.Y') }} auf.{% endfor %}

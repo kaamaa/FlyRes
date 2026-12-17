@@ -22,7 +22,8 @@
     .rl-pill{display:inline-block;font-size:11px;font-weight:700;border-radius:20px;padding:2px 8px;background:#eef1f4;color:#566270;}
     .rl-pill.probe{background:#fff0c7;color:#7a5d00;}
     .rl-inline{display:inline;margin:0;}
-    .rl-table a{color:var(--fr-blue,#155189);font-weight:700;text-decoration:underline;}
+    .rl-table a:not(.fr-btn){color:var(--fr-blue,#155189);font-weight:700;text-decoration:underline;}
+    .rl-acts{display:flex;gap:6px;justify-content:flex-end;flex-wrap:nowrap;}
   </style>
 
   <div class="fr-panel">
@@ -96,7 +97,7 @@
       <div class="fr-formsec">Offene Entwürfe</div>
       {% if drafts %}
         <table class="fr-dtable rl-table">
-          <thead><tr><th>Empfänger</th><th class="rl-num">Flüge</th><th class="rl-num">netto</th><th class="rl-num">brutto</th><th>Lauf</th><th></th><th></th></tr></thead>
+          <thead><tr><th>Empfänger</th><th class="rl-num">Flüge</th><th class="rl-num">netto</th><th class="rl-num">brutto</th><th>Lauf</th><th></th></tr></thead>
           <tbody>
           {% for d in drafts %}
             <tr>
@@ -106,18 +107,17 @@
               <td class="rl-num">{{ d.net_total|number_format(2, ',', '.') }} €</td>
               <td class="rl-num">{{ d.gross_total|number_format(2, ',', '.') }} €</td>
               <td class="rl-mut">{{ d.run_id ? '#' ~ d.run_id : 'einzeln' }}</td>
-              <td>
+              <td><div class="rl-acts">
                 <a class="fr-btn" href="{{ path('modern_invoice_preview', {id: d.id}) }}" target="_blank" rel="noopener">{{ icon.ic('file') }} Vorschau</a>
                 {% if not missing %}
                 <form class="rl-inline" method="post" action="{{ path('modern_billing_draft_close', {id: d.id}) }}">
                   <button class="fr-btn" type="submit">{{ icon.ic('edit') }} Abschließen</button>
                 </form>
                 {% endif %}
-              </td>
-              <td>
                 <form class="rl-inline" method="post" action="{{ path('modern_billing_draft_delete', {id: d.id}) }}" onsubmit="return confirm('Diesen Entwurf löschen? Seine Flüge werden wieder offen.');">
                   <button class="fr-btn del" type="submit">{{ icon.ic('trash') }} Löschen</button>
                 </form>
+              </div>
               </td>
             </tr>
           {% endfor %}
