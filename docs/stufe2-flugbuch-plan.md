@@ -9,7 +9,7 @@ FlyRes erfassen; wir vergleichen Zeiten und Beträge, bevor Stufe 3 (Rechnungen)
 | Thema | Entscheidung |
 |---|---|
 | Wer erfasst | **zentral die Buchhaltung** (Recht `BILLING`) |
-| Was wird eingegeben | **nur die Flugzeiten aus dem Bordbuch** (Start = Abheben, Landung = Aufsetzen). Die Blockzeit rechnet FlyRes selbst: + Rollzeit nach Regel (heute 5 Min. vor / 2 Min. nach, „gültig ab"); **jeder Abschnitt bekommt die volle Rollzeit** – „Weiterflug ohne Abstellen“ wird nicht genutzt (Martin 2026-12-16) |
+| Was wird eingegeben | **nur die Flugzeiten aus dem Bordbuch** (Start = Abheben, Landung = Aufsetzen). Die Blockzeit rechnet FlyRes selbst: + Rollzeit nach Regel (heute 5 Min. vor / 2 Min. nach, „gültig ab"); **Weiterflug ohne Abstellen** (gleicher Pilot startet höchstens 5 Min. nach der Landung am selben Platz) bekommt keine Rollzeit vor dem Start, nur die nach der Landung – wie im Altsystem (Martin 2026-12-17; ersetzt „volle Rollzeit je Abschnitt“ vom 16.12.) |
 | Leg-Tabelle in der Reservierung | Vorschlag Claude, siehe Abschnitt 3: **keine** Leg-Tabelle in der Reservierung selbst; Flüge sind eigene Datensätze mit Verweis auf die Reservierung, erfasst in der **Arbeitsliste je Flugzeug und Monat** |
 | Rechnungsnummern (für Stufe 3) | bisherige Nummerierung **weiterführen**, siehe Abschnitt 6 |
 | Rechnungsversand (für Stufe 3/5) | **Mail ohne Anhang**: „Neue Rechnung über 123,45 € liegt vor" + Link; Kunde meldet sich an und sieht/lädt sie im Portal. Ersetzt Vorschlag H im Gesamtdesign (Anhang bei „Rechnung per Mail") |

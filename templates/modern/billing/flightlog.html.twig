@@ -79,7 +79,7 @@
     <td><input name="rows[{{ n }}][dep]" value="{{ r.dep }}" class="fl-icao fl-dep" maxlength="4" tabindex="-1" aria-label="von" {{ dis }}></td>
     <td><input name="rows[{{ n }}][arr]" value="{{ r.arr }}" class="fl-icao fl-arr" maxlength="4" aria-label="nach" {{ dis }}></td>
     <td><input name="rows[{{ n }}][landings]" value="{{ r.landings }}" class="fl-num" maxlength="2" inputmode="numeric" aria-label="Landungen" {{ dis }}></td>
-    <td class="num">{% if r.block is not null %}{{ (r.block // 60) }}:{{ '%02d'|format(r.block % 60) }}{% endif %}</td>
+    <td class="num">{% if r.block is not null %}{{ (r.block // 60) }}:{{ '%02d'|format(r.block % 60) }}{% endif %}{% if r.continued|default('') %}<div class="fr-hint" title="Weiterflug ohne Abstellen: derselbe Pilot ist höchstens 5 Minuten nach der Landung wieder gestartet – keine Rollzeit vor dem Start">Weiterflug</div>{% endif %}</td>
     <td class="num">
       {%- if r.feeState == 'ausstehend' %}<span class="fr-ltag amber" title="Für diesen Platz gibt es keine passende Regel – bitte unter Stammdaten → Landegebühren ergänzen">keine Regel</span>
       {%- elseif r.feeState == 'frei' %}–

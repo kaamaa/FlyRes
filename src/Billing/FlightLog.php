@@ -148,6 +148,15 @@ final class FlightLog
             }
         }
 
+        // Weiterflug ohne Abstellen (wie im Altsystem): derselbe Pilot startet mit demselben Flugzeug spätestens 5 Minuten
+        // nach der Landung am selben Platz → keine Rollzeit vor dem Start, nur die Minuten nach der Landung (Martin 2026-12-17)
+        foreach ($plan as $k => [, , $d]) {
+            if ($this->isContinuation($cid, $aid, $d, $plan, $skipIds)) {
+                $t = $d['times'];
+                $plan[$k][2]['times'] = FlightTimes::calculate($t->takeoffUtc, $t->landingUtc, $rules, $d['dep'], $aid, true, $d['instructor'] !== null);
+            }
+        }
+
         // „Kein Flug" an Reservierungen
         $noFlightChanges = [];
         foreach ($noFlight as $bid => $reason) {
@@ -456,13 +465,45 @@ final class FlightLog
             return 'Die Reservierung gehört nicht zu diesem Flugzeug.';
         }
 
-        // Jeder Abschnitt bekommt die volle Rollzeit („Motor lief durch" wird nicht genutzt, Martin 2026-12-16)
+        // zunächst volle Rollzeit; ob es ein Weiterflug ist, entscheidet save() mit Blick auf die anderen Flüge
         $times = FlightTimes::calculate($takeoff, $landing, $rules, $dep, $aid, false, $instructor !== null);
 
         return ['type' => $type, 'pilot' => $pilot, 'instructor' => $instructor, 'invoice' => $invoice, 'dep' => $dep, 'arr' => $arr,
                 'landings' => (int) $landings, 'booking' => $booking, 'times' => $times,
                 'remark' => mb_substr(trim((string) ($r['remark'] ?? '')), 0, 255), 'hold' => !empty($r['hold']),
                 'noCharge' => $noCharge !== '' ? $noCharge : null];
+    }
+
+    /** Höchstens so viele Minuten zwischen Landung und erneutem Start gelten als Weiterflug ohne Abstellen. */
+    public const CONTINUE_MAX_MINUTES = 5;
+
+    /**
+     * Prüft, ob ein Flug direkt an einen vorherigen anschließt: gleicher Pilot, gleiches Flugzeug, Start am Landeplatz
+     * des Vorflugs, höchstens 5 Minuten nach dessen Landung. Vorflug aus derselben Eingabe oder bereits gespeichert.
+     * @param list<array{0: int, 1: ?Flight, 2: array}> $plan
+     * @param list<int|null> $skipIds Flüge, die gerade geändert oder gelöscht werden (gespeicherter Stand zählt nicht)
+     */
+    private function isContinuation(int $cid, int $aid, array $d, array $plan, array $skipIds): bool
+    {
+        $takeoff  = $d['times']->takeoffUtc;
+        $earliest = $takeoff->modify('-' . self::CONTINUE_MAX_MINUTES . ' minutes');
+        foreach ($plan as [, , $e]) {
+            $l = $e['times']->landingUtc;
+            if ($e !== $d && $e['pilot'] === $d['pilot'] && $e['arr'] === $d['dep'] && $l >= $earliest && $l <= $takeoff) {
+                return true;
+            }
+        }
+        $qb = $this->em->createQueryBuilder()->select('COUNT(f.id)')->from(Flight::class, 'f')
+            ->where('f.clientid = :c AND f.aircraftId = :a AND f.pilotAccountId = :p AND f.arrIcao = :dep')
+            ->andWhere('f.landingUtc BETWEEN :from AND :to')->andWhere(SoftDelete::notDeleted('f'))
+            ->setParameter('c', $cid)->setParameter('a', $aid)->setParameter('p', $d['pilot'])->setParameter('dep', $d['dep'])
+            ->setParameter('from', $earliest)->setParameter('to', $takeoff);
+        $skip = array_values(array_filter($skipIds));
+        if ($skip) {
+            $qb->andWhere('f.id NOT IN (:skip)')->setParameter('skip', $skip);
+        }
+
+        return (int) $qb->getQuery()->getSingleScalarResult() > 0;
     }
 
     /**

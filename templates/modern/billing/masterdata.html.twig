@@ -562,7 +562,7 @@
               <div class="fr-frow"><label>Bemerkung</label><div class="fr-ctrl"><input type="text" name="remark" maxlength="255" value="{{ p.remark|default('') }}"></div></div>
             </div>
             <small class="fr-hint">Blockzeit = Flugzeit + Minuten vor dem Start + Minuten nach der Landung. Bisher im Altsystem: 3 vor, 2 nach (bis 2021 insgesamt 3).
-              Bei direktem Weiterflug ohne Abstellen fallen die Minuten vor dem Start weg.</small>
+              Weiterflug ohne Abstellen (derselbe Pilot startet höchstens 5 Minuten nach der Landung am selben Platz wieder): die Minuten vor dem Start fallen weg – erkennt FlyRes im Flugbuch automatisch.</small>
           </div>
         </form>
       {% endif %}

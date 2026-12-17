@@ -95,7 +95,7 @@ final class FlightLogPagesTest extends DatabaseTestCase
     {
         self::assertSame(302, $this->save([
             $this->row(['takeoff' => '0905', 'landing' => '0950', 'landings' => '3']),
-            $this->row(['takeoff' => '09:52', 'landing' => '10:20', 'continued' => '1']),   // wird ignoriert
+            $this->row(['takeoff' => '09:52', 'landing' => '10:20']),   // 2 Min. nach der Landung wieder gestartet = Weiterflug
             $this->row(['booking' => '', 'date' => '2026-11-12', 'takeoff' => '1400', 'landing' => '1430', 'type' => $this->charter->getId(), 'instructor' => '', 'arr' => 'edfm']),
             $this->row(['booking' => '', 'takeoff' => '', 'landing' => '']),
         ]));
@@ -108,7 +108,7 @@ final class FlightLogPagesTest extends DatabaseTestCase
         self::assertSame([45, 50, 3, 30.0], [$f[0]->getFlightMinutes(), $f[0]->getBlockMinutes(), $f[0]->getLandings(), (float) $f[0]->getLandingFee()]);
         self::assertSame(50, $f[0]->getInstructorMinutes());
         self::assertSame($this->booking, $f[0]->getBookingId());
-        self::assertSame(33, $f[1]->getBlockMinutes(), 'jeder Abschnitt volle Rollzeit: 28 + 3 + 2');
+        self::assertSame(30, $f[1]->getBlockMinutes(), 'Weiterflug: 28 + 0 + 2');
         self::assertSame('EDFM', $f[2]->getArrIcao());
         self::assertSame(Flight::FEE_PENDING, $f[2]->getLandingFeeState(), 'für EDFM keine Regel');
         self::assertSame(0, $f[2]->getInstructorMinutes());
@@ -390,6 +390,29 @@ final class FlightLogPagesTest extends DatabaseTestCase
         $this->em->createQuery('DELETE FROM ' . InstructorRate::class . ' r WHERE r.pilotAccountId = :p')->setParameter('p', $this->pilot->getId())->execute();
         $this->get($this->url());
         self::assertStringContainsString('Lehrer 50 Min. × 0,80000 = 40,00 €', $this->content(), 'ohne Schüler-Preis: Preis des Lehrers');
+    }
+
+    /**
+     * Weiterflug ohne Abstellen: derselbe Pilot startet höchstens 5 Minuten nach der Landung am selben Platz wieder →
+     * keine Rollzeit vor dem Start (3), nur die 2 nach der Landung. Größere Pause oder anderer Platz = volle Rollzeit.
+     */
+    public function testContinuedFlightGetsNoTaxiBefore(): void
+    {
+        $base = ['type' => $this->charter->getId(), 'instructor' => '', 'booking' => ''];
+        self::assertSame(302, $this->save([
+            $this->row($base + ['takeoff' => '0900', 'landing' => '0930', 'arr' => 'EDFM']),
+            $this->row($base + ['takeoff' => '0930', 'landing' => '1000', 'dep' => 'EDFM']),           // sofort weiter
+            $this->row($base + ['takeoff' => '1010', 'landing' => '1040']),                             // 10 Min. Pause
+        ]));
+        $f = $this->flights();
+        self::assertSame([35, 32, 35], array_map(static fn (Flight $x) => $x->getBlockMinutes(), $f));
+        self::assertSame([false, true, false], array_map(static fn (Flight $x) => $x->isContinued(), $f));
+        $this->get($this->url());
+        self::assertStringContainsString('Weiterflug', $this->content());
+
+        // später nachgetragen: schließt 4 Minuten an den gespeicherten Flug (Landung 10:40 in EDFV) an
+        self::assertSame(302, $this->save([$this->row($base + ['takeoff' => '1044', 'landing' => '1100'])]));
+        self::assertSame(18, $this->flights()[3]->getBlockMinutes(), '16 Min. Flug + 2 nach der Landung');
     }
 
     // ------------------------------------------------------------------ Helfer
