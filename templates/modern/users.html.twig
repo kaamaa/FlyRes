@@ -22,7 +22,7 @@
           <option value="fi">Fluglehrer</option>
           <option value="admin">Admins</option>
           <option value="locked">Gesperrt</option>
-          <option value="geloescht" {{ showDeleted ? 'selected' : '' }}>Gelöschte</option>
+          <option value="geloescht" {{ showDeleted ? 'selected' : '' }}>Archivierte</option>
           {# Rechnungsempfaenger aus der Abrechnung (Zugangsart "keiner"): eigene Server-Ansicht #}
           <option value="kunden" {{ showCustomers|default(false) ? 'selected' : '' }}>Kunden ohne Login</option>
         </select>
@@ -62,9 +62,9 @@
             <div class="fr-acard-main">
               <span class="fr-uava">{{ u.name|split(' ')|map(p => p|first)|join|slice(0, 2)|upper }}</span>
               <div class="fr-acard-info">
-                <div class="fr-acard-t">{{ u.name }} <span class="fr-ltag red">gelöscht</span></div>
+                <div class="fr-acard-t">{{ u.name }} <span class="fr-ltag red">archiviert</span></div>
                 <div class="fr-acard-meta">{{ u.username }}{% if u.email %} · {{ u.email }}{% endif %}</div>
-                <div class="fr-acard-meta">{{ u.deletedAt ? 'Gelöscht am ' ~ u.deletedAt|date('d.m.Y H:i') : 'Löschdatum unbekannt' }}</div>
+                <div class="fr-acard-meta">{{ u.deletedAt ? 'Archiviert am ' ~ u.deletedAt|date('d.m.Y H:i') : 'Archivierungsdatum unbekannt' }}</div>
               </div>
             </div>
             <form method="post" action="{{ path('modern_user_restore') }}" style="align-self:center;"
@@ -74,7 +74,7 @@
             </form>
           </div>
         {% else %}
-          <div class="fr-empty">Keine gelöschten Nutzer.</div>
+          <div class="fr-empty">Keine archivierten Nutzer.</div>
         {% endfor %}
         {% else %}
         {% for u in items %}
@@ -127,7 +127,7 @@
             c.style.display = show ? '' : 'none';
             if (show) n++;
           });
-          countEl.textContent = n + (SERVER_VIEW === 'geloescht' ? ' gelöschte Nutzer' : (SERVER_VIEW === 'kunden' ? ' Kunden ohne Login' : ' Nutzer'));
+          countEl.textContent = n + (SERVER_VIEW === 'geloescht' ? ' archivierte Nutzer' : (SERVER_VIEW === 'kunden' ? ' Kunden ohne Login' : ' Nutzer'));
           noneEl.hidden = (n > 0 || cards.length === 0);
           if (clearBtn) clearBtn.hidden = !(term || filter !== 'alle');   // nur zeigen, wenn Filter aktiv
         }

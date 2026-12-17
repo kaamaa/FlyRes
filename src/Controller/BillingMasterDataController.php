@@ -740,6 +740,15 @@ final class BillingMasterDataController extends AbstractController
         $vars['rules']        = $vars['showReplaced'] ? $all : array_values(array_filter($all, static fn ($r) => !$ended($r)));
         $vars['aircraftList'] = $this->data->aircraft($cid);
         $vars['weekdays']     = self::WEEKDAYS;
+        // „wirkt": wann eine Regel wegen genauerer Regeln tatsächlich greift (z. B. Schule Sa ab 13:00)
+        $byAirport = [];
+        foreach ($this->data->landingFeeRules($cid, $icao ?: null) as $r) {
+            $byAirport[$r->getAirportIcao()][] = $r;
+        }
+        $vars['effective'] = [];
+        foreach ($vars['rules'] as $r) {
+            $vars['effective'][$r->getId()] = LandingFeeCalculator::effective($r, $byAirport[$r->getAirportIcao()] ?? [], $today);
+        }
         // in Rechnungen korrigierte Landegebühren (Hinweis „Regel prüfen"), optional nur für den gewählten Platz
         $vars['deviations']   = array_values(array_filter($this->editor->deviations($cid), static fn ($d) => !$icao || $d['icao'] === $icao));
 

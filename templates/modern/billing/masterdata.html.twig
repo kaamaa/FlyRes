@@ -503,7 +503,7 @@
               {% if showAll or row.status != 'abgeloest' %}
                 {% set r = row.entry %}
                 <tr class="{{ row.status == 'abgeloest' ? 'old' : '' }}">
-                  <td>{{ r.instructorAccountId ? instructors[r.instructorAccountId]|default('Lehrer #' ~ r.instructorAccountId) : 'Alle Fluglehrer' }}</td>
+                  <td>{% if not r.instructorAccountId %}Alle Fluglehrer{% elseif instructors[r.instructorAccountId] is defined %}{{ instructors[r.instructorAccountId] }}{% else %}{{ students[r.instructorAccountId]|default('Konto #' ~ r.instructorAccountId) }}<div class="fr-hint">derzeit ohne Fluglehrer-Rolle</div>{% endif %}</td>
                   <td>{{ r.pilotAccountId ? students[r.pilotAccountId]|default('Konto #' ~ r.pilotAccountId) : 'alle' }}</td>
                   <td>{{ m.range(row) }}</td>
                   <td class="num"><b>{{ m.num(r.pricePerMin, 5) }}</b></td>
@@ -739,6 +739,7 @@
               <td>
                 {%- if r.weekdays == '1234567' %}täglich{% elseif r.weekdays == '12345' %}Mo–Fr{% elseif r.weekdays == '67' %}Sa, So{% else %}{% for d in r.weekdays|split('') %}{{ weekdays[d] }}{{ not loop.last ? ', ' : '' }}{% endfor %}{% endif -%}
                 {%- if r.timeFrom or r.timeTo %} · {{ r.timeFrom ? r.timeFrom|date('H:i') : '0:00' }}–{{ r.timeTo ? r.timeTo|date('H:i') : '24:00' }}{% endif -%}
+                {% if effective[r.id]|default(null) %}<div class="fr-hint" title="Genauere Regeln gehen vor – so greift diese Regel tatsächlich">wirkt: {{ effective[r.id] }}</div>{% endif %}
               </td>
               <td>{{ r.validFrom|date('d.m.Y') }} – {{ r.validTo ? r.validTo|date('d.m.Y') : 'offen' }}{% if r.superseded %}<br><span class="fr-hint">ersetzt am {{ r.supersededAt|date('d.m.Y') }}: {{ r.supersededNote }}</span>{% endif %}</td>
               {% set vat = 1 + r.vatRate / 100 %}

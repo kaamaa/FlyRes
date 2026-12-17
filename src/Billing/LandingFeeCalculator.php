@@ -133,6 +133,106 @@ final class LandingFeeCalculator
         return number_format(((float) $r->getPrice()) / (1 + ((float) $r->getVatRate()) / 100), 5, '.', '');
     }
 
+    /**
+     * Wann greift eine Regel wirklich? Spielt eine Woche (Viertelstunden) am Stichtag durch und sammelt die Zeiten,
+     * in denen genau diese Regel gewinnt – je Charter/Schule. Liefert null, wenn das mit den eigenen Bedingungen
+     * übereinstimmt (nichts zu erklären), sonst einen Text wie „Charter: Sa, So · Schule: Sa ab 13:00, So"
+     * bzw. „wird zurzeit nie angewendet". Für Regeln, die am Stichtag nicht gelten, ebenfalls null.
+     * @param iterable<LandingFeeRule> $rules alle Regeln desselben Platzes
+     */
+    public static function effective(LandingFeeRule $r, iterable $rules, \DateTimeImmutable $day): ?string
+    {
+        $ref = max($day->setTime(0, 0), $r->getValidFrom());
+        if ($r->isSuperseded() || ($r->getValidTo() !== null && $r->getValidTo() < $ref)) {
+            return null;
+        }
+        // nur Regeln, die am Stichtag gelten; gerechnet wird nur an den Zeitgrenzen der Regeln (Viertelstunden-Raster)
+        $rules = array_values(array_filter(is_array($rules) ? $rules : iterator_to_array($rules), static fn (LandingFeeRule $x) =>
+            !$x->isSuperseded() && $x->getValidFrom() <= $ref && ($x->getValidTo() === null || $x->getValidTo() >= $ref)));
+        $cuts = [0 => true];
+        foreach ($rules as $x) {
+            foreach ([$x->getTimeFrom(), $x->getTimeTo()] as $t) {
+                if ($t) {
+                    $cuts[intdiv((int) $t->format('G') * 60 + (int) $t->format('i'), 15)] = true;
+                }
+            }
+        }
+        $cuts = array_keys($cuts);
+        sort($cuts);
+        $mtow   = $r->getMtowTo() ?? $r->getMtowFrom();
+        $kinds  = $r->getRateKind() !== null ? [$r->getRateKind()] : ['charter', 'school'];
+        $monday = $ref->modify('monday this week');
+        $won = $own = [];
+        foreach ($kinds as $kind) {
+            for ($d = 1; $d <= 7; $d++) {
+                foreach ($cuts as $i => $q) {
+                    $end  = $cuts[$i + 1] ?? 96;
+                    $at   = $monday->modify('+' . ($d - 1) . ' day')->setTime(intdiv($q, 4), ($q % 4) * 15);
+                    $best = self::calculate($rules, $at, $kind, $r->getAircraftId(), $mtow, $r->getNoiseClass())['rule'];
+                    $hit  = self::matches($r, $at, $kind, $r->getAircraftId(), $mtow, $r->getNoiseClass());
+                    for ($k = $q; $k < $end; $k++) {
+                        $won[$kind][$d][$k] = $best === $r;
+                        $own[$kind][$d][$k] = $hit;
+                    }
+                }
+            }
+        }
+        if ($won === $own) {
+            return null;
+        }
+        $texts = [];
+        foreach ($kinds as $kind) {
+            $t = self::describeSlots($won[$kind]);
+            $texts[$kind] = $t;
+        }
+        if (count(array_unique($texts)) === 1) {
+            $t = reset($texts);
+
+            return $t === '' ? 'wird zurzeit nie angewendet (andere Regeln gehen vor)' : $t;
+        }
+
+        return implode(' · ', array_map(static fn ($k, $t) => ($k === 'school' ? 'Schule' : 'Charter') . ': ' . ($t === '' ? 'nie' : $t), array_keys($texts), $texts));
+    }
+
+    /** Fasst Viertelstunden je Wochentag zu Text zusammen („Mo–Fr, Sa bis 13:00"). @param array<int, array<int, bool>> $slots */
+    private static function describeSlots(array $slots): string
+    {
+        $names = [1 => 'Mo', 2 => 'Di', 3 => 'Mi', 4 => 'Do', 5 => 'Fr', 6 => 'Sa', 7 => 'So'];
+        $hm    = static fn (int $q) => sprintf('%d:%02d', intdiv($q, 4), ($q % 4) * 15);
+        $parts = [];
+        $run   = [];   // aufeinanderfolgende ganze Tage
+        $flush = static function () use (&$run, &$parts, $names) {
+            if ($run) {
+                $parts[] = count($run) > 2 ? $names[$run[0]] . '–' . $names[end($run)] : implode(', ', array_map(static fn ($d) => $names[$d], $run));
+                $run = [];
+            }
+        };
+        foreach ($slots as $d => $qs) {
+            if (!in_array(false, $qs, true)) {
+                $run[] = $d;
+                continue;
+            }
+            $flush();
+            $ranges = [];
+            $start  = null;
+            for ($q = 0; $q <= 96; $q++) {
+                $on = $q < 96 && $qs[$q];
+                if ($on && $start === null) {
+                    $start = $q;
+                } elseif (!$on && $start !== null) {
+                    $ranges[] = $start === 0 ? 'bis ' . $hm($q) : ($q === 96 ? 'ab ' . $hm($start) : $hm($start) . '–' . $hm($q));
+                    $start = null;
+                }
+            }
+            if ($ranges) {
+                $parts[] = $names[$d] . ' ' . implode(', ', $ranges);
+            }
+        }
+        $flush();
+
+        return $parts === ['Mo–So'] ? 'täglich' : implode(', ', $parts);
+    }
+
     /** Wandelt Cent in einen Betrag mit zwei Nachkommastellen ("1250" -> "12.50"). */
     private static function money(int $cents): string
     {

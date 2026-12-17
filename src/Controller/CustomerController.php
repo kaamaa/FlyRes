@@ -102,7 +102,7 @@ final class CustomerController extends AbstractController
                 $errors[] = 'Der Benutzername darf höchstens 80 Zeichen lang sein.';
             } elseif (($other = Users::GetUserObjectByName($this->em, $v['username'], $cid)) !== null && (int) $other->getId() !== $id) {
                 $errors[] = Users::isDeleted($other)
-                    ? sprintf('Dieser Benutzername gehört zu einem gelöschten Konto (%s). Du kannst das Konto wiederherstellen oder einen anderen Namen wählen.',
+                    ? sprintf('Dieser Benutzername gehört zu einem archivierten Konto (%s). Du kannst das Konto wiederherstellen oder einen anderen Namen wählen.',
                         trim($other->getFirstname() . ' ' . $other->getLastname()))
                     : 'Diesen Benutzernamen gibt es bereits.';
             }

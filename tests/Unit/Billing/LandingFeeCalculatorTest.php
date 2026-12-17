@@ -92,4 +92,28 @@ final class LandingFeeCalculatorTest extends TestCase
         $zero = $this->rule('7.00')->setVatRate('0.00');
         self::assertSame(['7.00', '7.00'], LandingFeeCalculator::netGross($zero));
     }
+
+    /**
+     * „wirkt": Worms-Muster – Schule Mo–Fr und Sa bis 13 Uhr günstiger; die allgemeine Regel „Sa, So" greift für die
+     * Schule also nur Sa ab 13:00 und So. Eine Regel ohne Überschneidung braucht keinen Hinweis.
+     */
+    public function testEffectiveShowsWhenARuleReallyApplies(): void
+    {
+        $week     = $this->rule('8.70')->setWeekdays('12345');
+        $weekend  = $this->rule('10.15')->setWeekdays('67');
+        $school   = $this->rule('6.89')->setWeekdays('12345')->setRateKind('school');
+        $schoolSa = $this->rule('6.89')->setWeekdays('6')->setRateKind('school')->setTimeRange(null, new \DateTimeImmutable('13:00'));
+        $rules    = [$week, $weekend, $school, $schoolSa];
+        $day      = new \DateTimeImmutable('2026-12-17');
+
+        self::assertSame('Charter: Sa, So · Schule: Sa ab 13:00, So', LandingFeeCalculator::effective($weekend, $rules, $day));
+        self::assertSame('Charter: Mo–Fr · Schule: nie', LandingFeeCalculator::effective($week, $rules, $day));
+        self::assertNull(LandingFeeCalculator::effective($school, $rules, $day), 'greift genau wie eingetragen');
+        self::assertNull(LandingFeeCalculator::effective($schoolSa, $rules, $day));
+        // doppelte Regel: die ältere (kleinere ID) kommt nie zum Zug – das soll auffallen
+        $a = $this->rule('5.00');
+        $b = $this->rule('5.00');
+        self::assertSame('wird zurzeit nie angewendet (andere Regeln gehen vor)', LandingFeeCalculator::effective($a, [$a, $b], $day));
+        self::assertNull(LandingFeeCalculator::effective($b, [$a, $b], $day));
+    }
 }

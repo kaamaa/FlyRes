@@ -208,6 +208,12 @@ final class BillingMasterDataPagesTest extends DatabaseTestCase
         $this->get('/web/abrechnung/stammdaten/lehrer');
         self::assertStringContainsString('Alle Fluglehrer', $this->content());
         self::assertStringContainsString('<th>Schüler</th>', $this->content());
+        // Lehrer ohne Fluglehrer-Rolle (z. B. Rolle später entzogen): Name statt Nummer
+        $this->em->persist((new InstructorRate($this->tenant->getId(), $pilot->getId(), new \DateTimeImmutable('2026-01-01'), '0.50000'))->touchBy('test'));
+        $this->em->flush();
+        $this->get('/web/abrechnung/stammdaten/lehrer');
+        self::assertStringContainsString('derzeit ohne Fluglehrer-Rolle', $this->content());
+        self::assertStringNotContainsString('Konto #' . $pilot->getId(), $this->content());
         $this->get('/web/abrechnung/stammdaten/lehrer?neu=1');
         self::assertStringContainsString('Nur für Schüler', $this->content());
         self::assertStringContainsString('37,80', $this->content());

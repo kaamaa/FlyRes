@@ -30,7 +30,7 @@
         <a class="fr-btn" href="{{ back }}">{{ isNew ? 'Abbrechen' : 'Zurück zur Liste' }}</a>
         {% if not isNew and v.id != app.user.id %}
           <span class="fr-pgap"></span>
-          <button type="submit" form="u_delform" class="fr-btn del">{{ icon.ic('trash') }} Kunde löschen</button>
+          <button type="submit" form="u_delform" class="fr-btn del">{{ icon.ic('archive') }} Kunde archivieren</button>
         {% endif %}
       {% endif %}
     </div>
@@ -254,7 +254,7 @@
 {% for h in discountHistory %}<form id="disc_del_{{ h.id }}" method="post" action="{{ path('modern_customer_discount_delete', {id: v.id, rid: h.id}) }}" onsubmit="return confirm('Diesen Eintrag der Rabatt-Geschichte löschen?');" hidden></form>{% endfor %}
 {% endif %}
 {% if admin and not isNew %}
-<form id="u_delform" method="post" action="{{ path('modern_user_delete') }}" onsubmit="return confirm('{{ name|e('js') }} wirklich löschen? Das Konto lässt sich später wiederherstellen.');" hidden>
+<form id="u_delform" method="post" action="{{ path('modern_user_delete') }}" onsubmit="return confirm('{{ name|e('js') }} archivieren? Das Konto verschwindet aus den Listen und kann sich nicht mehr anmelden. Alle Daten (Buchungen, Flüge, Rechnungen) bleiben erhalten, du kannst es jederzeit wiederherstellen.');" hidden>
   <input type="hidden" name="id" value="{{ v.id }}">
 </form>
 {% endif %}

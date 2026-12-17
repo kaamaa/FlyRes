@@ -2139,7 +2139,7 @@ class ModernPreviewController extends AbstractController
         $id = (int) $request->request->get('id', 0);
         $u  = $id ? Users::GetUserObject($em, $clientid, $id) : null;
         if (!$u || !Users::isDeleted($u)) {
-            throw $this->createNotFoundException('Gelöschter Nutzer nicht gefunden.');
+            throw $this->createNotFoundException('Archivierter Nutzer nicht gefunden.');
         }
         $this->denyUnlessCanManageUser($u);
 
@@ -2154,7 +2154,7 @@ class ModernPreviewController extends AbstractController
             $errors[] = 'Der Nutzername darf höchstens 80 Zeichen lang sein.';
         } elseif (($other = Users::GetUserObjectByName($em, $username, $clientid)) !== null && (int) $other->getId() !== $id) {
             $errors[] = Users::isDeleted($other)
-                ? sprintf('Der Nutzername „%s“ gehört zu einem anderen gelöschten Konto (%s). Bitte wähle einen anderen Namen.', $username, trim($other->getFirstname() . ' ' . $other->getLastname()))
+                ? sprintf('Der Nutzername „%s“ gehört zu einem anderen archivierten Konto (%s). Bitte wähle einen anderen Namen.', $username, trim($other->getFirstname() . ' ' . $other->getLastname()))
                 : sprintf('Der Nutzername „%s“ ist inzwischen an %s vergeben. Bitte wähle einen anderen Namen.', $username, trim($other->getFirstname() . ' ' . $other->getLastname()));
         }
 
