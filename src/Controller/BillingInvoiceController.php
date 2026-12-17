@@ -24,6 +24,15 @@ final class BillingInvoiceController extends AbstractController
     /** Belege je Seite. */
     private const PER_PAGE = 100;
 
+    /** Sortierbare Spalten der Liste => SQL-Ausdrücke. */
+    private const SORTS = [
+        'nummer' => ['i.number'], 'art' => ['i.doc_type'], 'datum' => ['i.invoice_date'], 'empfaenger' => ['i.name1', 'i.name2'],
+        'konto' => ['a.lastname', 'a.firstname'], 'netto' => ['i.net_total'], 'brutto' => ['i.gross_total'],
+    ];
+
+    /** Parameter der Liste, die beim Öffnen eines Belegs mitgegeben und beim Zurückkehren wiederhergestellt werden. */
+    private const LIST_KEYS = ['jahr', 'art', 'q', 'seite', 'sort', 'dir'];
+
     /** Bekommt Datenbank, Rechnungsarchiv und Audit-Log. */
     public function __construct(
         private readonly Connection $conn,
@@ -43,6 +52,10 @@ final class BillingInvoiceController extends AbstractController
         $type   = (string) $request->query->get('art', '');
         $search = trim((string) $request->query->get('q', ''));
         $page   = max(1, (int) $request->query->get('seite', 1));
+        $sort   = (string) $request->query->get('sort', 'datum');
+        $sort   = isset(self::SORTS[$sort]) ? $sort : 'datum';
+        $dir    = $request->query->get('dir') === 'asc' ? 'asc' : ($request->query->get('dir') === 'desc' ? 'desc' : ($sort === 'datum' ? 'desc' : 'asc'));
+        $order  = implode(', ', array_map(static fn ($c) => $c . ' ' . strtoupper($dir), self::SORTS[$sort])) . ', i.id ' . strtoupper($dir);
 
         $where  = ['i.clientid = ?'];
         $params = [$cid];
@@ -68,16 +81,17 @@ final class BillingInvoiceController extends AbstractController
             'SELECT i.id, i.number, i.doc_type, i.invoice_date, i.name1, i.name2, i.city, i.net_total, i.gross_total, i.account_id,
                     i.legacy_customer_number, i.pdf_path IS NOT NULL AS has_pdf, i.xml_path IS NOT NULL AS has_xml,
                     a.firstname, a.lastname' . $from
-            . ' ORDER BY i.invoice_date DESC, i.number DESC LIMIT ' . self::PER_PAGE . ' OFFSET ' . (($page - 1) * self::PER_PAGE), $params);
+            . ' ORDER BY ' . $order . ' LIMIT ' . self::PER_PAGE . ' OFFSET ' . (($page - 1) * self::PER_PAGE), $params);
 
         return $this->render('modern/billing/invoices.html.twig', [
             'rows' => $rows, 'years' => $years, 'year' => $year, 'type' => $type, 'search' => $search, 'types' => Invoice::TYPES,
             'page' => $page, 'pages' => $pages, 'total' => (int) $total['n'], 'totalGross' => (float) $total['gross'],
+            'sort' => $sort, 'dir' => $dir, 'listQuery' => self::listQuery($request->query->all()),
         ]);
     }
 
     /** Zeigt einen Beleg mit Anschrift, Positionen, Summen und Dateien. */
-    public function show(int $id): Response
+    public function show(int $id, Request $request): Response
     {
         $this->denyAccessUnlessGranted(BillingVoter::BILLING);
         $inv = $this->find($id);
@@ -103,6 +117,7 @@ final class BillingInvoiceController extends AbstractController
         return $this->render('modern/billing/invoice.html.twig', [
             'inv' => $inv, 'lines' => $lines, 'account' => $account, 'types' => Invoice::TYPES, 'kinds' => \App\Entity\Billing\InvoiceLine::KINDS,
             'cancelledBy' => $cancelledBy, 'cancels' => $cancels, 'vat' => $vat,
+            'listQuery' => self::listQuery($request->query->all()),
         ]);
     }
 
@@ -134,6 +149,23 @@ final class BillingInvoiceController extends AbstractController
         }
 
         return $resp;
+    }
+
+    /**
+     * Liefert nur die erlaubten Listen-Parameter (Filter, Seite, Sortierung) als einfache Werte – sie werden an die
+     * Beleg-Links gehängt, damit „Zur Liste" Filter und Sortierung wiederherstellt.
+     * @return array<string, string>
+     */
+    private static function listQuery(array $query): array
+    {
+        $out = [];
+        foreach (self::LIST_KEYS as $k) {
+            if (isset($query[$k]) && is_scalar($query[$k]) && (string) $query[$k] !== '') {
+                $out[$k] = mb_substr((string) $query[$k], 0, 100);
+            }
+        }
+
+        return $out;
     }
 
     /** Lädt einen Beleg des eigenen Mandanten oder meldet „nicht gefunden". */

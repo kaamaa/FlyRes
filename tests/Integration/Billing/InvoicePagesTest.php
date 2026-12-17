@@ -90,6 +90,32 @@ final class InvoicePagesTest extends DatabaseTestCase
         self::assertResponseStatusCodeSame(404);
     }
 
+    /** Sortierung nach Spalten; Filter und Sortierung gehen beim Öffnen eines Belegs mit und kommen bei „Zur Liste" zurück. */
+    public function testSortAndListStateSurviveDetail(): void
+    {
+        $this->loginAs($this->admin);
+        $html = (string) $this->client->request('GET', '/web/abrechnung/rechnungen?sort=brutto&dir=asc')->html();
+        self::assertLessThan(strpos($html, '>260001<'), strpos($html, '>150007<'), 'brutto aufsteigend: Gutschrift (negativ) zuerst');
+        $html = (string) $this->client->request('GET', '/web/abrechnung/rechnungen?sort=brutto&dir=desc')->html();
+        self::assertLessThan(strpos($html, '>150007<'), strpos($html, '>260001<'));
+        $this->client->request('GET', '/web/abrechnung/rechnungen?sort=gibtsnicht&dir=x');
+        self::assertResponseIsSuccessful();
+
+        $crawler = $this->client->request('GET', '/web/abrechnung/rechnungen?jahr=2026&q=Worms&sort=nummer&dir=desc');
+        $link = $crawler->filter('a[href*="/web/abrechnung/rechnungen/' . $this->invoiceId . '?"]');
+        self::assertCount(1, $link);
+        $crawler = $this->client->request('GET', $link->attr('href'));
+        self::assertResponseIsSuccessful();
+        $back = $crawler->selectLink('Zur Liste')->attr('href');
+        parse_str((string) parse_url($back, PHP_URL_QUERY), $q);
+        self::assertSame(['jahr' => '2026', 'q' => 'Worms', 'sort' => 'nummer', 'dir' => 'desc'], $q);
+        self::assertSame('/web/abrechnung/rechnungen', parse_url($back, PHP_URL_PATH));
+
+        // fremde Parameter werden nicht durchgereicht
+        $crawler = $this->client->request('GET', '/web/abrechnung/rechnungen/' . $this->invoiceId . '?jahr=2026&boese=1');
+        self::assertStringNotContainsString('boese', (string) $crawler->selectLink('Zur Liste')->attr('href'));
+    }
+
     /** Der Rechnungsempfänger selbst (Pilot) sieht noch nichts: kein Menüpunkt, 403 auf Liste, Beleg und PDF. */
     public function testCustomersCannotSeeInvoicesYet(): void
     {

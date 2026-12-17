@@ -96,6 +96,11 @@ class ModernSystemController extends AbstractController
         $result = $runner->run(\App\Backup\BackupRunner::TRIGGER_MANUAL);
         if ($result['ok']) {
             $this->addFlash('ok', 'Backup erstellt: ' . $result['file'] . '.');
+            // Ergebnis der Rechnungsarchiv-Prüfung mit anzeigen (bei Fehlern rot, mit den ersten betroffenen Belegen)
+            $archive = array_values(array_filter($result['lines'], static fn ($l) => str_contains($l, 'Rechnungsarchiv') || str_starts_with($l, '  Mandant')));
+            if ($archive) {
+                $this->addFlash($result['archive'] === null ? 'ok' : 'err', implode(' · ', array_slice($archive, 0, 6)));
+            }
         } else {
             $this->addFlash('err', 'Backup fehlgeschlagen: ' . $result['error']);
         }

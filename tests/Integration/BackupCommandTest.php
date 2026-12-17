@@ -325,6 +325,7 @@ final class BackupCommandTest extends DatabaseTestCase
         $this->client->followRedirect();
         $page = (string) $this->client->getResponse()->getContent();
         self::assertStringContainsString('Backup erstellt', $page);
+        self::assertStringContainsString('Rechnungsarchiv: 0 Dateien', $page, 'Ergebnis der Archivprüfung wird angezeigt');
         self::assertStringContainsString($files[0], $page);
         self::assertStringContainsString('von Hand', $page);
 

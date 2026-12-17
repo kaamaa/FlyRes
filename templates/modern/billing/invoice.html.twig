@@ -7,7 +7,7 @@
 {% block pagehead %}{% endblock %}
 
 {% block content %}
-  {{ ph.tabs([{label: 'Rechnungen', icon: 'file', href: path('modern_invoices')},
+  {{ ph.tabs([{label: 'Rechnungen', icon: 'file', href: path('modern_invoices', listQuery)},
               {label: types[inv.doc_type] ~ ' ' ~ inv.number, icon: 'file', active: true, href: path('modern_invoice_show', {id: inv.id})}]) }}
 
   <style>
@@ -21,7 +21,7 @@
 
   <div class="fr-panel">
     <div class="fr-pactions">
-      <a class="fr-btn" href="{{ path('modern_invoices') }}">{{ icon.ic('chevleft') }} Zur Liste</a>
+      <a class="fr-btn" href="{{ path('modern_invoices', listQuery) }}">{{ icon.ic('chevleft') }} Zur Liste</a>
       {% if inv.pdf_path %}<a class="fr-btn" href="{{ path('modern_invoice_file', {id: inv.id, kind: 'pdf'}) }}" target="_blank" rel="noopener">{{ icon.ic('file') }} PDF öffnen</a>{% endif %}
       {% if inv.xml_path %}<a class="fr-btn" href="{{ path('modern_invoice_file', {id: inv.id, kind: 'xml'}) }}">{{ icon.ic('download') }} E-Rechnung (XML)</a>{% endif %}
     </div>
@@ -29,8 +29,8 @@
     <div class="fr-pbody">
       <div class="fr-msg" style="margin:0 0 14px;">
         Aus dem Altsystem übernommen{% if not inv.pdf_path %} – zu diesem Beleg gibt es kein PDF, du siehst hier die gespeicherten Daten{% endif %}.
-        {% for c in cancelledBy %}<br>Storniert durch <a href="{{ path('modern_invoice_show', {id: c.id}) }}">{{ types[c.doc_type] }} {{ c.number }}</a> vom {{ c.invoice_date|date('d.m.Y') }}.{% endfor %}
-        {% for c in cancels %}<br>Hebt <a href="{{ path('modern_invoice_show', {id: c.id}) }}">{{ types[c.doc_type] }} {{ c.number }}</a> vom {{ c.invoice_date|date('d.m.Y') }} auf.{% endfor %}
+        {% for c in cancelledBy %}<br>Storniert durch <a href="{{ path('modern_invoice_show', listQuery|merge({id: c.id})) }}">{{ types[c.doc_type] }} {{ c.number }}</a> vom {{ c.invoice_date|date('d.m.Y') }}.{% endfor %}
+        {% for c in cancels %}<br>Hebt <a href="{{ path('modern_invoice_show', listQuery|merge({id: c.id})) }}">{{ types[c.doc_type] }} {{ c.number }}</a> vom {{ c.invoice_date|date('d.m.Y') }} auf.{% endfor %}
         {% if inv.cancels_number and not cancels %}<br>Hebt Beleg {{ inv.cancels_number }} auf.{% endif %}
       </div>
 
