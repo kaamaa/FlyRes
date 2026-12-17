@@ -197,7 +197,7 @@
                   {% if control.articles %}<select class="js-artsel" form="iv-lines" aria-label="Artikel für Position {{ l.position }} wählen" hidden style="width:100%;margin-top:3px;">
                     <option value="">Artikel wählen …</option>{{ art.options(control.articles) }}</select>{% endif %}
                 </div>
-              {% elseif l.aircraft or l.kind %}<span class="iv-mut" style="font-size:12px;">{{ kinds[l.kind]|default(l.kind) }}{% if l.aircraft %} · {{ l.aircraft }}{% endif %}{% if l.edited_at %} · geändert von {{ l.edited_by|split(':')|last }}{% endif %}</span>{% endif %}
+              {% elseif l.aircraft or l.kind %}<span class="iv-mut" style="font-size:12px;">{{ kinds[l.kind]|default(l.kind) }}{% if l.aircraft %} · {{ l.aircraft }}{% endif %}{% if l.special %} · <b>{{ l.special }}</b>{% endif %}{% if l.edited_at %} · geändert von {{ l.edited_by|split(':')|last }}{% endif %}</span>{% endif %}
             </td>
             <td class="w-q" data-sort="{{ l.f.qty }}"><input form="iv-lines" class="n" name="{{ n }}[qty]" value="{{ l.f.qty }}" inputmode="decimal"></td>
             <td class="w-u" data-sort="{{ l.unit }}"><input form="iv-lines" name="{{ n }}[unit]" value="{{ l.unit }}" maxlength="10"></td>
@@ -249,7 +249,7 @@
             <td>{{ l.position }}</td>
             <td>{{ l.service_date ? l.service_date|date('d.m.Y') : '' }}</td>
             <td>{{ l.text1 }}{% if l.text2 %}<br><span class="iv-mut">{{ l.text2 }}</span>{% endif %}
-              {% if l.aircraft or l.legacy_flight_no %}<br><span class="iv-mut">{{ kinds[l.kind]|default(l.kind) }}{% if l.aircraft %} · {{ l.aircraft }}{% endif %}{% if l.legacy_flight_no %} · Flug {{ l.legacy_flight_no }}{% endif %}</span>{% endif %}</td>
+              {% if l.aircraft or l.legacy_flight_no %}<br><span class="iv-mut">{{ kinds[l.kind]|default(l.kind) }}{% if l.aircraft %} · {{ l.aircraft }}{% endif %}{% if l.legacy_flight_no %} · Flug {{ l.legacy_flight_no }}{% endif %}{% if l.special %} · <b>{{ l.special }}</b>{% endif %}</span>{% endif %}</td>
             <td class="num">{{ l.quantity is not null ? l.quantity|number_format(l.quantity == l.quantity|round ? 0 : 2, ',', '.') : '' }} {{ l.unit }}</td>
             <td class="num">{{ l.unit_price is not null ? l.unit_price|number_format(l.unit != 'Min.' ? 2 : 4, ',', '.') : '' }}</td>
             <td class="num">{{ l.discount_pct and l.discount_pct != 0 ? l.discount_pct|number_format(0) ~ ' %' : '' }}</td>

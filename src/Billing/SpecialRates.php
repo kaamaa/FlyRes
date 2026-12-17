@@ -21,16 +21,21 @@ class SpecialRates
     }
 
     /**
-     * Alle nicht gelöschten Regeln, neueste zuerst, mit Kunden, Flugzeug, Preis und normalem Preis (je €/h brutto).
+     * Nicht gelöschte Regeln (ohne beendete, außer $withEnded), je Flugzeug neueste zuerst, mit Kunden, Preis und normalem
+     * Preis (je €/h brutto) sowie Verwendung: closed = Zeilen auf abgeschlossenen Belegen, drafts = Zeilen in Entwürfen.
      * @return list<array>
      */
-    public function list(int $cid): array
+    public function list(int $cid, bool $withEnded = false): array
     {
         $conn  = $this->em->getConnection();
+        $today = new \DateTimeImmutable('today');
         $rules = $conn->fetchAllAssociative(
-            'SELECT s.id, s.aircraft_id, s.valid_from, s.price_per_min, s.vat_rate, s.created_by, p.kennung
+            "SELECT s.id, s.aircraft_id, s.valid_from, s.valid_to, s.price_per_min, s.vat_rate, s.created_by, p.kennung,
+                    (SELECT COUNT(*) FROM fres_invoice_line l JOIN fres_invoice i ON i.id = l.invoice_id WHERE l.special_rate_id = s.id AND i.status <> 'entwurf') AS closed,
+                    (SELECT COUNT(*) FROM fres_invoice_line l JOIN fres_invoice i ON i.id = l.invoice_id WHERE l.special_rate_id = s.id AND i.status = 'entwurf') AS drafts
                FROM fres_special_rate s JOIN FRes_aircraft p ON p.id = s.aircraft_id
-              WHERE s.clientid = ? AND s.is_deleted = 0 ORDER BY p.kennung, s.valid_from DESC, s.id DESC', [$cid]);
+              WHERE s.clientid = ? AND s.is_deleted = 0" . ($withEnded ? '' : ' AND (s.valid_to IS NULL OR s.valid_to >= ?)') . '
+              ORDER BY p.kennung, s.valid_from DESC, s.id DESC', $withEnded ? [$cid] : [$cid, $today->format('Y-m-d')]);
         if (!$rules) {
             return [];
         }
@@ -41,8 +46,8 @@ class SpecialRates
             [array_column($rules, 'id')], [\Doctrine\DBAL\ArrayParameterType::INTEGER]) as $r) {
             $names[$r['special_rate_id']][] = ['id' => (int) $r['id'], 'name' => trim($r['firstname'] . ' ' . $r['lastname'])];
         }
-        $today = new \DateTimeImmutable('today');
         foreach ($rules as &$r) {
+            $r['ended']     = $r['valid_to'] !== null && $r['valid_to'] < $today->format('Y-m-d');
             $r['customers'] = $names[$r['id']] ?? [];
             $r['perHour']   = self::perHour((float) $r['price_per_min'], (float) $r['vat_rate']);
             $from           = new \DateTimeImmutable($r['valid_from']);
@@ -137,17 +142,49 @@ class SpecialRates
         return [];
     }
 
-    /** Löscht eine Regel des Mandanten (Kennzeichen); false, wenn es sie nicht gibt. */
-    public function delete(int $cid, int $id, ?string $user): bool
+    /** Liefert eine nicht gelöschte Regel des Mandanten oder null. */
+    public function find(int $cid, int $id): ?SpecialRate
     {
-        $rule = $this->em->getRepository(SpecialRate::class)->findOneBy(['id' => $id, 'clientid' => $cid, 'isDeleted' => false]);
-        if (!$rule) {
-            return false;
+        return $this->em->getRepository(SpecialRate::class)->findOneBy(['id' => $id, 'clientid' => $cid, 'isDeleted' => false]);
+    }
+
+    /** Beendet eine Regel: gilt bis einschließlich $to. Liefert Fehlermeldungen (leer = beendet). */
+    public function end(SpecialRate $rule, ?\DateTimeImmutable $to, ?string $user): array
+    {
+        if (!$to) {
+            return ['Bitte gib an, bis wann der Sonderpreis gilt.'];
+        }
+        if ($to < $rule->getValidFrom()) {
+            return ['Das Ende darf nicht vor dem Beginn (' . $rule->getValidFrom()->format('d.m.Y') . ') liegen.'];
+        }
+        $used = $this->em->getConnection()->fetchOne(
+            "SELECT MAX(l.service_date) FROM fres_invoice_line l JOIN fres_invoice i ON i.id = l.invoice_id WHERE l.special_rate_id = ? AND i.status <> 'entwurf'",
+            [$rule->getId()]);
+        if ($used && $to->format('Y-m-d') < $used) {
+            return ['Ein Flug vom ' . (new \DateTimeImmutable($used))->format('d.m.Y') . ' ist schon mit diesem Sonderpreis abgerechnet – das Ende muss danach liegen.'];
+        }
+        $rule->end($to)->touchBy($user);
+        $this->em->flush();
+
+        return [];
+    }
+
+    /**
+     * Löscht eine Regel (Kennzeichen) – nur, solange sie auf keinem Beleg steht (Fehleingabe). Liefert Fehlermeldungen.
+     */
+    public function delete(SpecialRate $rule, ?string $user): array
+    {
+        $conn = $this->em->getConnection();
+        if ((int) $conn->fetchOne("SELECT COUNT(*) FROM fres_invoice_line l JOIN fres_invoice i ON i.id = l.invoice_id WHERE l.special_rate_id = ? AND i.status <> 'entwurf'", [$rule->getId()])) {
+            return ['Dieser Sonderpreis steht schon auf abgeschlossenen Rechnungen und kann nicht gelöscht werden – beende ihn stattdessen.'];
+        }
+        if ((int) $conn->fetchOne("SELECT COUNT(*) FROM fres_invoice_line l JOIN fres_invoice i ON i.id = l.invoice_id WHERE l.special_rate_id = ? AND i.status = 'entwurf'", [$rule->getId()])) {
+            return ['Dieser Sonderpreis steht auf einem Rechnungsentwurf. Lösche zuerst den Entwurf (bzw. mach den Lauf rückgängig) oder beende den Sonderpreis.'];
         }
         $rule->delete((string) $user)->touchBy($user);
         $this->em->flush();
 
-        return true;
+        return [];
     }
 
     /** Rechnet €/Min netto in €/h brutto (auf Cent). */

@@ -393,6 +393,13 @@ modern_billing_special_save:
     controller: App\Controller\BillingMasterDataController::specialRateSave
     methods: POST
 
+modern_billing_special_end:
+    path: /web/abrechnung/sonderpreis/{id}/beenden
+    controller: App\Controller\BillingMasterDataController::specialRateEnd
+    methods: POST
+    requirements:
+        id: '\d+'
+
 modern_billing_special_delete:
     path: /web/abrechnung/sonderpreis/{id}/loeschen
     controller: App\Controller\BillingMasterDataController::specialRateDelete

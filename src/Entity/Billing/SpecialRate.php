@@ -33,6 +33,10 @@ class SpecialRate
     #[ORM\Column(name: 'valid_from', type: 'date_immutable')]
     private \DateTimeImmutable $validFrom;
 
+    /** Letzter Gültigkeitstag (beendet), null = offen. */
+    #[ORM\Column(name: 'valid_to', type: 'date_immutable', nullable: true)]
+    private ?\DateTimeImmutable $validTo = null;
+
     #[ORM\Column(name: 'price_per_min', type: 'decimal', precision: 12, scale: 5)]
     private string $pricePerMin;
 
@@ -69,6 +73,19 @@ class SpecialRate
         return $this;
     }
 
+    /** Beendet die Regel: gilt bis einschließlich $to (nicht vor dem ersten Gültigkeitstag). */
+    public function end(\DateTimeImmutable $to): static
+    {
+        if ($to < $this->validFrom) {
+            throw new \InvalidArgumentException('Ende vor Beginn.');
+        }
+        $this->validTo = $to;
+
+        return $this;
+    }
+
+    /** Liefert den letzten Gültigkeitstag oder null (offen). */
+    public function getValidTo(): ?\DateTimeImmutable { return $this->validTo; }
     /** Liefert die ID. */
     public function getId(): ?int { return $this->id; }
     /** Liefert den Mandanten. */

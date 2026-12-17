@@ -13,6 +13,7 @@ use Doctrine\ORM\Mapping as ORM;
 #[ORM\Index(name: 'idx_invoice_line_flight', columns: ['flight_id'])]
 #[ORM\Index(name: 'idx_invoice_line_article', columns: ['article_id'])]
 #[ORM\Index(name: 'idx_invoice_line_item', columns: ['account_item_id'])]
+#[ORM\Index(name: 'idx_invoice_line_special', columns: ['special_rate_id'])]
 class InvoiceLine
 {
     /** Positionsarten des Altsystems => Bezeichnung. */
@@ -81,6 +82,10 @@ class InvoiceLine
     /** Shop-Verkauf, aus dem die Position stammt (Abrechnungslauf). */
     #[ORM\Column(name: 'account_item_id', type: 'integer', nullable: true)]
     private ?int $accountItemId = null;
+
+    /** Sonderpreis-Regel, aus der der Flugzeugpreis der Zeile stammt. */
+    #[ORM\Column(name: 'special_rate_id', type: 'integer', nullable: true)]
+    private ?int $specialRateId = null;
 
     /** Im Entwurf von Hand geändert bzw. ergänzt: wann und von wem. */
     #[ORM\Column(name: 'edited_at', type: 'datetime_immutable', nullable: true)]
@@ -179,6 +184,10 @@ class InvoiceLine
     public function getAccountItemId(): ?int { return $this->accountItemId; }
     /** Setzt den Shop-Verkauf, aus dem die Position stammt. */
     public function setAccountItemId(?int $v): static { $this->accountItemId = $v; return $this; }
+    /** Liefert die Sonderpreis-Regel der Zeile. */
+    public function getSpecialRateId(): ?int { return $this->specialRateId; }
+    /** Setzt die Sonderpreis-Regel der Zeile. */
+    public function setSpecialRateId(?int $v): static { $this->specialRateId = $v; return $this; }
     /** Liefert den Flug in FlyRes. */
     public function getFlightId(): ?int { return $this->flightId; }
 }

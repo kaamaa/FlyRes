@@ -489,7 +489,7 @@ final class BillingRunTest extends DatabaseTestCase
     {
         $conn = $this->em->getConnection();
         self::assertSame(200, $this->get('/web/abrechnung/stammdaten/sonderpreise'));
-        self::assertStringContainsString('Noch keine Sonderpreise', $this->content());
+        self::assertStringContainsString('Keine laufenden Sonderpreise', $this->content());
         self::assertStringContainsString('data-normal="142,80"', $this->content(), 'normaler Preis zur Info');
 
         // ohne Kunde → Meldung, nichts angelegt
@@ -512,10 +512,30 @@ final class BillingRunTest extends DatabaseTestCase
         $lines = $conn->fetchAllAssociative('SELECT kind, unit_price, net FROM fres_invoice_line WHERE invoice_id = ? ORDER BY position', [$inv]);
         self::assertSame(['F1', '0.83333', '37.50'], array_values($lines[0]));
         self::assertSame(['FT', '0.50000', '25.00'], array_values($lines[1]));
+        $id = (int) $conn->fetchOne("SELECT id FROM fres_special_rate WHERE valid_from = '2026-11-01'");
+        self::assertSame($id, (int) $conn->fetchOne("SELECT special_rate_id FROM fres_invoice_line WHERE invoice_id = ? AND kind = 'F1'", [$inv]), 'Zeile merkt sich die Regel');
+        $this->get('/web/abrechnung/rechnungen/' . $inv);
+        self::assertStringContainsString('Sonderpreis ab 01.11.2026 (59,50 €/h)', $this->content());
+        // Löschen gesperrt, solange die Regel auf einem Entwurf steht
+        self::assertSame(200, $this->post('/web/abrechnung/sonderpreis/' . $id . '/loeschen'));
+        self::assertStringContainsString('steht auf einem Rechnungsentwurf', $this->content());
+        self::assertSame('0', (string) $conn->fetchOne('SELECT is_deleted FROM fres_special_rate WHERE id = ?', [$id]));
         $this->post('/web/abrechnung/lauf/' . $conn->fetchOne('SELECT run_id FROM fres_invoice WHERE id = ?', [$inv]) . '/rueckgaengig');
 
-        // Löschen (Kennzeichen) → wieder normaler Preis; fremder Mandant 404
-        $id = (int) $conn->fetchOne("SELECT id FROM fres_special_rate WHERE valid_from = '2026-11-01'");
+        // Beenden: nicht vor Beginn; Ende 05.11. → Flug vom 10.11. wieder zum normalen Preis, Regel als beendet nur mit „alle“
+        self::assertSame(200, $this->post('/web/abrechnung/sonderpreis/' . $id . '/beenden', ['valid_to' => '2026-10-01']));
+        self::assertStringContainsString('nicht vor dem Beginn', $this->content());
+        self::assertSame(302, $this->post('/web/abrechnung/sonderpreis/' . $id . '/beenden', ['valid_to' => '2026-11-05']));
+        self::assertSame('2026-11-05', $conn->fetchOne('SELECT valid_to FROM fres_special_rate WHERE id = ?', [$id]));
+        $this->get('/web/abrechnung/stammdaten/sonderpreise?alle=1');
+        self::assertStringContainsString('01.11.2026 – 05.11.2026', $this->content());
+        $this->post('/web/abrechnung/lauf/anlegen', ['stichtag' => '2026-11-30', 'konten' => [$this->pilot->getId()]]);
+        $inv = (int) $conn->fetchOne("SELECT id FROM fres_invoice WHERE source = 'flyres' AND status = 'entwurf'");
+        self::assertSame(['2.00000', null], array_values($conn->fetchAssociative("SELECT unit_price, special_rate_id FROM fres_invoice_line WHERE invoice_id = ? AND kind = 'F1'", [$inv])));
+        $this->post('/web/abrechnung/lauf/' . $conn->fetchOne('SELECT run_id FROM fres_invoice WHERE id = ?', [$inv]) . '/rueckgaengig');
+
+        // Löschen (Kennzeichen, steht auf keinem Beleg mehr) → wieder normaler Preis; fremder Mandant 404
+        $conn->executeStatement('UPDATE fres_special_rate SET valid_to = NULL WHERE id = ?', [$id]);
         $other = $this->createTenant('Anderer Verein');
         self::assertSame(404, $this->post('/web/abrechnung/sonderpreis/' . ($id + 1000) . '/loeschen'));
         self::assertSame(302, $this->post('/web/abrechnung/sonderpreis/' . $id . '/loeschen'));

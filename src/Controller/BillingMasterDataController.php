@@ -177,15 +177,34 @@ final class BillingMasterDataController extends AbstractController
         return $this->redirectToRoute('modern_billing', ['tab' => 'sonderpreise']);
     }
 
-    /** Löscht eine Sonderpreis-Regel (bleibt als gelöscht gespeichert). */
+    /** Löscht eine Sonderpreis-Regel (Kennzeichen) – nur Fehleingaben, die auf keinem Beleg stehen. */
     public function specialRateDelete(int $id, \App\Billing\SpecialRates $specials): Response
     {
         $this->denyAccessUnlessGranted(BillingVoter::BILLING);
-        if (!$specials->delete($this->clientid(), $id, $this->username())) {
-            throw $this->createNotFoundException('Sonderpreis nicht gefunden.');
+        $rule = $specials->find($this->clientid(), $id) ?? throw $this->createNotFoundException('Sonderpreis nicht gefunden.');
+        $errors = $specials->delete($rule, $this->username());
+        if ($errors) {
+            return $this->renderTab('sonderpreise', ['alle' => 1], $errors);
         }
         $this->audit->log('billing.special_rate.delete', ['id' => $id]);
         $this->addFlash('billing', 'Sonderpreis gelöscht.');
+
+        return $this->redirectToRoute('modern_billing', ['tab' => 'sonderpreise']);
+    }
+
+    /** Beendet eine Sonderpreis-Regel zum eingegebenen Tag (gilt bis einschließlich). */
+    public function specialRateEnd(Request $request, int $id, \App\Billing\SpecialRates $specials): Response
+    {
+        $this->denyAccessUnlessGranted(BillingVoter::BILLING);
+        $rule = $specials->find($this->clientid(), $id) ?? throw $this->createNotFoundException('Sonderpreis nicht gefunden.');
+        $in   = new FormInput($request->request->all());
+        $to   = $in->date('valid_to', 'das Datum „gilt bis“');
+        $errors = $in->hasErrors() ? $in->errors : $specials->end($rule, $to, $this->username());
+        if ($errors) {
+            return $this->renderTab('sonderpreise', ['beenden' => $id], $errors);
+        }
+        $this->audit->log('billing.special_rate.end', ['id' => $id, 'valid_to' => $to->format('Y-m-d')]);
+        $this->addFlash('billing', 'Sonderpreis beendet: gilt bis ' . $to->format('d.m.Y') . '.');
 
         return $this->redirectToRoute('modern_billing', ['tab' => 'sonderpreise']);
     }
@@ -782,7 +801,9 @@ final class BillingMasterDataController extends AbstractController
                 $this->articleVars($cid, $query, $vars, $today);
                 break;
             case 'sonderpreise':
-                $vars['specials']    = $this->specials->list($cid);
+                $vars['spAll']       = !empty($query['alle']);
+                $vars['spEnd']       = (int) ($query['beenden'] ?? 0);
+                $vars['specials']    = $this->specials->list($cid, $vars['spAll'] || $vars['spEnd'] > 0);
                 $vars['spAircraft']  = $this->specials->aircraftChoices($cid);
                 $vars['spCustomers'] = $this->specials->customerChoices($cid);
                 $vars['spPost']      = $post ?? [];

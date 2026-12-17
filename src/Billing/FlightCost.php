@@ -69,7 +69,7 @@ final class FlightCost
                     // Sonderpreis ersetzt den Flugzeugpreis (Charter und Schulung); Grundlage wie beim normalen Preis
                     $std = $this->aircraftRate($rates, $f->getAircraftId(), 'charter', null, $day);
                     $min = $std && $std->getBillingBasis() === 'flight' ? $f->getFlightMinutes() : $f->getBlockMinutes();
-                    $c['aircraft'] = self::position((float) $sp['price_per_min'], $min, (float) $sp['vat_rate']) + ['fallback' => false, 'group' => 'Sonderpreis'];
+                    $c['aircraft'] = self::position((float) $sp['price_per_min'], $min, (float) $sp['vat_rate']) + ['fallback' => false, 'group' => 'Sonderpreis', 'special' => (int) $sp['id']];
                     if ($cust['discount'] > 0) {
                         $dn = -round($c['aircraft']['net'] * $cust['discount'] / 100, 2);
                         $c['discount'] = ['pct' => $cust['discount'], 'net' => $dn, 'vat' => $c['aircraft']['vat'],
@@ -190,7 +190,7 @@ final class FlightCost
     {
         $out = [];
         foreach ($this->em->getConnection()->fetchAllAssociative(
-            'SELECT s.aircraft_id, a.account_id, s.valid_from, s.price_per_min, s.vat_rate FROM fres_special_rate s
+            'SELECT s.id, s.aircraft_id, a.account_id, s.valid_from, s.valid_to, s.price_per_min, s.vat_rate FROM fres_special_rate s
                JOIN fres_special_rate_account a ON a.special_rate_id = s.id
               WHERE s.clientid = ? AND s.is_deleted = 0 AND a.account_id IN (?) ORDER BY s.valid_from, s.id',
             [$cid, $accountIds], [\Doctrine\DBAL\ParameterType::INTEGER, \Doctrine\DBAL\ArrayParameterType::INTEGER]) as $r) {
@@ -200,12 +200,13 @@ final class FlightCost
         return $out;
     }
 
-    /** Am Tag gültige Sonderpreis-Regel (die jüngste mit gültig ab ≤ Tag) oder null. */
+    /** Am Tag gültige Sonderpreis-Regel (die jüngste mit gültig ab ≤ Tag ≤ gilt bis) oder null. */
     private function specialOn(array $list, \DateTimeImmutable $day): ?array
     {
         $hit = null;
+        $d   = $day->format('Y-m-d');
         foreach ($list as $r) {
-            if ($r['valid_from'] <= $day->format('Y-m-d')) {
+            if ($r['valid_from'] <= $d && ($r['valid_to'] === null || $d <= $r['valid_to'])) {
                 $hit = $r;
             }
         }

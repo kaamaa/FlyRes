@@ -222,27 +222,46 @@
         </div>
       </form>
 
+      <div style="display:flex;justify-content:flex-end;margin-top:16px;">
+        <label class="fr-check"><input type="checkbox" {{ spAll ? 'checked' : '' }} onchange="location.href = this.checked ? '{{ path('modern_billing', {tab: tab, alle: 1}) }}' : '{{ path('modern_billing', {tab: tab}) }}'"><span>auch beendete Sonderpreise zeigen</span></label>
+      </div>
       {% if specials %}
-        <table class="fr-dtable" style="margin-top:18px;">
-          <tr><th>Kunde(n)</th><th>Flugzeug</th><th class="num">normal</th><th class="num">Sonderpreis</th><th>gilt ab</th><th></th></tr>
+        <table class="fr-dtable" style="margin-top:6px;">
+          <tr><th>Kunde(n)</th><th>Flugzeug</th><th class="num">normal</th><th class="num">Sonderpreis</th><th>gilt</th><th>auf Rechnungen</th><th></th></tr>
           {% for r in specials %}
-            <tr>
+            <tr class="{{ r.ended ? 'old' : '' }}">
               <td>{% for c in r.customers %}<a href="{{ path('modern_billing', {tab: 'kunden', bearbeiten: c.id}) }}">{{ c.name }}</a>{{ not loop.last ? ', ' }}{% endfor %}</td>
               <td><b>{{ r.kennung }}</b></td>
               <td class="num fr-hint">{{ r.normal is not null ? r.normal|number_format(2, ',', '.') ~ ' €/h' : '–' }}</td>
               <td class="num"><b class="sp-price">{{ r.perHour|number_format(2, ',', '.') }} €/h</b></td>
-              <td>{{ r.valid_from|date('d.m.Y') }}{% if r.future %} <span class="fr-ltag amber">künftig</span>{% endif %}</td>
-              <td class="act">
-                <form method="post" action="{{ path('modern_billing_special_delete', {id: r.id}) }}" onsubmit="return confirm('Diesen Sonderpreis löschen? Abgeschlossene Rechnungen bleiben unverändert.');">
-                  <button type="submit" class="fr-iconbtn" title="Sonderpreis löschen">{{ icon.ic('trash') }}</button>
-                </form>
+              <td>{{ r.valid_to ? r.valid_from|date('d.m.Y') ~ ' – ' ~ r.valid_to|date('d.m.Y') : 'ab ' ~ r.valid_from|date('d.m.Y') }}
+                {% if r.ended %} <span class="fr-ltag">beendet</span>{% elseif r.future %} <span class="fr-ltag amber">künftig</span>{% endif %}</td>
+              <td>{% if r.closed > 0 %}{{ r.closed }} Zeile{{ r.closed > 1 ? 'n' }}{% endif %}{% if r.drafts > 0 %} <span class="fr-hint">({{ r.drafts }} im Entwurf)</span>{% endif %}{% if r.closed == 0 and r.drafts == 0 %}<span class="fr-hint">–</span>{% endif %}</td>
+              <td class="act" style="white-space:nowrap;">
+                {% if not r.ended %}<a class="fr-btn sp-small" href="{{ path('modern_billing', {tab: tab, beenden: r.id}) }}">Beenden</a>{% endif %}
+                {% if r.closed == 0 and r.drafts == 0 %}
+                  <form method="post" action="{{ path('modern_billing_special_delete', {id: r.id}) }}" style="display:inline;" onsubmit="return confirm('Diesen Sonderpreis löschen? Das ist nur für Fehleingaben gedacht: Er gilt dann auch für schon geflogene, noch nicht abgerechnete Flüge nicht mehr.');">
+                    <button type="submit" class="fr-iconbtn" title="Fehleingabe löschen">{{ icon.ic('trash') }}</button>
+                  </form>
+                {% endif %}
               </td>
             </tr>
+            {% if spEnd == r.id %}
+              <tr><td colspan="7">
+                <form class="sp-end" method="post" action="{{ path('modern_billing_special_end', {id: r.id}) }}">
+                  <label for="sp_to">Sonderpreis gilt bis einschließlich</label>
+                  <input id="sp_to" type="date" name="valid_to" required value="{{ r.valid_to ?: today|date('Y-m-d') }}" min="{{ r.valid_from }}">
+                  <button type="submit" class="fr-btn">Beenden</button>
+                  <a class="fr-btn" href="{{ path('modern_billing', {tab: tab}) }}">Abbrechen</a>
+                  <span class="fr-hint">Flüge bis dahin behalten den Sonderpreis, auch wenn sie erst später abgerechnet werden.</span>
+                </form>
+              </td></tr>
+            {% endif %}
           {% endfor %}
         </table>
-        <p class="fr-hint">Gibt es für einen Kunden und ein Flugzeug mehrere Sonderpreise, gilt ab dem jeweiligen Datum der neueste. Ein neuer Preis ändert keine abgeschlossene Rechnung.</p>
+        <p class="fr-hint"><b>Beenden</b>: Sonderpreis endet an einem Tag, danach gilt der normale Preis. <b>Löschen</b> nur bei Fehleingaben – das geht nur, solange der Sonderpreis auf keiner Rechnung steht.</p>
       {% else %}
-        <div class="fr-empty" style="margin-top:18px;">Noch keine Sonderpreise. Ohne Sonderpreis zahlt jeder Kunde den normalen Flugzeugpreis.</div>
+        <div class="fr-empty" style="margin-top:6px;">{{ spAll ? 'Noch keine Sonderpreise.' : 'Keine laufenden Sonderpreise.' }} Ohne Sonderpreis zahlt jeder Kunde den normalen Flugzeugpreis.</div>
       {% endif %}
     </div>
     <style>
@@ -251,7 +270,9 @@
       .sp-grid{display:grid;grid-template-columns:2fr 1.2fr 1fr 1fr;gap:16px;align-items:start;}
       .sp-f{display:flex;flex-direction:column;gap:6px;} .sp-f label{font-size:13px;font-weight:600;} .sp-f small{color:var(--fr-mut);font-size:12px;}
       .sp-f select,.sp-f input{font:inherit;font-size:15px;padding:8px 10px;border:1px solid #c9d2de;border-radius:8px;background:#fff;}
-      .sp-mut{color:var(--fr-mut);} .sp-strong{font-weight:700;} .sp-price{color:var(--fr-blue-d);}
+      .sp-mut{color:var(--fr-mut);} .sp-small{padding:5px 10px;font-size:13px;}
+      .sp-end{display:flex;flex-wrap:wrap;gap:10px;align-items:center;padding:10px;background:#f8fbfe;border:1px solid var(--fr-blue);border-radius:10px;}
+      .sp-end input{font:inherit;padding:6px 8px;border:1px solid #c9d2de;border-radius:8px;} .sp-strong{font-weight:700;} .sp-price{color:var(--fr-blue-d);}
       .sp-chips{display:flex;flex-wrap:wrap;gap:6px;align-items:center;border:1px solid #c9d2de;border-radius:8px;padding:5px 8px;background:#fff;min-height:40px;}
       .sp-chips input{border:none !important;padding:4px !important;flex:1;min-width:140px;outline:none;}
       .sp-chip{background:var(--fr-blue-l);color:var(--fr-blue-d);border-radius:999px;padding:4px 6px 4px 12px;font-size:14px;font-weight:600;display:inline-flex;align-items:center;gap:4px;}

@@ -16,7 +16,7 @@ use Doctrine\ORM\EntityManagerInterface;
 final class InvoiceCancel
 {
     /** Spalten einer Position, die ins Storno bzw. in den Korrektur-Entwurf übernommen werden (ohne Flug beim Storno). */
-    private const LINE_COLUMNS = 'position, kind, text1, text2, quantity, unit, unit_price, rule_price, discount_pct, vat_rate, net, gross, service_date, aircraft, legacy_flight_no, article_id';
+    private const LINE_COLUMNS = 'position, kind, text1, text2, quantity, unit, unit_price, rule_price, discount_pct, vat_rate, net, gross, service_date, aircraft, legacy_flight_no, article_id, special_rate_id';
 
     /** Bekommt Datenbank, Entwürfe (Anschrift), Abschluss und Protokoll. */
     public function __construct(

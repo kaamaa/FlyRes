@@ -316,7 +316,8 @@ final class InvoiceDrafts
             $out[] = $common + ['kind' => 'F1', 'unit' => 'Min.', 'qty' => $a['minutes'], 'price' => $a['perMin'], 'vat' => $a['vat'],
                 'discount' => $c['discount']['pct'] ?? 0, 'net' => round($a['net'] + ($c['discount']['net'] ?? 0), 2),
                 'text1' => sprintf('Flug %s(%s) von %s (%s) nach', $p['short'], $p['name'], $f->getDepIcao(), $f->getTakeoffUtc()->format('H:i')),
-                'text2' => sprintf('%s (%s)  am %s', $f->getArrIcao(), $f->getLandingUtc()->format('H:i'), $date->format('d.m.Y'))];
+                'text2' => sprintf('%s (%s)  am %s', $f->getArrIcao(), $f->getLandingUtc()->format('H:i'), $date->format('d.m.Y')),
+                'special' => $a['special'] ?? null];
         }
         if ($c['instructor']) {
             $i = $c['instructor'];
@@ -351,7 +352,7 @@ final class InvoiceDrafts
                 ->fill($l['kind'], $l['text1'], $l['text2'], (string) $l['qty'], $l['unit'], number_format($l['price'], 5, '.', ''),
                     number_format((float) $l['discount'], 2, '.', ''), number_format($l['vat'], 2, '.', ''), number_format($gross, 2, '.', ''),
                     $l['date'], $l['aircraft'], $l['legacy'], $l['flight']);
-            $line->setRulePrice($l['rule'] ?? null)->setArticleId($l['article'] ?? null)->setAccountItemId($l['item'] ?? null);
+            $line->setRulePrice($l['rule'] ?? null)->setArticleId($l['article'] ?? null)->setAccountItemId($l['item'] ?? null)->setSpecialRateId($l['special'] ?? null);
             $this->em->persist($line);
             $byVat[(string) $l['vat']] = ($byVat[(string) $l['vat']] ?? 0) + $l['net'];
         }

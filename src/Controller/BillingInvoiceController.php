@@ -181,8 +181,17 @@ final class BillingInvoiceController extends AbstractController
         $this->denyAccessUnlessGranted(BillingVoter::BILLING);
         $inv = $this->find($id);
         $lines = $this->conn->fetchAllAssociative(
-            'SELECT l.*, f.id AS flight FROM fres_invoice_line l LEFT JOIN fres_flight f ON f.id = l.flight_id
+            'SELECT l.*, f.id AS flight, s.valid_from AS sp_from, s.valid_to AS sp_to, s.price_per_min AS sp_min, s.vat_rate AS sp_vat
+               FROM fres_invoice_line l LEFT JOIN fres_flight f ON f.id = l.flight_id LEFT JOIN fres_special_rate s ON s.id = l.special_rate_id
               WHERE l.invoice_id = ? ORDER BY l.position, l.id', [$inv['id']]);
+        foreach ($lines as &$sl) {
+            // Herkunft des Flugzeugpreises: Sonderpreis-Regel (nur in der Ansicht, nicht auf dem PDF)
+            $d = static fn (?string $x) => $x ? date('d.m.Y', strtotime($x)) : null;
+            $sl['special'] = $sl['special_rate_id'] === null ? null : 'Sonderpreis '
+                . ($sl['sp_to'] ? 'vom ' . $d($sl['sp_from']) . ' bis ' . $d($sl['sp_to']) : 'ab ' . $d($sl['sp_from']))
+                . ' (' . number_format(\App\Billing\SpecialRates::perHour((float) $sl['sp_min'], (float) $sl['sp_vat']), 2, ',', '.') . ' €/h)';
+        }
+        unset($sl);
         $account = $inv['account_id'] ? $this->conn->fetchAssociative(
             'SELECT id, firstname, lastname FROM FRes_accounts WHERE id = ? AND clientid = ?', [$inv['account_id'], $inv['clientid']]) : null;
         $numbers = array_filter([$inv['cancels_number']]);
