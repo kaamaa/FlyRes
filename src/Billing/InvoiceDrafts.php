@@ -170,7 +170,7 @@ final class InvoiceDrafts
 
     /**
      * Setzt den Probebetrieb komplett zurück: alle Probe-Belege und Probe-Entwürfe weg, Flüge wieder „geprüft",
-     * Probe-Läufe und Probe-Zähler gelöscht. Echte Belege und Altbelege bleiben unberührt.
+     * Probe-Läufe, Probe-Zähler und Probe-Buchungen auf den Kundenkonten gelöscht. Echte Belege und Altbelege bleiben unberührt.
      * @return int Anzahl entfernter Belege
      */
     public function resetProbe(int $cid): int
@@ -182,6 +182,8 @@ final class InvoiceDrafts
             $conn->executeStatement("DELETE FROM fres_billing_run WHERE clientid = ? AND mode = 'probe'
                 AND NOT EXISTS (SELECT 1 FROM fres_invoice i WHERE i.run_id = fres_billing_run.id)", [$cid]);
             $conn->executeStatement("DELETE FROM fres_invoice_counter WHERE clientid = ? AND mode = 'probe'", [$cid]);
+            // Probe-Zahlungen auf den Kundenkonten
+            $conn->executeStatement("DELETE FROM fres_ledger_entry WHERE clientid = ? AND mode = 'probe' AND source = 'flyres'", [$cid]);
         });
         $this->audit->log('invoice.probe.reset', ['invoices' => count($ids)]);
 
@@ -217,6 +219,7 @@ final class InvoiceDrafts
         }
         $conn->executeStatement("UPDATE fres_flight SET status = 'geprueft' WHERE invoice_id IN (?) AND status = 'abgerechnet'", [$ids], $t);
         $conn->executeStatement('UPDATE fres_flight SET invoice_id = NULL WHERE invoice_id IN (?)', [$ids], $t);
+        $conn->executeStatement("DELETE FROM fres_ledger_entry WHERE invoice_id IN (?) AND mode = 'probe'", [$ids], $t);
         $conn->executeStatement('DELETE FROM fres_invoice_line WHERE invoice_id IN (?)', [$ids], $t);
         $conn->executeStatement('UPDATE fres_invoice SET cancelled_by_id = NULL WHERE cancelled_by_id IN (?)', [$ids], $t);
         $conn->executeStatement('DELETE FROM fres_invoice WHERE id IN (?)', [$ids], $t);

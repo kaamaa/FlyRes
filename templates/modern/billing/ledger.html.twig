@@ -1,0 +1,71 @@
+{# Abrechnung → Konten: Kontostände aller Kunden (Guthaben/offen), Filter, Suche, Summen. Nur Recht BILLING. #}
+{% extends 'modern/layout.html.twig' %}
+{% import 'modern/_pagehead.html.twig' as ph %}
+{% import 'modern/_icons.html.twig' as icon %}
+
+{% block title %}Konten – FlyRes{% endblock %}
+{% block pagehead %}{% endblock %}
+
+{% block content %}
+  {{ ph.tabs([{label: 'Konten', icon: 'euro', active: true, href: path('modern_ledger')}]) }}
+
+  <style>
+    .lg-table td,.lg-table th{white-space:nowrap;}
+    .lg-plus{color:#17733f;font-weight:700;} .lg-minus{color:#b42323;font-weight:700;}
+    .lg-mut{color:var(--fr-mut);}
+    .lg-sum{display:flex;gap:28px;flex-wrap:wrap;margin:0 0 14px;}
+    .lg-sum div b{font-size:18px;display:block;}
+    .lg-pill{display:inline-block;font-size:11px;font-weight:700;border-radius:20px;padding:2px 8px;background:#fff0c7;color:#7a5d00;}
+  </style>
+
+  <div class="fr-panel">
+    <form class="fr-phead" method="get" action="{{ path('modern_ledger') }}">
+      <label class="fr-fl">Anzeigen
+        <select name="filter" onchange="this.form.submit()">
+          {% for k, l in filters %}<option value="{{ k }}" {{ filter == k ? 'selected' : '' }}>{{ l }}</option>{% endfor %}
+        </select>
+      </label>
+      <label class="fr-fl">Sortierung
+        <select name="sort" onchange="this.form.submit()">
+          <option value="name" {{ sort == 'name' ? 'selected' : '' }}>nach Name</option>
+          <option value="betrag" {{ sort == 'betrag' ? 'selected' : '' }}>nach Kontostand (offen zuerst)</option>
+        </select>
+      </label>
+      <div class="fr-searchwrap">{{ icon.ic('search') }}<input class="fr-search" type="search" name="q" value="{{ q }}" placeholder="Name oder Kundennummer …"></div>
+    </form>
+
+    <div class="fr-pbody">
+      <div class="lg-sum">
+        <div><span class="lg-mut">Guthaben</span><b class="lg-plus">{{ credit[1]|number_format(2, ',', '.') }} €</b><span class="lg-mut">{{ credit[0] }} Konten</span></div>
+        <div><span class="lg-mut">Offen</span><b class="lg-minus">{{ open[1]|number_format(2, ',', '.') }} €</b><span class="lg-mut">{{ open[0] }} Konten</span></div>
+      </div>
+      <div class="fr-msg" style="margin:0 0 14px;">
+        Kontostand = Vortrag + Zahlungen − Rechnungen, genau wie im Hauptbuch des Altsystems (bis zur Umstellung wird es von dort übernommen).
+        Positiv = Guthaben, negativ = offen. Noch nicht abgerechnete Flüge sind nicht enthalten.
+        {% if probe %}<br><b>Probebetrieb:</b> Probe-Rechnungen und in FlyRes erfasste Zahlungen werden im Kontoauszug angezeigt, zählen aber nicht.{% endif %}
+      </div>
+      {% if rows %}
+      <div style="overflow-x:auto;">
+      <table class="fr-dtable lg-table">
+        <thead><tr><th>Kunde</th><th>Kundennr.</th><th class="num">Kontostand</th><th>letzte Zahlung</th><th>letzte Rechnung</th></tr></thead>
+        <tbody>
+        {% for r in rows %}
+          <tr>
+            <td><a href="{{ path('modern_ledger_show', {konto: r.key}) }}">{{ r.name }}</a>
+              {% if r.key starts with 'k' %} <span class="fr-ltag amber" title="Altkunde ohne FlyRes-Konto">ohne Konto</span>{% endif %}
+              {% if r.probe %} <span class="lg-pill" title="hat Probe-Buchungen">Probe</span>{% endif %}</td>
+            <td class="lg-mut">{{ r.number }}</td>
+            <td class="num {{ r.balance > 0 ? 'lg-plus' : (r.balance < 0 ? 'lg-minus' : '') }}">{{ r.balance|number_format(2, ',', '.') }} €</td>
+            <td>{{ r.lastPayment ? r.lastPayment|date('d.m.Y') : '' }}</td>
+            <td>{{ r.lastInvoice ? r.lastInvoice|date('d.m.Y') : '' }}</td>
+          </tr>
+        {% endfor %}
+        </tbody>
+      </table>
+      </div>
+      {% else %}
+        <p class="lg-mut">Keine Konten für diese Auswahl.</p>
+      {% endif %}
+    </div>
+  </div>
+{% endblock %}

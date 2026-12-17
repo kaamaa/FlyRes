@@ -86,6 +86,11 @@ final class SchemaForeignKeys
         'fres_invoice_counter'  => [
             'fk_invoice_counter_clientid' => ['clientid', self::CLIENT],
         ],
+        'fres_ledger_entry'     => [
+            'fk_ledger_clientid' => ['clientid', self::CLIENT],
+            'fk_ledger_account'  => ['account_id', self::ACCOUNTS],
+            'fk_ledger_invoice'  => ['invoice_id', 'fres_invoice'],
+        ],
         'fres_account_discount' => [
             'fk_account_discount_clientid' => ['clientid', self::CLIENT],
             'fk_account_discount_account'  => ['account_id', self::ACCOUNTS],

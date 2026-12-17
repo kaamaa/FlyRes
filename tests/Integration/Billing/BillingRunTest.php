@@ -106,6 +106,7 @@ final class BillingRunTest extends DatabaseTestCase
 
         self::assertSame(302, $this->post('/web/abrechnung/lauf/' . $inv['run_id'] . '/rueckgaengig'));
         self::assertSame(0, (int) $conn->fetchOne("SELECT COUNT(*) FROM fres_invoice WHERE source = 'flyres'"));
+        self::assertSame(0, (int) $conn->fetchOne('SELECT COUNT(*) FROM fres_ledger_entry'));
         self::assertSame(0, (int) $conn->fetchOne('SELECT COUNT(*) FROM fres_billing_run'));
         self::assertNull($this->flight()->getInvoiceId());
         self::assertSame(1, (int) $conn->fetchOne("SELECT COUNT(*) FROM fres_invoice WHERE number = '260001'"), 'Altbeleg bleibt');
@@ -197,6 +198,8 @@ final class BillingRunTest extends DatabaseTestCase
         self::assertSame(['P-' . date('y') . '0001', 'abgeschlossen', 'probe', 'Worms'], [$inv['number'], $inv['status'], $inv['mode'], $inv['city']]);
         self::assertStringStartsWith('probe/' . $this->tenant->getId() . '/' . date('Y') . '/RP-', $inv['pdf_path']);
         self::assertSame(Flight::STATUS_BILLED, $this->flight()->getStatus());
+        // Kundenkonto: Probe-Buchung −172,55 (zählt nicht)
+        self::assertSame(['-172.55', 'probe', 'rechnung'], array_values($conn->fetchAssociative('SELECT amount, mode, kind FROM fres_ledger_entry WHERE invoice_id = ?', [$id])));
         $pdf = stream_get_contents(static::getContainer()->get(\App\Billing\InvoiceArchive::class)->readStream($inv['pdf_path']));
         self::assertStringStartsWith('%PDF', $pdf);
         self::assertStringContainsString('xrechnung.xml', $pdf, 'E-Rechnung eingebettet');
@@ -331,6 +334,10 @@ final class BillingRunTest extends DatabaseTestCase
         self::assertSame('abgeschlossen', $conn->fetchOne('SELECT status FROM fres_invoice WHERE id = ?', [$id]));
         $f = $this->flight();
         self::assertSame(['37.50000', Flight::FEE_MANUAL, Flight::STATUS_BILLED], [$f->getLandingFee(), $f->getLandingFeeState(), $f->getStatus()]);
+        // Kundenkonto: echte Buchung −181,48 (152,50 netto + 19 %)
+        self::assertSame(['-181.48', 'echt'], array_values($conn->fetchAssociative('SELECT amount, mode FROM fres_ledger_entry WHERE invoice_id = ?', [$id])));
+        $this->get('/web/abrechnung/konten/' . $this->pilot->getId());
+        self::assertStringContainsString('-181,48', $this->content());
     }
 
     /** Briefpapier: falsches Format abgelehnt, A4-Bild gespeichert, angezeigt und entfernt. */

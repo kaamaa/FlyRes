@@ -115,7 +115,7 @@
         </div>
         <div>
           <div class="iv-lab">Kundenkonto</div>
-          {% if account %}{{ account.firstname }} {{ account.lastname }}{% else %}<span class="fr-ltag amber">ohne Konto</span>{% endif %}
+          {% if account %}<a href="{{ path('modern_ledger_show', {konto: account.id}) }}" title="Kontoauszug ansehen">{{ account.firstname }} {{ account.lastname }}</a>{% else %}<span class="fr-ltag amber">ohne Konto</span>{% endif %}
           {% if inv.legacy_customer_number %}<br><span class="iv-mut">Kundennummer im Altsystem: {{ inv.legacy_customer_number }}</span>{% endif %}
         </div>
       </div>

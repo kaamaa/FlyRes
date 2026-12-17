@@ -35,9 +35,20 @@ Code: `src/Billing/DraftEditor.php`, Recht `BILLING_CHECK` (System-Admin), Beleg
   Entwurf). Abschließen nur kontrolliert; „Kontrollierte abschließen" im Lauf lässt die übrigen liegen und meldet sie.
   Jede Änderung nimmt den Haken wieder weg. Abrechnungslauf zeigt je Entwurf „kontrolliert/offen" und „x von y".
 
-## Phase C – Zahlungen und Guthaben
+## Phase C – Zahlungen und Guthaben (lokal umgesetzt 2026-12-17)
 
-- `fres_payment`; Import aus dem Hauptbuch: Zahlungen (ZEU Überweisung, ZEB bar) und Vortrag 2015 (VDE).
+SQL: `sql/2026-12-kundenkonto.sql` (Tabelle `fres_ledger_entry`). Code: `src/Billing/Ledger.php`,
+`src/Legacy/LedgerImporter.php`, Befehl `app:altsystem:konto`, Seiten unter Abrechnung → Konten.
+
+- Statt einer reinen Zahlungstabelle ein **Kundenkonto wie das Hauptbuch**: jede Bewegung eine Buchung (Rechnung −Brutto,
+  Zahlung +, Vortrag, Korrektur). Grund: Die Rechnungsbuchungen im Hauptbuch weichen bei 756 Belegen um Cent-Rundungen
+  von den Belegsummen ab (7 Belege mehr als 1 €) – nur so stimmt jeder Kontostand genau mit dem Altsystem.
+- Import aus dem Hauptbuch: RA1 (mit Beleg verknüpft, alle 14.945 gefunden), ZEU Überweisung, ZEB bar, VDE Vortrag.
+  Wiederholbar (Schlüssel je Buchung) – bis zur Umstellung immer wieder nachziehen. Altkunden ohne FlyRes-Konto behalten
+  ihre Kundennummer (18 davon mit Kontostand ≠ 0, Bericht `var/altsystem-import/konto-1.md`).
+- FlyRes bucht beim Abschließen die Rechnung aufs Konto; Zahlungen werden auf dem Kontoauszug erfasst (Datum, Betrag, Art,
+  optional Rechnungsnummer, Text) und nur storniert, nie gelöscht. Im Probebetrieb zählen Probe-Rechnungen und erfasste
+  Zahlungen nicht (sichtbar markiert, „Zurücksetzen" entfernt sie).
 - **Formel (geprüft 2026-12-17):** Kontostand = Vortrag + Zahlungen − Rechnungen (RA1). Der Vortrag wird
   **addiert**: 113 von 137 Konten mit Vortrag gehen damit genau auf 0 auf, mit umgekehrtem Vorzeichen keins.
 - Abgleich je Kunde auf den Cent; Übersicht Kontostände (Guthaben/offen, filter- und sortierbar), Kontoauszug,

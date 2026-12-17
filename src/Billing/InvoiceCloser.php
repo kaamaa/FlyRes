@@ -16,7 +16,7 @@ use Symfony\Component\Mime\Email;
  * Flüge auf „abgerechnet", E-Rechnung (XRechnung) und PDF mit eingebetteter XML erzeugen und ins Rechnungsarchiv
  * legen – alles in einer Transaktion. Danach im Probebetrieb Mail nur an die Test-Adresse. Probe-Dateien liegen
  * unter probe/ und werden beim Zurücksetzen gelöscht; echte Archivdateien nie.
- * Abgeschlossen wird nur, was als „kontrolliert" markiert ist; korrigierte Landegebühren gehen im Echtbetrieb an den Flug.
+ * Die Rechnung wird aufs Kundenkonto gebucht. Abgeschlossen wird nur, was als „kontrolliert" markiert ist; korrigierte Landegebühren gehen im Echtbetrieb an den Flug.
  * Außerdem: Vorschau eines Entwurfs als PDF (nichts wird gespeichert).
  */
 final class InvoiceCloser
@@ -30,6 +30,7 @@ final class InvoiceCloser
         private readonly InvoiceArchive $archive,
         private readonly InvoiceDrafts $drafts,
         private readonly DraftEditor $editor,
+        private readonly Ledger $ledger,
         private readonly MailerInterface $mailer,
         private readonly AuditLogger $audit,
         private readonly LoggerInterface $logger,
@@ -102,6 +103,7 @@ final class InvoiceCloser
             $number = $this->numbers->next($cid, $mode, $today, $s->getNumberFormat() ?: '{yy}{nnnn}');
             $inv->close($number, $today, $today->modify('+' . max(0, $s->getPaymentTermsDays()) . ' days'), $user);
             $inv->touchBy($user);
+            $this->ledger->bookInvoice($inv, $user); // Kundenkonto: −Brutto (Probe zählt nicht)
             $this->em->flush();
             $conn->executeStatement("UPDATE fres_flight SET status = 'abgerechnet' WHERE invoice_id = ? AND status = 'geprueft'", [$id]);
             // korrigierte Landegebühren an die Flüge (nur Echtbetrieb)

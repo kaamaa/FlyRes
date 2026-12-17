@@ -1,0 +1,219 @@
+<?php
+
+namespace App\Billing;
+
+use App\Entity\Billing\AccountBilling;
+use App\Entity\Billing\ClientBilling;
+use App\Entity\Billing\Invoice;
+use App\Entity\Billing\LedgerEntry;
+use App\Service\AuditLogger;
+use Doctrine\ORM\EntityManagerInterface;
+
+/**
+ * Kundenkonto (Phase C, docs/abrechnung-phasen-konzept.md): Kontostände aller Kunden, Kontoauszug, Zahlung erfassen
+ * und stornieren, Rechnungsbuchung beim Abschließen. Kontostand = Summe der gültigen Buchungen im Echtbetrieb;
+ * Probe-Buchungen werden angezeigt, zählen aber nicht. Ein Konto ist entweder ein FlyRes-Konto (Schlüssel „123")
+ * oder ein Altkunde ohne FlyRes-Konto (Schlüssel „k<Kundennummer>").
+ */
+final class Ledger
+{
+    /** Filter der Kontenübersicht => Bezeichnung. */
+    public const FILTERS = ['' => 'Guthaben und offene', 'guthaben' => 'nur Guthaben', 'offen' => 'nur offene', 'alle' => 'alle mit Buchungen'];
+
+    /** Bekommt Datenbank und Audit-Log. */
+    public function __construct(
+        private readonly EntityManagerInterface $em,
+        private readonly AuditLogger $audit,
+    ) {
+    }
+
+    /**
+     * Kontostände je Konto (nur echte, gültige Buchungen) mit Name, Kundennummer, letzter Zahlung/Rechnung.
+     * @return list<array{key: string, name: string, number: ?string, balance: float, lastPayment: ?string, lastInvoice: ?string, probe: int}>
+     */
+    public function balances(int $cid, string $filter = '', string $search = ''): array
+    {
+        $conn = $this->em->getConnection();
+        $rows = $conn->fetchAllAssociative(
+            "SELECT e.account_id, IF(e.account_id IS NULL, e.customer_number, NULL) AS knr,
+                    SUM(IF(e.mode = 'echt' AND e.cancelled_at IS NULL, e.amount, 0)) AS balance,
+                    MAX(IF(e.kind = 'zahlung' AND e.mode = 'echt' AND e.cancelled_at IS NULL, e.entry_date, NULL)) AS last_payment,
+                    MAX(IF(e.kind = 'rechnung' AND e.mode = 'echt', e.entry_date, NULL)) AS last_invoice,
+                    SUM(e.mode = 'probe') AS probe
+               FROM fres_ledger_entry e
+              WHERE e.clientid = ?
+              GROUP BY e.account_id, IF(e.account_id IS NULL, e.customer_number, NULL)", [$cid]);
+        $names = $this->names($cid, $rows);
+        $out = [];
+        foreach ($rows as $r) {
+            $key = $r['account_id'] !== null ? (string) $r['account_id'] : 'k' . ($r['knr'] ?? '');
+            $b = round((float) $r['balance'], 2);
+            if (($filter === '' && abs($b) < 0.005) || ($filter === 'guthaben' && $b < 0.005) || ($filter === 'offen' && $b > -0.005)) {
+                continue;
+            }
+            [$name, $number] = $names[$key] ?? [$r['knr'] === null || $r['knr'] === '' ? 'ohne Kundennummer' : 'Altkunde ' . $r['knr'], $r['knr']];
+            if ($search !== '' && !str_contains(mb_strtolower($name . ' ' . $number), mb_strtolower($search))) {
+                continue;
+            }
+            $out[] = ['key' => $key, 'name' => $name, 'number' => $number, 'balance' => $b, 'lastPayment' => $r['last_payment'],
+                'lastInvoice' => $r['last_invoice'], 'probe' => (int) $r['probe']];
+        }
+        usort($out, static fn ($a, $b) => strcoll($a['name'], $b['name']));
+
+        return $out;
+    }
+
+    /**
+     * Kontoauszug eines Kontos: Buchungen nach Datum mit laufendem Saldo (nur echte, gültige zählen).
+     * @return array{key: string, name: string, number: ?string, accountId: ?int, knr: ?string, entries: list<array>, balance: float, probeBalance: float, hasProbe: bool}|null
+     */
+    public function statement(int $cid, string $key): ?array
+    {
+        [$acc, $knr] = self::parseKey($key);
+        if ($acc === null && $knr === null) {
+            return null;
+        }
+        $conn = $this->em->getConnection();
+        $where = $acc !== null ? 'e.account_id = ?' : 'e.account_id IS NULL AND e.customer_number = ?';
+        $rows = $conn->fetchAllAssociative(
+            "SELECT e.*, i.doc_type, i.number AS invoice_number FROM fres_ledger_entry e LEFT JOIN fres_invoice i ON i.id = e.invoice_id
+              WHERE e.clientid = ? AND {$where} ORDER BY e.entry_date, e.id", [$cid, $acc ?? $knr]);
+        if (!$rows && ($acc === null || !$conn->fetchOne('SELECT id FROM FRes_accounts WHERE id = ? AND clientid = ?', [$acc, $cid]))) {
+            return null;
+        }
+        $run = 0.0;
+        $probe = 0.0;
+        foreach ($rows as &$r) {
+            $counts = $r['mode'] === 'echt' && $r['cancelled_at'] === null;
+            if ($counts) {
+                $run += (float) $r['amount'];
+            }
+            if ($r['cancelled_at'] === null) {
+                $probe += (float) $r['amount'];
+            }
+            $r['counts'] = $counts;
+            $r['saldo'] = round($run, 2);
+        }
+        unset($r);
+        [$name, $number] = $this->names($cid, [['account_id' => $acc, 'knr' => $knr]])[$acc !== null ? (string) $acc : 'k' . $knr]
+            ?? ['Altkunde ' . $knr, $knr];
+
+        return ['key' => $key, 'name' => $name, 'number' => $number, 'accountId' => $acc, 'knr' => $knr, 'entries' => $rows,
+            'balance' => round($run, 2), 'probeBalance' => round($probe, 2), 'hasProbe' => (bool) array_filter($rows, static fn ($r) => $r['mode'] === 'probe')];
+    }
+
+    /**
+     * Erfasst eine Zahlung (Modus aus den Einstellungen: im Probebetrieb zählt sie nicht). Optional mit Rechnungsnummer.
+     * @return array{ok: bool, errors: list<string>}
+     */
+    public function recordPayment(int $cid, string $key, array $in, string $user): array
+    {
+        [$acc, $knr] = self::parseKey($key);
+        $st = $this->statement($cid, $key);
+        if (!$st) {
+            return ['ok' => false, 'errors' => ['Dieses Konto gibt es nicht.']];
+        }
+        $f = new FormInput($in);
+        $date = $f->date('datum', 'das Datum');
+        $amount = $f->decimal('betrag', 'den Betrag', 2, '0.01', '9999999');
+        $method = $f->choice('art', 'die Zahlungsart', array_keys(LedgerEntry::METHODS));
+        $text = $f->text('text', 'den Text', 255);
+        $ref = $f->text('rechnung', 'die Rechnungsnummer', 20);
+        $errors = $f->errors;
+        if ($date && $date > new \DateTimeImmutable('today')) {
+            $errors[] = 'Das Datum liegt in der Zukunft.';
+        }
+        $invoiceId = null;
+        if ($ref !== null) {
+            $invoiceId = $this->em->getConnection()->fetchOne(
+                "SELECT id FROM fres_invoice WHERE clientid = ? AND number = ? AND status = 'abgeschlossen' AND doc_type IN ('R','B')
+                   AND (account_id <=> ? OR legacy_customer_number <=> ?) ORDER BY id DESC LIMIT 1", [$cid, $ref, $acc, $st['number'] ?? $knr]) ?: null;
+            if (!$invoiceId) {
+                $errors[] = "Eine Rechnung {$ref} gibt es bei diesem Kunden nicht.";
+            }
+        }
+        if ($errors) {
+            return ['ok' => false, 'errors' => $errors];
+        }
+        $mode = $this->em->find(ClientBilling::class, $cid)?->getInvoiceMode() ?? ClientBilling::MODE_PROBE;
+        $e = (new LedgerEntry($cid, LedgerEntry::KIND_PAYMENT, $date, $amount, $mode))
+            ->setCustomer($acc, $st['number'] ?? $knr)
+            ->describe($method, $text ?? ('Zahlung ' . LedgerEntry::METHODS[$method]), $ref !== null ? 'R' . $ref : null, $invoiceId ? (int) $invoiceId : null)
+            ->touchBy($user);
+        $this->em->persist($e);
+        $this->em->flush();
+        $this->audit->log('ledger.payment.create', ['entry' => $e->getId(), 'konto' => $key, 'amount' => $amount, 'method' => $method, 'mode' => $mode]);
+
+        return ['ok' => true, 'errors' => []];
+    }
+
+    /** Storniert eine in FlyRes erfasste Zahlung (mit Grund); false, wenn es sie nicht gibt oder sie nicht stornierbar ist. */
+    public function cancelPayment(int $cid, int $id, string $reason, string $user): bool
+    {
+        $e = $this->em->getRepository(LedgerEntry::class)->findOneBy(['id' => $id, 'clientid' => $cid]);
+        if (!$e || trim($reason) === '' || $e->getCancelledAt() || $e->getSource() !== Invoice::SOURCE_FLYRES || $e->getKind() !== LedgerEntry::KIND_PAYMENT) {
+            return false;
+        }
+        $e->cancel(trim($reason), $user)->touchBy($user);
+        $this->em->flush();
+        $this->audit->log('ledger.payment.cancel', ['entry' => $id, 'amount' => $e->getAmount(), 'reason' => trim($reason)]);
+
+        return true;
+    }
+
+    /** Bucht eine gerade abgeschlossene Rechnung aufs Kundenkonto (−Brutto, Modus der Rechnung). Teil der Abschluss-Transaktion. */
+    public function bookInvoice(Invoice $inv, string $user): void
+    {
+        $number = $inv->getAccountId() ? $this->em->find(AccountBilling::class, $inv->getAccountId())?->getCustomerNumber() : null;
+        $e = (new LedgerEntry($inv->getClientid(), LedgerEntry::KIND_INVOICE, $inv->getInvoiceDate(),
+            number_format(-(float) $inv->getGrossTotal(), 2, '.', ''), $inv->getMode()))
+            ->setCustomer($inv->getAccountId(), $number ?? $inv->getLegacyCustomerNumber())
+            ->describe(null, Invoice::TYPES[$inv->getDocType()] . ' ' . $inv->getNumber(), $inv->getDocType() . $inv->getNumber(), $inv->getId())
+            ->touchBy($user);
+        $this->em->persist($e);
+    }
+
+    /** Zerlegt den Kontoschlüssel: „123" = Konto-ID, „k456" = Altkunde mit Kundennummer 456. */
+    public static function parseKey(string $key): array
+    {
+        if (preg_match('/^\d+$/', $key)) {
+            return [(int) $key, null];
+        }
+        if (preg_match('/^k([0-9A-Za-z]{0,20})$/', $key, $m)) {
+            return [null, $m[1]];
+        }
+
+        return [null, null];
+    }
+
+    /**
+     * Name und Kundennummer je Konto: FlyRes-Konto aus Stammdaten, Altkunde aus seinem letzten Beleg.
+     * @return array<string, array{0: string, 1: ?string}>
+     */
+    private function names(int $cid, array $rows): array
+    {
+        $conn = $this->em->getConnection();
+        $accs = array_values(array_filter(array_map(static fn ($r) => $r['account_id'] !== null ? (int) $r['account_id'] : null, $rows)));
+        $knrs = array_values(array_filter(array_map(static fn ($r) => $r['account_id'] === null ? (string) $r['knr'] : null, $rows), static fn ($k) => $k !== null && $k !== ''));
+        $out = [];
+        if ($accs) {
+            foreach ($conn->fetchAllAssociative(
+                'SELECT a.id, a.firstname, a.lastname, b.company, b.customer_number FROM FRes_accounts a
+                   LEFT JOIN fres_account_billing b ON b.account_id = a.id WHERE a.clientid = ? AND a.id IN (?)',
+                [$cid, $accs], [\Doctrine\DBAL\ParameterType::INTEGER, \Doctrine\DBAL\ArrayParameterType::INTEGER]) as $a) {
+                $person = trim($a['lastname'] . ', ' . $a['firstname'], ', ');
+                $out[(string) $a['id']] = [$a['company'] ? $a['company'] . ' (' . $person . ')' : $person, $a['customer_number']];
+            }
+        }
+        if ($knrs) {
+            foreach ($conn->fetchAllAssociative(
+                'SELECT i.legacy_customer_number AS knr, i.name1 FROM fres_invoice i
+                   JOIN (SELECT legacy_customer_number, MAX(id) AS id FROM fres_invoice WHERE clientid = ? AND legacy_customer_number IN (?) GROUP BY legacy_customer_number) m ON m.id = i.id',
+                [$cid, $knrs], [\Doctrine\DBAL\ParameterType::INTEGER, \Doctrine\DBAL\ArrayParameterType::STRING]) as $r) {
+                $out['k' . $r['knr']] = [(string) $r['name1'], $r['knr']];
+            }
+        }
+
+        return $out;
+    }
+}

@@ -461,6 +461,29 @@ modern_flights:
     methods: GET
 
 # Abrechnung → Rechnungen (Belegarchiv, zunächst nur System-Admins / Recht BILLING)
+modern_ledger:
+    path: /web/abrechnung/konten
+    controller: App\Controller\BillingLedgerController::index
+    methods: GET
+
+modern_ledger_show:
+    path: /web/abrechnung/konten/{konto}
+    controller: App\Controller\BillingLedgerController::show
+    methods: GET
+    requirements: { konto: '\d+|k[0-9A-Za-z]{0,20}' }
+
+modern_ledger_pay:
+    path: /web/abrechnung/konten/{konto}/zahlung
+    controller: App\Controller\BillingLedgerController::pay
+    methods: POST
+    requirements: { konto: '\d+|k[0-9A-Za-z]{0,20}' }
+
+modern_ledger_cancel:
+    path: /web/abrechnung/konten/{konto}/zahlung/{id}/storno
+    controller: App\Controller\BillingLedgerController::cancel
+    methods: POST
+    requirements: { konto: '\d+|k[0-9A-Za-z]{0,20}', id: '\d+' }
+
 modern_invoices:
     path: /web/abrechnung/rechnungen
     controller: App\Controller\BillingInvoiceController::index

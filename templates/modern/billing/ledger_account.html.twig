@@ -1,0 +1,83 @@
+{# Abrechnung → Konten → ein Kunde: Kontostand, Kontoauszug mit laufendem Saldo, Zahlung erfassen/stornieren. Nur Recht BILLING. #}
+{% extends 'modern/layout.html.twig' %}
+{% import 'modern/_pagehead.html.twig' as ph %}
+{% import 'modern/_icons.html.twig' as icon %}
+
+{% block title %}Konto {{ st.name }} – FlyRes{% endblock %}
+{% block pagehead %}{% endblock %}
+
+{% block content %}
+  {{ ph.tabs([{label: 'Konten', icon: 'euro', href: path('modern_ledger')},
+              {label: st.name, icon: 'user', active: true, href: path('modern_ledger_show', {konto: st.key})}]) }}
+
+  <style>
+    .lg-table td,.lg-table th{vertical-align:top;}
+    .lg-table td.num,.lg-table th.num{white-space:nowrap;}
+    .lg-plus{color:#17733f;} .lg-minus{color:#b42323;}
+    .lg-mut{color:var(--fr-mut);}
+    .lg-off td{color:var(--fr-mut);} .lg-off td.num{text-decoration:line-through;}
+    .lg-pill{display:inline-block;font-size:11px;font-weight:700;border-radius:20px;padding:2px 8px;background:#eef1f4;color:#566270;}
+    .lg-pill.probe{background:#fff0c7;color:#7a5d00;}
+    .lg-head{display:flex;gap:28px;flex-wrap:wrap;align-items:flex-end;margin:0 0 14px;}
+    .lg-head b{font-size:22px;display:block;}
+    .lg-pay{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:8px 14px;align-items:end;margin:0 0 18px;padding:12px 14px;border:1px solid var(--fr-line);border-radius:8px;}
+    .lg-pay label{display:block;font-size:12px;font-weight:700;color:var(--fr-mut);margin-bottom:3px;}
+    .lg-pay input,.lg-pay select{width:100%;box-sizing:border-box;}
+    .lg-cancel{display:none;margin-top:4px;} .lg-cancel.open{display:flex;gap:6px;}
+  </style>
+
+  <div class="fr-panel">
+    <div class="fr-pactions">
+      <a class="fr-btn" href="{{ path('modern_ledger') }}">{{ icon.ic('chevleft') }} Zur Übersicht</a>
+      <button class="fr-btn" type="submit" form="lg-pay">{{ icon.ic('plus') }} Zahlung erfassen</button>
+    </div>
+    <div class="fr-pbody">
+      {% include 'modern/billing/_messages.html.twig' with {errors: []} %}
+      <div class="lg-head">
+        <div><span class="lg-mut">Kontostand</span><b class="{{ st.balance > 0 ? 'lg-plus' : (st.balance < 0 ? 'lg-minus' : '') }}">{{ st.balance|number_format(2, ',', '.') }} €</b>
+          <span class="lg-mut">{{ st.balance > 0.005 ? 'Guthaben' : (st.balance < -0.005 ? 'offen' : 'ausgeglichen') }}</span></div>
+        {% if st.hasProbe %}<div><span class="lg-mut">mit Probe-Buchungen</span><b>{{ st.probeBalance|number_format(2, ',', '.') }} €</b><span class="lg-mut">gilt nicht</span></div>{% endif %}
+        <div class="lg-mut">{% if st.number %}Kundennummer {{ st.number }}{% endif %}{% if not st.accountId %} · Altkunde ohne FlyRes-Konto{% endif %}</div>
+      </div>
+
+      <form id="lg-pay" class="lg-pay" method="post" action="{{ path('modern_ledger_pay', {konto: st.key}) }}">
+        <div><label for="lg-d">Datum</label><input id="lg-d" type="date" name="datum" value="{{ today }}" max="{{ today }}" required></div>
+        <div><label for="lg-b">Betrag (€)</label><input id="lg-b" type="text" name="betrag" inputmode="decimal" placeholder="0,00" required></div>
+        <div><label for="lg-a">Zahlungsart</label><select id="lg-a" name="art">{% for k, l in methods %}<option value="{{ k }}">{{ l }}</option>{% endfor %}</select></div>
+        <div><label for="lg-r">für Rechnung (optional)</label><input id="lg-r" type="text" name="rechnung" maxlength="20" placeholder="z. B. 260123"></div>
+        <div style="grid-column:span 2;"><label for="lg-t">Text (optional)</label><input id="lg-t" type="text" name="text" maxlength="255" placeholder="z. B. Vorauszahlung"></div>
+      </form>
+      {% if probe %}<p class="lg-mut" style="margin:-10px 0 14px;">Probebetrieb: Zahlungen, die du hier erfasst, werden angezeigt, zählen aber nicht zum Kontostand und verschwinden beim Zurücksetzen des Probebetriebs.</p>{% endif %}
+
+      {% if st.entries %}
+      <div style="overflow-x:auto;">
+      <table class="fr-dtable lg-table">
+        <thead><tr><th>Datum</th><th>Vorgang</th><th>Beleg</th><th class="num">Betrag</th><th class="num">Saldo</th><th></th></tr></thead>
+        <tbody>
+        {% for e in st.entries|reverse %}
+          <tr class="{{ e.counts ? '' : 'lg-off' }}">
+            <td>{{ e.entry_date|date('d.m.Y') }}</td>
+            <td>{{ {rechnung: 'Rechnung', zahlung: 'Zahlung', vortrag: 'Vortrag', korrektur: 'Korrektur'}[e.kind] }}{% if e.method %} · {{ methods[e.method]|default(e.method) }}{% endif %}
+              {% if e.text %}<br><span class="lg-mut">{{ e.text }}</span>{% endif %}
+              {% if e.mode == 'probe' %} <span class="lg-pill probe">Probe – zählt nicht</span>{% endif %}
+              {% if e.cancelled_at %}<br><span class="lg-pill">storniert {{ e.cancelled_at|date('d.m.Y') }}: {{ e.cancel_reason }}</span>{% endif %}</td>
+            <td>{% if e.invoice_id %}<a href="{{ path('modern_invoice_show', {id: e.invoice_id}) }}">{{ e.reference }}</a>{% else %}<span class="lg-mut">{{ e.reference }}</span>{% endif %}</td>
+            <td class="num {{ e.amount > 0 ? 'lg-plus' : 'lg-minus' }}">{{ e.amount|number_format(2, ',', '.') }}</td>
+            <td class="num">{{ e.counts ? e.saldo|number_format(2, ',', '.') : '' }}</td>
+            <td>{% if e.source == 'flyres' and e.kind == 'zahlung' and not e.cancelled_at %}
+              <button class="fr-btn del" type="button" onclick="this.nextElementSibling.classList.toggle('open')">Stornieren</button>
+              <form class="lg-cancel" method="post" action="{{ path('modern_ledger_cancel', {konto: st.key, id: e.id}) }}">
+                <input type="text" name="grund" maxlength="255" placeholder="Grund" required aria-label="Grund für das Storno">
+                <button class="fr-btn del" type="submit">OK</button>
+              </form>{% endif %}</td>
+          </tr>
+        {% endfor %}
+        </tbody>
+      </table>
+      </div>
+      {% else %}
+        <p class="lg-mut">Auf diesem Konto gibt es noch keine Buchungen.</p>
+      {% endif %}
+    </div>
+  </div>
+{% endblock %}
