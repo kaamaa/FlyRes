@@ -1,0 +1,17 @@
+{#
+  Umschalter zwischen den beiden Teilen eines Kunden mit Login: „Login & Kontakt“ (Nutzerverwaltung) und
+  „Rechnungsdaten“ (Abrechnung → Kunden). Parameter: accountId, active ('login'|'rechnung').
+  Jeder Teil erscheint als Link nur, wenn man ihn öffnen darf.
+#}
+<nav class="fr-cswitch" aria-label="Kundendaten">
+  {% if active == 'login' %}<span class="on" aria-current="page">Login &amp; Kontakt</span>
+  {% elseif is_granted('ROLE_SYSTEM_ADMIN') %}<a href="{{ path('modern_user_edit', {id: accountId}) }}">Login &amp; Kontakt</a>{% endif %}
+  {% if active == 'rechnung' %}<span class="on" aria-current="page">Rechnungsdaten</span>
+  {% elseif is_granted('BILLING') %}<a href="{{ path('modern_billing', {tab: 'kunden', bearbeiten: accountId}) }}">Rechnungsdaten</a>{% endif %}
+</nav>
+<style>
+  .fr-cswitch{display:inline-flex;gap:4px;padding:4px;background:var(--fr-bg);border:1px solid var(--fr-line);border-radius:10px;margin:0 0 14px;}
+  .fr-cswitch a,.fr-cswitch span{padding:7px 14px;border-radius:8px;font-size:14px;text-decoration:none;color:var(--fr-mut);}
+  .fr-cswitch a:hover{background:#fff;color:var(--fr-blue);}
+  .fr-cswitch .on{background:#fff;color:var(--fr-blue-d);font-weight:600;box-shadow:0 1px 2px rgba(0,0,0,.08);}
+</style>

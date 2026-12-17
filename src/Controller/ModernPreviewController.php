@@ -1498,10 +1498,11 @@ class ModernPreviewController extends AbstractController
     // ==================================================================
 
     /** Eigenes Profil anzeigen. */
-    public function mydata(EntityManagerInterface $em, UserInterface $loggedin_user): Response
+    public function mydata(EntityManagerInterface $em, UserInterface $loggedin_user, \App\Security\Voter\BillingVoter $billingVoter): Response
     {
         $this->denyAccessUnlessGranted('ROLE_PILOT');
         $u = Users::GetUserObject($em, $loggedin_user->getClientid(), (int) $loggedin_user->getId());
+        $bil = $this->myBilling($em, $billingVoter, $loggedin_user);
 
         return $this->renderMyData([
             'firstname'       => (string) $u->getFirstname(),
@@ -1515,14 +1516,38 @@ class ModernPreviewController extends AbstractController
             'getlicencemails' => (int) $u->getGetlicencemails(),
             'geticsattachment' => (int) $u->getGeticsattachment(),
             'isAdmin' => Users::isAdmin($em, $u),
-        ], [], null);
+        ] + self::billingValues($bil), [], null, $bil);
+    }
+
+    /**
+     * Rechnungsdaten des angemeldeten Nutzers für „Meine Daten“ – nur wenn die Abrechnung des Vereins eingeschaltet ist
+     * und es schon Kundendaten gibt (Kundennummer vergibt der Verein).
+     */
+    private function myBilling(EntityManagerInterface $em, \App\Security\Voter\BillingVoter $voter, UserInterface $user): ?\App\Entity\Billing\AccountBilling
+    {
+        if (!$voter->isEnabled((int) $user->getClientid())) {
+            return null;
+        }
+        $b = $em->find(\App\Entity\Billing\AccountBilling::class, (int) $user->getId());
+
+        return $b && $b->getClientid() === (int) $user->getClientid() ? $b : null;
+    }
+
+    /** Formularwerte der selbst änderbaren Rechnungsanschrift (leer ohne Kundendaten). */
+    private static function billingValues(?\App\Entity\Billing\AccountBilling $b): array
+    {
+        return $b ? ['b_salutation' => (string) $b->getSalutation(), 'b_title' => (string) $b->getTitle(), 'b_company' => (string) $b->getCompany(),
+            'b_street' => (string) $b->getStreet(), 'b_zip' => (string) $b->getZip(), 'b_city' => (string) $b->getCity(),
+            'b_country' => (string) ($b->getCountry() ?? 'DE'), 'b_vat_id' => (string) $b->getVatId()] : [];
     }
 
     /** Eigenes Profil speichern. */
-    public function mydataSave(Request $request, EntityManagerInterface $em, UserInterface $loggedin_user, UserPasswordHasherInterface $hasher): Response
+    public function mydataSave(Request $request, EntityManagerInterface $em, UserInterface $loggedin_user, UserPasswordHasherInterface $hasher,
+        \App\Security\Voter\BillingVoter $billingVoter, \App\Service\AuditLogger $audit): Response
     {
         $this->denyAccessUnlessGranted('ROLE_PILOT');
         $u = Users::GetUserObject($em, $loggedin_user->getClientid(), (int) $loggedin_user->getId());
+        $bil = $this->myBilling($em, $billingVoter, $loggedin_user);
 
         $firstname = trim((string) $request->request->get('firstname', ''));
         $lastname  = trim((string) $request->request->get('lastname', ''));
@@ -1555,8 +1580,26 @@ class ModernPreviewController extends AbstractController
             'getbookingmails' => $bookmail, 'getlicencemails' => $licmail, 'geticsattachment' => $icsatt,
             'isAdmin' => Users::isAdmin($em, $u),
         ];
+        // Rechnungsanschrift (nur Anschrift – Kundennummer, Versandart, Rabatt usw. legt der Verein fest)
+        $addr = null;
+        if ($bil) {
+            $in = new \App\Billing\FormInput($request->request->all());
+            $addr = [
+                'salutation' => $in->text('b_salutation', 'Die Anrede', 30), 'title' => $in->text('b_title', 'Der Titel', 40),
+                'company' => $in->text('b_company', 'Die Firma', 128), 'street' => $in->text('b_street', 'Die Straße', 100),
+                'zip' => $in->text('b_zip', 'Die PLZ', 10), 'city' => $in->text('b_city', 'Der Ort', 60),
+                'country' => $in->text('b_country', 'Das Land', 10), 'vatId' => $in->text('b_vat_id', 'Die USt-IdNr.', 20),
+            ];
+            if ($addr['country'] !== null && !preg_match('/^[A-Za-z]{2}$/', $addr['country'])) {
+                $in->errors[] = 'Bitte gib das Land als Kürzel mit zwei Buchstaben an (z. B. DE).';
+            }
+            array_push($errors, ...$in->errors);
+            foreach (['salutation', 'title', 'company', 'street', 'zip', 'city', 'country', 'vat_id'] as $k) {
+                $values['b_' . $k] = trim((string) $request->request->get('b_' . $k, ''));
+            }
+        }
         if ($errors) {
-            return $this->renderMyData($values, $errors, null);
+            return $this->renderMyData($values, $errors, null, $bil);
         }
 
         $u->setFirstname($firstname);
@@ -1572,14 +1615,25 @@ class ModernPreviewController extends AbstractController
             $u->setPassword(Users::CreateNewPassword($loggedin_user, $hasher, $pass));
         }
         $em->persist($u);
+        if ($bil && $addr) {
+            $old = [$bil->getSalutation(), $bil->getTitle(), $bil->getCompany(), $bil->getStreet(), $bil->getZip(), $bil->getCity(), $bil->getCountry(), $bil->getVatId()];
+            $bil->setSalutation($addr['salutation'])->setTitle($addr['title'])->setCompany($addr['company'])->setStreet($addr['street'])
+                ->setZip($addr['zip'])->setCity($addr['city'])->setCountry($addr['country'] ?? 'DE')->setVatId($addr['vatId']);
+            $new = [$bil->getSalutation(), $bil->getTitle(), $bil->getCompany(), $bil->getStreet(), $bil->getZip(), $bil->getCity(), $bil->getCountry(), $bil->getVatId()];
+            if ($old !== $new) {
+                $bil->touchBy('kunde:' . $u->getUsername());
+                $audit->log('billing.customer.self_update', ['account' => (int) $u->getId()]);
+            }
+        }
         $em->flush();
 
-        return $this->renderMyData($values, [], 'Deine Daten wurden gespeichert.');
+        return $this->renderMyData($values, [], 'Deine Daten wurden gespeichert.', $bil);
     }
 
-    private function renderMyData(array $values, array $errors, ?string $ok): Response
+    /** Zeigt „Meine Daten“ (mit Rechnungsanschrift, wenn es Kundendaten gibt). */
+    private function renderMyData(array $values, array $errors, ?string $ok, ?\App\Entity\Billing\AccountBilling $bil = null): Response
     {
-        $response = $this->render('modern/mydata.html.twig', ['v' => $values, 'errors' => $errors, 'ok' => $ok]);
+        $response = $this->render('modern/mydata.html.twig', ['v' => $values, 'errors' => $errors, 'ok' => $ok, 'bil' => $bil]);
         $response->setExpires(new \DateTime());
 
         return $response;
@@ -2184,6 +2238,9 @@ class ModernPreviewController extends AbstractController
         $canManageGlobal = $this->isGranted('ROLE_GLOBAL_ADMIN');
         $allUsers = Users::GetAllUsers($em, $clientid);
         $invites  = $links->openInvites(array_map(fn ($u) => (int) $u['id'], $allUsers));
+        // Konten mit Rechnungsdaten (nur mit Abrechnungsrecht relevant): ohne → Markierung „Rechnungsdaten fehlen“
+        $billed = $this->isGranted('BILLING') ? array_flip(array_map('intval', $em->getConnection()->fetchFirstColumn(
+            'SELECT account_id FROM fres_account_billing WHERE clientid = ?', [$clientid]))) : null;
         foreach ($allUsers as $u) {
             $name = trim(($u['firstname'] ?? '') . ' ' . ($u['lastname'] ?? ''));
             $roleStrings = $u['roles'];
@@ -2203,6 +2260,7 @@ class ModernPreviewController extends AbstractController
                 // Konten mit hoeheren Rechten (Global-Admin) nur fuer Global-Admins bearbeitbar
                 'manageable' => $canManageGlobal || !in_array('ROLE_GLOBAL_ADMIN', $roleStrings, true),
                 'inviteOpen' => isset($invites[(int) $u['id']]),
+                'noBilling'  => $billed !== null && !isset($billed[(int) $u['id']]),
             ];
         }
 
@@ -2488,6 +2546,13 @@ class ModernPreviewController extends AbstractController
             $this->addFlash('ok', sprintf('%s ist gespeichert, das Passwort ist gesetzt.', $name));
         } else {
             $this->addFlash('ok', sprintf('%s ist gespeichert.', $name));
+        }
+
+        // Neuer Kunde mit Login: gleich weiter zu seinen Rechnungsdaten (sofern Abrechnungsrecht)
+        if ($isNew && $this->isGranted('BILLING')) {
+            $this->addFlash('billing', sprintf('Jetzt noch die Rechnungsdaten von %s ergänzen.', $name));
+
+            return $this->redirectToRoute('modern_billing', ['tab' => 'kunden', 'bearbeiten' => $u->getId()]);
         }
 
         return $this->redirectToRoute('modern_users');

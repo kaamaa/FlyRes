@@ -909,7 +909,7 @@
       {% if showForm %}
         {# Werte: fehlgeschlagenes Speichern > gespeicherter Stand > Vorgaben #}
         {% set cur = (p and p.customer_number is defined) ? p : {
-          customer_number: bil ? bil.customerNumber : (acc ? '' : nextNumber),
+          customer_number: bil ? bil.customerNumber : nextNumber,
           access_type: bil ? bil.accessType : (acc ? 'pilot' : 'keiner'),
           firstname: acc ? acc.firstname : '', lastname: acc ? acc.lastname : '', email: acc ? acc.email : '',
           salutation: bil ? bil.salutation : '', title: bil ? bil.title : '', company: bil ? bil.company : '',
@@ -921,6 +921,7 @@
         } %}
         <form id="bill_customer" class="fr-form wide" method="post" action="{{ path('modern_billing_customer_save') }}" style="margin-bottom:18px;">
           <input type="hidden" name="account_id" value="{{ acc ? acc.id : 0 }}">
+          {% if acc and not nameEditable %}{% include 'modern/_customer_switch.html.twig' with {accountId: acc.id, active: 'rechnung'} %}{% endif %}
           <div class="fr-formsec">{{ acc ? 'Kunde bearbeiten' : 'Neuer Kunde ohne Login' }}</div>
           <div class="fr-card">
             <div class="fr-f4">
@@ -948,6 +949,9 @@
           </div>
 
           <div class="fr-formsec">Rechnungsanschrift</div>
+          {% if bil and bil.updatedBy and bil.updatedBy starts with 'kunde:' %}
+            <div class="fr-hint" style="margin:-4px 0 8px;">Zuletzt vom Kunden selbst geändert (Meine Daten) am {{ bil.updatedAt|date('d.m.Y H:i') }}.</div>
+          {% endif %}
           <div class="fr-card">
             <div class="fr-f4">
               <div class="fr-frow"><label>Anrede</label><div class="fr-ctrl"><input type="text" name="salutation" maxlength="30" list="cust_salut" value="{{ cur.salutation|default('') }}"></div>

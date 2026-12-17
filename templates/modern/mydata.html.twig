@@ -96,6 +96,29 @@
     </label>
   </div>
 
+  {% if bil %}
+  <div class="fr-formsec">Rechnungsanschrift</div>
+  <div class="fr-card">
+    <p class="fr-hint" style="margin:0 0 10px;">Kundennummer <b>{{ bil.customerNumber ?? '–' }}</b> · Rechnungen bekommst du
+      {{ bil.invoiceByMail ? 'per Mail an ' ~ v.email : 'per Post' }}. Die Versandart legt der Verein fest.
+      Eine neue Anschrift gilt ab der nächsten Rechnung.</p>
+    <div class="fr-f2">
+      <div class="fr-frow"><label>Anrede</label><div class="fr-ctrl"><input type="text" name="b_salutation" maxlength="30" value="{{ v.b_salutation }}" placeholder="z. B. Herr, Frau"></div></div>
+      <div class="fr-frow"><label>Titel</label><div class="fr-ctrl"><input type="text" name="b_title" maxlength="40" value="{{ v.b_title }}"></div></div>
+    </div>
+    <div class="fr-frow"><label>Firma / abweichender Rechnungsempfänger</label><div class="fr-ctrl"><input type="text" name="b_company" maxlength="128" value="{{ v.b_company }}" placeholder="nur wenn die Rechnung an eine Firma gehen soll"></div></div>
+    <div class="fr-frow"><label>Straße und Hausnummer</label><div class="fr-ctrl"><input type="text" name="b_street" maxlength="100" value="{{ v.b_street }}" autocomplete="street-address"></div></div>
+    <div class="fr-f2">
+      <div class="fr-frow"><label>PLZ</label><div class="fr-ctrl"><input type="text" name="b_zip" maxlength="10" value="{{ v.b_zip }}" autocomplete="postal-code"></div></div>
+      <div class="fr-frow"><label>Ort</label><div class="fr-ctrl"><input type="text" name="b_city" maxlength="60" value="{{ v.b_city }}" autocomplete="address-level2"></div></div>
+    </div>
+    <div class="fr-f2">
+      <div class="fr-frow"><label>Land (Kürzel)</label><div class="fr-ctrl"><input type="text" name="b_country" maxlength="2" value="{{ v.b_country }}" placeholder="DE"></div></div>
+      <div class="fr-frow"><label>USt-IdNr. (nur Firmen)</label><div class="fr-ctrl"><input type="text" name="b_vat_id" maxlength="20" value="{{ v.b_vat_id }}"></div></div>
+    </div>
+  </div>
+  {% endif %}
+
   <div class="fr-formsec">Passwort ändern</div>
   <div class="fr-card">
     <div class="fr-frow">
