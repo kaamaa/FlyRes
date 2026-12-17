@@ -1,0 +1,104 @@
+{#
+  Rechnungs-PDF (dompdf), Aufbau 1:1 wie die Altsystem-Rechnung (Vorlage Rechnung.lst; Maße in mm, Seite A4).
+  Seitenränder: oben 35, rechts 22,9, unten 38, links 29,6 – die Tabelle beginnt auf Seite 1 bei 131 mm (Abstandhalter)
+  und läuft auf Folgeseiten oben weiter. Absolute Lagen = Vorlage minus Rand. Gerendert von src/Billing/InvoicePdf.php.
+#}
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<style>
+  @font-face { font-family: 'Liberation Sans'; font-weight: normal; src: url('{{ fontDir }}/LiberationSans-Regular.ttf') format('truetype'); }
+  @font-face { font-family: 'Liberation Sans'; font-weight: bold; src: url('{{ fontDir }}/LiberationSans-Bold.ttf') format('truetype'); }
+  @page { size: A4 portrait; margin: 35mm 22.9mm 38mm 29.6mm; }
+  body { margin: 0; font-family: 'Liberation Sans', sans-serif; font-size: 10pt; color: #000; }
+  .bg { position: fixed; top: -35mm; left: -29.6mm; width: 207.4mm; height: 297mm; z-index: -10; }
+  .wm { position: fixed; top: 125mm; left: -25mm; width: 210mm; text-align: center; white-space: nowrap; font-size: 40pt; font-weight: bold;
+        color: #c0392b; opacity: 0.20; transform: rotate(-35deg); z-index: -5; }
+  .abs { position: absolute; }
+  .b { font-weight: bold; }
+  .box { position: absolute; left: 114.8mm; top: 54.6mm; width: 42.9mm; height: 25.2mm; border: 0.25mm solid #000; }
+  .lab { position: absolute; left: 117.1mm; width: 16mm; font-weight: bold; }
+  .val { position: absolute; left: 133.6mm; width: 19.8mm; text-align: right; font-weight: bold; }
+  .spacer { height: 96mm; }
+  table.pos { width: 157.5mm; border-collapse: collapse; }
+  table.pos th { font-size: 10pt; font-weight: normal; border: 0.2mm solid #000; padding: 0.5mm 1mm; text-align: left; }
+  table.pos td { font-size: 9pt; line-height: 1.12; padding: 0.4mm 1mm 0.2mm 1mm; vertical-align: top; }
+  .r { text-align: right !important; } .c { text-align: center !important; }
+  table.sum { width: 157.3mm; border-collapse: collapse; margin-top: 1mm; border-top: 0.25mm solid #000; page-break-inside: avoid; }
+  table.sum td { font-size: 9pt; line-height: 1.15; padding: 0.3mm 1mm 0 1mm; }
+  table.sum tr.first td { padding-top: 4mm; }
+  .big { font-size: 12pt !important; font-weight: bold; }
+  .info { font-size: 9pt; line-height: 1.15; margin-top: 1mm; page-break-inside: avoid; }
+  .foot { border: 0.25mm solid #000; min-height: 8mm; width: 155.3mm; padding: 1mm; font-size: 9pt; margin-top: 1.5mm; page-break-inside: avoid; }
+  .sender { position: absolute; left: -4.9mm; top: 9mm; font-size: 7pt; font-weight: bold; }
+  .pfoot { position: fixed; bottom: -30mm; left: -12mm; width: 180mm; font-size: 7pt; border-top: 0.2mm solid #000; padding-top: 1mm; }
+</style>
+</head>
+<body>
+  {% if letterhead %}<img class="bg" src="{{ letterhead }}" alt="">{% endif %}
+  {% if watermark %}<div class="wm">{{ watermark }}</div>{% endif %}
+  {% if not letterhead %}
+    <div class="sender">{{ s.senderName }}, {{ s.senderStreet }}&nbsp; {{ s.senderZip }} {{ s.senderCity }}</div>
+    <div class="pfoot">{{ s.senderName }} · {{ s.senderStreet }} · {{ s.senderZip }} {{ s.senderCity }}{% if s.senderPhone %} · Tel. {{ s.senderPhone }}{% endif %}{% if s.senderEmail %} · {{ s.senderEmail }}{% endif %}</div>
+  {% endif %}
+
+  {# Anschrift (Vorlage: Anrede 24,7/51,2 – Block 24,7/55,7, 74,6 breit) #}
+  <div class="abs" style="left:-4.9mm; top:16.2mm; width:39.5mm;">{{ inv.salutation }}</div>
+  <div class="abs" style="left:-4.9mm; top:20.7mm; width:74.6mm; line-height:1.2;">
+    {{ inv.name1 }}<br>
+    {% if inv.name2 %}{{ inv.name2 }}<br>{% endif %}
+    {% if inv.attention %}{{ inv.attention }}<br>{% endif %}
+    {{ inv.street }}<br><br>
+    {%- set c = (inv.country ?? '')|upper -%}
+    {{ c == '' or c == 'DE' or c == 'D' ? 'D ' : c ~ ' ' }}{{ inv.zip }} {{ inv.city }}
+  </div>
+
+  {# Infokasten (Vorlage: Rechteck 144,4/89,6, 42,9 × 25,2) #}
+  <div class="box"></div>
+  <div class="abs b" style="left:117.1mm; top:56.1mm; width:40.2mm;">{{ typeLabel }}</div>
+  <div class="lab" style="top:62.5mm;">Datum: </div><div class="val" style="top:62.5mm;">{{ inv.invoice_date|date('d.m.Y') }}</div>
+  <div class="lab" style="top:67.5mm;">Nummer: </div><div class="val" style="top:67.5mm;">{{ inv.number ?? 'Entwurf' }}</div>
+  <div class="lab" style="top:72.5mm;">Kunde: </div><div class="val" style="top:72.5mm;">{{ inv.legacy_customer_number ?: inv.account_id }}</div>
+
+  <div class="spacer"></div>
+
+  {# Positionen (Spalten aus der Vorlage: 12 / 10 / 58,8 / 16 / 18 / 20,5 / 12,5 / 9,7 mm) #}
+  <table class="pos">
+    <thead><tr>
+      <th class="r" style="width:10mm">Menge</th><th style="width:8mm">Einh.</th><th style="width:56.8mm">Bezeichnung</th><th class="c" style="width:14mm">{{ hasDiscount ? 'Rabatt' : '' }}</th>
+      <th class="r" style="width:16mm">Einzelpreis</th><th class="r" style="width:18.5mm">Netto</th><th style="width:10.5mm">Mwst%</th><th style="width:7.7mm">Währ.</th>
+    </tr></thead>
+    <tbody>
+    {% for l in lines %}
+      {% set q = l.quantity + 0 %}
+      <tr>
+        <td class="r">{{ q == 0 ? '' : q|number_format(2, ',', '') }}</td>
+        <td>{{ l.unit }}</td>
+        <td>{{ l.text1 }}{% if l.text2 %} {{ l.text2 }}{% endif %}</td>
+        <td class="c">{{ hasDiscount and q != 0 and l.discount_pct > 0 ? (l.discount_pct + 0)|number_format(2, ',', '') ~ ' %' : '' }}</td>
+        <td class="r">{{ q == 0 ? '' : (l.unit_price + 0)|number_format(2, ',', '') }}</td>
+        <td class="r">{{ q == 0 ? '' : (l.net + 0)|number_format(2, ',', '') }}</td>
+        <td>{{ q == 0 ? '' : (l.vat_rate + 0)|number_format(0) ~ '%' }}</td>
+        <td>EUR</td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+
+  {# Summen (Vorlage: Leerraum 71,3 | Text 30 | Betrag 33 | Satz 9 | Währung 13) #}
+  <table class="sum">
+    <tr class="first"><td style="width:69.3mm"></td><td style="width:28mm">Nettosumme</td><td class="r" style="width:31mm">{{ net|number_format(2, ',', '') }}</td><td style="width:7mm"></td><td class="r" style="width:11mm">EUR</td></tr>
+    {% for g in vatGroups %}
+      <tr><td></td><td>Mehrwertsteuer</td><td class="r">{{ g.tax|number_format(2, ',', '') }}</td><td class="r">{{ g.rate|number_format(0) }}%</td><td class="r">EUR</td></tr>
+    {% endfor %}
+    <tr><td></td><td>Bruttobetrag</td><td class="r big">{{ gross|number_format(2, ',', '') }}</td><td></td><td class="r">EUR</td></tr>
+  </table>
+
+  <div class="info">
+    {% if s.bankName or s.iban %}Bank: {{ s.bankName }}{% if s.iban %}, IBAN: {{ s.iban|split('')|batch(4)|map(b => b|join)|join(' ') }}{% endif %}{% if s.bic %}, BIC: {{ s.bic }}{% endif %}<br>{% endif %}
+    {% if s.taxNumber %}Steuernummer: {{ s.taxNumber }}{% endif %}{% if s.taxNumber and s.vatId %} / {% endif %}{% if s.vatId %}USt-IdNr.: {{ s.vatId }}{% endif %}
+  </div>
+  <div class="foot">{{ (inv.footer_text ?? s.footerText ?? '')|nl2br }}</div>
+</body>
+</html>

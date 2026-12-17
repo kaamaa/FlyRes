@@ -48,6 +48,10 @@
       {% if not settings.enabled %}
         <div class="fr-msg err" style="margin:0 0 14px;">Die Abrechnung ist noch nicht eingeschaltet. Du findest den Schalter unter Stammdaten → Einstellungen.</div>
       {% endif %}
+      {% if settings.enabled and missing %}
+        <div class="fr-msg err" style="margin:0 0 14px;">Zum Abschließen fehlen in den Einstellungen noch: <b>{{ missing|join(', ') }}</b>.
+          Diese Angaben braucht die E-Rechnung. <a href="{{ path('modern_billing', {tab: 'einstellungen'}) }}">Zu den Einstellungen</a></div>
+      {% endif %}
       {% if settings.probe %}
         <div class="fr-msg rl-probe" style="margin:0 0 14px;">
           <b>Probebetrieb.</b> Was du hier erstellst, gilt nicht: Probe-Nummern mit „P-“, Mails nur an
@@ -92,7 +96,7 @@
       <div class="fr-formsec">Offene Entwürfe</div>
       {% if drafts %}
         <table class="fr-dtable rl-table">
-          <thead><tr><th>Empfänger</th><th class="rl-num">Flüge</th><th class="rl-num">netto</th><th class="rl-num">brutto</th><th>Lauf</th><th></th></tr></thead>
+          <thead><tr><th>Empfänger</th><th class="rl-num">Flüge</th><th class="rl-num">netto</th><th class="rl-num">brutto</th><th>Lauf</th><th></th><th></th></tr></thead>
           <tbody>
           {% for d in drafts %}
             <tr>
@@ -102,6 +106,14 @@
               <td class="rl-num">{{ d.net_total|number_format(2, ',', '.') }} €</td>
               <td class="rl-num">{{ d.gross_total|number_format(2, ',', '.') }} €</td>
               <td class="rl-mut">{{ d.run_id ? '#' ~ d.run_id : 'einzeln' }}</td>
+              <td>
+                <a class="fr-btn" href="{{ path('modern_invoice_preview', {id: d.id}) }}" target="_blank" rel="noopener">{{ icon.ic('file') }} Vorschau</a>
+                {% if not missing %}
+                <form class="rl-inline" method="post" action="{{ path('modern_billing_draft_close', {id: d.id}) }}">
+                  <button class="fr-btn" type="submit">{{ icon.ic('edit') }} Abschließen</button>
+                </form>
+                {% endif %}
+              </td>
               <td>
                 <form class="rl-inline" method="post" action="{{ path('modern_billing_draft_delete', {id: d.id}) }}" onsubmit="return confirm('Diesen Entwurf löschen? Seine Flüge werden wieder offen.');">
                   <button class="fr-btn del" type="submit">{{ icon.ic('trash') }} Löschen</button>
@@ -129,6 +141,12 @@
               <td class="rl-num">{{ r.closed ?? 0 }}</td>
               <td class="rl-num">{{ r.gross|number_format(2, ',', '.') }} €</td>
               <td>
+                {% if r.drafts and not missing %}
+                  <form class="rl-inline" method="post" action="{{ path('modern_billing_run_close', {id: r.id}) }}"
+                        onsubmit="return confirm('Alle {{ r.drafts }} Entwürfe von Lauf #{{ r.id }} abschließen?{{ r.mode == 'probe' ? ' (Probebetrieb – gilt nicht, Mails nur an die Test-Adresse)' : '' }}');">
+                    <button class="fr-btn" type="submit">{{ icon.ic('edit') }} Alle abschließen</button>
+                  </form>
+                {% endif %}
                 {% if r.mode == 'probe' or not r.closed %}
                   <form class="rl-inline" method="post" action="{{ path('modern_billing_run_undo', {id: r.id}) }}"
                         onsubmit="return confirm('Lauf #{{ r.id }} rückgängig machen? Seine {{ r.n }} Belege werden entfernt, die Flüge wieder offen.');">

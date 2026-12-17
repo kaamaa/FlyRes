@@ -156,7 +156,117 @@ final class BillingRunTest extends DatabaseTestCase
         self::assertSame(403, $this->post('/web/abrechnung/entwurf/' . $id . '/loeschen'));
     }
 
+    /** Abschließen im Probebetrieb: P-Nummer, Flug abgerechnet, PDF mit eingebetteter XML und XML im Ordner probe/, Mail nur an die Test-Adresse. */
+    public function testCloseProbeAndReset(): void
+    {
+        $conn = $this->em->getConnection();
+        $this->post('/web/abrechnung/lauf/anlegen', ['stichtag' => '2026-11-30', 'konten' => [$this->pilot->getId()]]);
+        $id = (int) $conn->fetchOne("SELECT id FROM fres_invoice WHERE source = 'flyres'");
+
+        // Ohne Absenderdaten: kein Abschluss, Hinweis auf der Laufseite
+        $this->get('/web/abrechnung/lauf');
+        self::assertStringContainsString('Zum Abschließen fehlen in den Einstellungen noch', $this->content());
+        $this->post('/web/abrechnung/entwurf/' . $id . '/abschliessen');
+        $this->client->followRedirect();
+        self::assertStringContainsString('In den Einstellungen fehlt noch: Name, Straße', $this->content());
+
+        $this->completeSettings();
+        self::assertSame(200, $this->get('/web/abrechnung/rechnungen/' . $id . '/vorschau'));
+        self::assertSame('application/pdf', $this->client->getResponse()->headers->get('Content-Type'));
+
+        // Anschrift des Kunden fehlt noch → Meldung; dann ergänzen
+        $this->post('/web/abrechnung/entwurf/' . $id . '/abschliessen');
+        $this->client->followRedirect();
+        self::assertStringContainsString('Beim Kunden fehlt die Anschrift', $this->content());
+        $conn->executeStatement('UPDATE fres_account_billing SET street = ?, zip = ?, city = ? WHERE account_id = ?', ['Hauptstr. 1', '67547', 'Worms', $this->pilot->getId()]);
+
+        self::assertSame(302, $this->post('/web/abrechnung/entwurf/' . $id . '/abschliessen'));
+        self::assertEmailCount(1);
+        $mail = self::getMailerMessage();
+        self::assertSame('test@example.com', $mail->getTo()[0]->getAddress());
+        self::assertStringStartsWith('[PROBE] Rechnung P-' . date('y') . '0001', $mail->getSubject());
+        self::assertCount(2, $mail->getAttachments());
+
+        $inv = $conn->fetchAssociative('SELECT * FROM fres_invoice WHERE id = ?', [$id]);
+        self::assertSame(['P-' . date('y') . '0001', 'abgeschlossen', 'probe', 'Worms'], [$inv['number'], $inv['status'], $inv['mode'], $inv['city']]);
+        self::assertStringStartsWith('probe/' . $this->tenant->getId() . '/' . date('Y') . '/RP-', $inv['pdf_path']);
+        self::assertSame(Flight::STATUS_BILLED, $this->flight()->getStatus());
+        $pdf = stream_get_contents(static::getContainer()->get(\App\Billing\InvoiceArchive::class)->readStream($inv['pdf_path']));
+        self::assertStringStartsWith('%PDF', $pdf);
+        self::assertStringContainsString('xrechnung.xml', $pdf, 'E-Rechnung eingebettet');
+        $xml = stream_get_contents(static::getContainer()->get(\App\Billing\InvoiceArchive::class)->readStream($inv['xml_path']));
+        self::assertStringContainsString('xrechnung_3.0', $xml);
+        self::assertStringContainsString('<ram:ChargeAmount>2.00000</ram:ChargeAmount>', $xml);
+        self::assertStringContainsString('<ram:GrandTotalAmount>172.55</ram:GrandTotalAmount>', $xml);
+
+        // Probe-Dateien zählen nicht zum Archiv
+        $check = static::getContainer()->get(\App\Billing\InvoiceArchiveCheck::class)->run();
+        self::assertSame([[], []], [$check['problems'], $check['unknown']]);
+
+        // In der Belegliste mit Kennzeichen, Ansicht mit PDF-Link
+        $this->get('/web/abrechnung/rechnungen');
+        self::assertStringContainsString('P-' . date('y') . '0001', $this->content());
+        self::assertStringContainsString('Probebetrieb – gilt nicht', $this->content());
+        self::assertSame(200, $this->get('/web/abrechnung/rechnungen/' . $id . '/pdf'));
+
+        // Zurücksetzen: Beleg, Dateien, Zähler weg; Flug wieder geprüft und frei
+        $this->post('/web/abrechnung/probe/zuruecksetzen');
+        self::assertSame(0, (int) $conn->fetchOne("SELECT COUNT(*) FROM fres_invoice WHERE source = 'flyres'"));
+        self::assertSame([Flight::STATUS_CHECKED, null], [$this->flight()->getStatus(), $this->flight()->getInvoiceId()]);
+        $files = array_keys(static::getContainer()->get(\App\Billing\InvoiceArchive::class)->listFiles());
+        self::assertSame([], array_values(array_filter($files, static fn ($p) => str_starts_with($p, 'probe/'))));
+    }
+
+    /** Lauf komplett abschließen; das Archiv löscht nur unter probe/. */
+    public function testCloseRunAndArchiveGuard(): void
+    {
+        $this->completeSettings();
+        $this->em->getConnection()->executeStatement('UPDATE fres_account_billing SET street = ?, zip = ?, city = ? WHERE account_id = ?', ['Hauptstr. 1', '67547', 'Worms', $this->pilot->getId()]);
+        $this->post('/web/abrechnung/lauf/anlegen', ['stichtag' => '2026-11-30', 'konten' => [$this->pilot->getId()]]);
+        $run = (int) $this->em->getConnection()->fetchOne('SELECT id FROM fres_billing_run');
+        $this->post('/web/abrechnung/lauf/' . $run . '/abschliessen');
+        $this->client->followRedirect();
+        self::assertStringContainsString('1 Belege abgeschlossen, 1 Probe-Mails an die Test-Adresse', $this->content());
+
+        $this->expectException(\LogicException::class);
+        static::getContainer()->get(\App\Billing\InvoiceArchive::class)->discardProbe($this->tenant->getId() . '/2026/R260001.pdf');
+    }
+
+    /** Briefpapier: falsches Format abgelehnt, A4-Bild gespeichert, angezeigt und entfernt. */
+    public function testLetterhead(): void
+    {
+        $make = function (int $w, int $h): string {
+            $f = tempnam(sys_get_temp_dir(), 'bp') . '.jpg';
+            imagejpeg(imagecreatetruecolor($w, $h), $f);
+
+            return $f;
+        };
+        $upload = fn (string $f) => $this->client->request('POST', '/web/abrechnung/briefpapier', [], [
+            'briefpapier' => new \Symfony\Component\HttpFoundation\File\UploadedFile($f, 'bp.jpg', 'image/jpeg', null, true)], ['HTTP_ORIGIN' => 'http://localhost']);
+
+        $upload($make(1500, 1000));
+        $this->client->followRedirect();
+        self::assertStringContainsString('ganze A4-Seite im Hochformat', $this->content());
+        $upload($make(1240, 1754));
+        $this->client->followRedirect();
+        self::assertStringContainsString('Briefpapier gespeichert', $this->content());
+        self::assertSame(200, $this->get('/web/abrechnung/briefpapier/bild'));
+        $this->post('/web/abrechnung/briefpapier', ['entfernen' => '1']);
+        self::assertSame(404, $this->get('/web/abrechnung/briefpapier/bild'));
+    }
+
     // ------------------------------------------------------------------ Helfer
+
+    /** Trägt alle Absenderangaben ein, die die E-Rechnung braucht. */
+    private function completeSettings(): void
+    {
+        $this->em->clear();
+        $s = $this->em->find(ClientBilling::class, $this->tenant->getId());
+        $s->setSenderName('Testverein e. V.')->setSenderStreet('Am Flugplatz 1')->setSenderZip('67547')->setSenderCity('Worms')
+          ->setSenderPhone('06241 1234')->setSenderEmail('info@example.com')->setContactName('Frau Muster')
+          ->setVatId('DE123456789')->setIban('DE02120300000000202051')->setBic('BYLADEM1001');
+        $this->em->flush();
+    }
 
     /** Der Testflug, frisch aus der Datenbank. */
     private function flight(): Flight

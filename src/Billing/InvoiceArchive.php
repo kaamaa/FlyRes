@@ -64,6 +64,22 @@ final class InvoiceArchive
         return ['path' => $path, 'sha256' => $sha, 'bytes' => $bytes];
     }
 
+    /** Ordner für Dateien aus dem Probebetrieb (nicht Teil des Archivs, löschbar). */
+    public const PROBE_DIR = 'probe/';
+
+    /**
+     * Löscht eine Datei aus dem Probebetrieb. Alles außerhalb von probe/ ist echtes Archiv und wird nie gelöscht.
+     */
+    public function discardProbe(string $path): void
+    {
+        if (!str_starts_with($path, self::PROBE_DIR) || str_contains($path, '..')) {
+            throw new \LogicException("Rechnungsarchiv: {$path} ist kein Probe-Beleg und wird nicht gelöscht.");
+        }
+        if ($this->storage->fileExists($path)) {
+            $this->storage->delete($path);
+        }
+    }
+
     /** Liefert einen Lese-Stream der Datei (für den Download). */
     public function readStream(string $path)
     {

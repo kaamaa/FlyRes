@@ -29,6 +29,8 @@ parameters:
     app.backup_dir: '%kernel.project_dir%/var/backups'
     # Rechnungsarchiv (PDF/XML der Belege), Flysystem-Ablage invoices.storage (config/packages/flysystem.yaml).
     app.invoice_dir: '%kernel.project_dir%/var/invoices'
+    # Briefpapier der Rechnungen je Mandant (src/Billing/Letterhead.php)
+    app.billing_asset_dir: '%kernel.project_dir%/var/billing'
 
 services:
     # default configuration for services in *this* file
@@ -91,7 +93,13 @@ services:
         arguments:
             $logger: '@monolog.logger.audit'
 
+    # Briefpapier der Rechnungen je Mandant
+    App\Billing\Letterhead:
+        arguments:
+            $dir: '%app.billing_asset_dir%'
+
 when@test:
     parameters:
         # Tests legen ihre Backups getrennt ab und raeumen sie selbst weg
         app.backup_dir: '%kernel.project_dir%/var/backups-test'
+        app.billing_asset_dir: '%kernel.cache_dir%/billing'

@@ -119,7 +119,15 @@ Gegenbeleg Art **T** mit eigener Nummer, allen Positionen negativ, Verweis auf d
 2. Abrechnungslauf + Entwürfe (ohne PDF) + Rückgängig. — **lokal fertig** (2026-12-17): Seite Abrechnung → Abrechnungslauf,
    Entwürfe je Kunde (Sammelrechnung) bzw. je Flugtag, Positionen F1/FT/LD mit Texten wie im Altsystem, Rabatt-Spalte in F1;
    Entwurf löschen, Lauf rückgängig, Probebetrieb zurücksetzen. Flüge im Entwurf bleiben „geprüft“ und gesperrt.
-3. Abschließen mit PDF/ZUGFeRD, Archiv, Mail an Test-Adresse.
+3. Abschließen mit PDF/ZUGFeRD, Archiv, Mail an Test-Adresse. — **lokal fertig** (2026-12-17):
+   - PDF (dompdf) mit Maßen aus der Altsystem-Vorlage `Rechnung.lst`, Briefpapier als ganzseitiges Bild je Mandant
+     (Einstellungen → Briefpapier, Datei `var/billing/<Mandant>/briefpapier.jpg`), Schrift Liberation Sans (maßgleich
+     zu Arial, eingebettet, `resources/fonts/`), Wasserzeichen ENTWURF (Vorschau) bzw. PROBE.
+   - E-Rechnung XRechnung 3.0 CII (horstoeko/zugferd), getrennt als XML und im PDF eingebettet (PDF/A-3);
+     Einzelpreise mit 5 Stellen. Lokale Prüfung XSD + Bibliotheksregeln ohne Befund; KoSIT-Prüfung folgt in Schritt 5.
+   - Neue Einstellung „Ansprechpartner" (`sql/2026-12-rechnungen-abschluss.sql`); Abschließen verlangt Name, Anschrift,
+     Telefon, Mail, Ansprechpartner, IBAN, USt-IdNr./Steuernummer und beim Kunden Name/PLZ/Ort.
+   - Probe-Dateien unter `probe/` im Rechnungsarchiv, beim Zurücksetzen gelöscht; das Archiv löscht nur dort.
 4. Einzelrechnung + Artikel-Positionen.
 5. Storno (für später Echtbetrieb), Feinschliff, Validator-Prüfung.
 

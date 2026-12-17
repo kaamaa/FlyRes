@@ -119,6 +119,10 @@
             <div class="fr-frow"><label>Mail-Adresse</label><div class="fr-ctrl"><input type="email" name="sender_email" maxlength="254" value="{{ p.sender_email ?? s.senderEmail }}"></div></div>
           </div>
           <div class="fr-f2">
+            <div class="fr-frow"><label>Ansprechpartner</label><div class="fr-ctrl"><input type="text" name="contact_name" maxlength="80" value="{{ p.contact_name ?? s.contactName }}" placeholder="z. B. Frau Muster"></div>
+              <small class="fr-hint">Pflicht in der E-Rechnung, zusammen mit Telefon und Mail-Adresse.</small></div>
+          </div>
+          <div class="fr-f2">
             <div class="fr-frow"><label>USt-IdNr.</label><div class="fr-ctrl"><input type="text" name="vat_id" maxlength="20" value="{{ p.vat_id ?? s.vatId }}"></div></div>
             <div class="fr-frow"><label>Steuernummer</label><div class="fr-ctrl"><input type="text" name="tax_number" maxlength="30" value="{{ p.tax_number ?? s.taxNumber }}"></div></div>
           </div>
@@ -148,6 +152,24 @@
           <p class="fr-hint" style="margin-top:10px;">Zuletzt geändert {{ (s.updatedAt ?? s.createdAt)|date('d.m.Y H:i') }} von {{ s.updatedBy ?? s.createdBy }}</p>
         {% endif %}
       </form>
+
+      <div class="fr-form wide" style="margin-top:18px;">
+        <div class="fr-formsec">Briefpapier</div>
+        <div class="fr-card">
+          {% if hasLetterhead %}
+            <p style="margin:0 0 10px;">Hinterlegt: <a href="{{ path('modern_billing_letterhead_image') }}" target="_blank" rel="noopener">Briefpapier ansehen</a>.
+              Es liegt auf jeder Rechnungsseite ganz hinten, wie im Altsystem.</p>
+          {% else %}
+            <p style="margin:0 0 10px;">Noch kein Briefpapier – Rechnungen zeigen dann Absender und Fußzeile aus den Angaben oben.</p>
+          {% endif %}
+          <form method="post" action="{{ path('modern_billing_letterhead_save') }}" enctype="multipart/form-data" style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;">
+            <input type="file" name="briefpapier" accept="image/jpeg,image/png">
+            <button class="fr-btn" type="submit">{{ icon.ic('download') }} Hochladen</button>
+            {% if hasLetterhead %}<button class="fr-btn del" type="submit" name="entfernen" value="1" formnovalidate>{{ icon.ic('trash') }} Entfernen</button>{% endif %}
+          </form>
+          <small class="fr-hint">Ganze A4-Seite als JPEG oder PNG im Hochformat, am besten 2480 × 3508 Pixel (300 dpi), mit Logo, Absenderzeile und Fußzeile. Höchstens 8 MB.</small>
+        </div>
+      </div>
     </div>
 
   {# ================================================================ Preisgruppen #}

@@ -53,6 +53,9 @@ class ClientBilling
     #[ORM\Column(name: 'sender_phone', type: 'string', length: 40, nullable: true)]
     private ?string $senderPhone = null;
 
+    #[ORM\Column(name: 'contact_name', type: 'string', length: 80, nullable: true)]
+    private ?string $contactName = null;
+
     #[ORM\Column(name: 'vat_id', type: 'string', length: 20, nullable: true)]
     private ?string $vatId = null;
 
@@ -144,6 +147,10 @@ class ClientBilling
     public function getSenderPhone(): ?string { return $this->senderPhone; }
     /** Setzt die Telefonnummer des Absenders. */
     public function setSenderPhone(?string $v): static { $this->senderPhone = $v; return $this; }
+    /** Liefert den Ansprechpartner des Absenders (für die E-Rechnung). */
+    public function getContactName(): ?string { return $this->contactName; }
+    /** Setzt den Ansprechpartner des Absenders. */
+    public function setContactName(?string $v): static { $this->contactName = $v; return $this; }
     /** Liefert die USt-IdNr.. */
     public function getVatId(): ?string { return $this->vatId; }
     /** Setzt die USt-IdNr.. */

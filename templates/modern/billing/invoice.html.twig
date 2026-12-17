@@ -24,6 +24,10 @@
     <div class="fr-pactions">
       {% if inv.status == 'entwurf' %}
         <a class="fr-btn" href="{{ path('modern_billing_run') }}">{{ icon.ic('chevleft') }} Zum Abrechnungslauf</a>
+        <a class="fr-btn" href="{{ path('modern_invoice_preview', {id: inv.id}) }}" target="_blank" rel="noopener">{{ icon.ic('file') }} Vorschau (PDF)</a>
+        <form style="display:inline;margin:0;" method="post" action="{{ path('modern_billing_draft_close', {id: inv.id}) }}">
+          <button class="fr-btn" type="submit">{{ icon.ic('edit') }} Abschließen</button>
+        </form>
         <form style="display:inline;margin:0;" method="post" action="{{ path('modern_billing_draft_delete', {id: inv.id}) }}" onsubmit="return confirm('Diesen Entwurf löschen? Seine Flüge werden wieder offen.');">
           <button class="fr-btn del" type="submit">{{ icon.ic('trash') }} Entwurf löschen</button>
         </form>

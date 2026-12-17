@@ -505,3 +505,31 @@ modern_billing_probe_reset:
     path: /web/abrechnung/probe/zuruecksetzen
     controller: App\Controller\BillingRunController::resetProbe
     methods: POST
+
+modern_billing_draft_close:
+    path: /web/abrechnung/entwurf/{id}/abschliessen
+    controller: App\Controller\BillingRunController::closeDraft
+    methods: POST
+    requirements: { id: '\d+' }
+
+modern_billing_run_close:
+    path: /web/abrechnung/lauf/{id}/abschliessen
+    controller: App\Controller\BillingRunController::closeRun
+    methods: POST
+    requirements: { id: '\d+' }
+
+modern_invoice_preview:
+    path: /web/abrechnung/rechnungen/{id}/vorschau
+    controller: App\Controller\BillingRunController::preview
+    methods: GET
+    requirements: { id: '\d+' }
+
+modern_billing_letterhead_save:
+    path: /web/abrechnung/briefpapier
+    controller: App\Controller\BillingRunController::letterheadSave
+    methods: POST
+
+modern_billing_letterhead_image:
+    path: /web/abrechnung/briefpapier/bild
+    controller: App\Controller\BillingRunController::letterheadImage
+    methods: GET

@@ -57,6 +57,7 @@ final class BillingMasterDataController extends AbstractController
         private readonly AuditLogger $audit,
         private readonly BillingVoter $voter,
         private readonly Customers $customers,
+        private readonly \App\Billing\Letterhead $letterhead,
     ) {
     }
 
@@ -85,6 +86,7 @@ final class BillingMasterDataController extends AbstractController
             'senderCity'   => $in->text('sender_city', 'Der Ort', 60),
             'senderEmail'  => $in->text('sender_email', 'Die Mail-Adresse', 254),
             'senderPhone'  => $in->text('sender_phone', 'Die Telefonnummer', 40),
+            'contactName'  => $in->text('contact_name', 'Der Ansprechpartner', 80),
             'vatId'        => $in->text('vat_id', 'Die USt-IdNr.', 20),
             'taxNumber'    => $in->text('tax_number', 'Die Steuernummer', 30),
             'bankName'     => $in->text('bank_name', 'Der Name der Bank', 80),
@@ -121,7 +123,7 @@ final class BillingMasterDataController extends AbstractController
         $wasEnabled = $s->isEnabled();
         $s->setEnabled($values['enabled'])->setSenderName($values['senderName'])->setSenderStreet($values['senderStreet'])
           ->setSenderZip($values['senderZip'])->setSenderCity($values['senderCity'])->setSenderEmail($values['senderEmail'])
-          ->setSenderPhone($values['senderPhone'])->setVatId($values['vatId'])->setTaxNumber($values['taxNumber'])
+          ->setSenderPhone($values['senderPhone'])->setContactName($values['contactName'])->setVatId($values['vatId'])->setTaxNumber($values['taxNumber'])
           ->setBankName($values['bankName'])->setIban($values['iban'])->setBic($values['bic'])
           ->setPaymentTermsDays($values['terms'])->setNumberFormat($values['format'])
           ->setDefaultVatRate($values['vat'])->setFooterText($values['footer'])->setNoiseClasses($values['noise'])
@@ -699,6 +701,7 @@ final class BillingMasterDataController extends AbstractController
             'showAll'  => ($query['anzeige'] ?? '') === 'alle',
             'settings' => $this->data->settings($cid),
             'today'    => $today,
+            'hasLetterhead' => $this->letterhead->path($cid) !== null,
         ];
 
         $groups = $this->data->priceGroups($cid);

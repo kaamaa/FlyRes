@@ -28,6 +28,7 @@ final class InvoiceDrafts
         private readonly FlightCost $cost,
         private readonly FlightLog $log,
         private readonly AuditLogger $audit,
+        private readonly InvoiceArchive $archive,
     ) {
     }
 
@@ -188,6 +189,7 @@ final class InvoiceDrafts
     /**
      * Entfernt Belege samt Positionen; Flüge werden frei (und abgerechnete Probe-Flüge wieder „geprüft").
      * Sicherheitsnetz: nur FlyRes-Belege, die Entwurf oder Probe sind – alles andere bleibt unangetastet.
+     * Dateien von Probe-Belegen (Ordner probe/) werden mit gelöscht; das Archiv selbst löscht nur dort.
      * @param list<int> $ids
      */
     private function remove(int $cid, array $ids, bool $includeClosedProbe): void
@@ -203,11 +205,22 @@ final class InvoiceDrafts
             return;
         }
         $t = [\Doctrine\DBAL\ArrayParameterType::INTEGER];
+        $files = [];
+        foreach ($conn->fetchAllAssociative("SELECT pdf_path, xml_path FROM fres_invoice WHERE id IN (?) AND mode = 'probe'", [$ids], $t) as $r) {
+            foreach ([$r['pdf_path'], $r['xml_path']] as $p) {
+                if ($p && str_starts_with($p, InvoiceArchive::PROBE_DIR)) {
+                    $files[] = $p;
+                }
+            }
+        }
         $conn->executeStatement("UPDATE fres_flight SET status = 'geprueft' WHERE invoice_id IN (?) AND status = 'abgerechnet'", [$ids], $t);
         $conn->executeStatement('UPDATE fres_flight SET invoice_id = NULL WHERE invoice_id IN (?)', [$ids], $t);
         $conn->executeStatement('DELETE FROM fres_invoice_line WHERE invoice_id IN (?)', [$ids], $t);
         $conn->executeStatement('UPDATE fres_invoice SET cancelled_by_id = NULL WHERE cancelled_by_id IN (?)', [$ids], $t);
         $conn->executeStatement('DELETE FROM fres_invoice WHERE id IN (?)', [$ids], $t);
+        foreach ($files as $p) {
+            $this->archive->discardProbe($p);
+        }
         $this->em->clear();
     }
 
