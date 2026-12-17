@@ -256,10 +256,48 @@
                   </table>
                   <div class="pg-mut" style="margin-top:4px;">Preise brutto. Ändern beim Flugzeug bzw. Artikel (Preis mit dieser Gruppe).</div>
                 {% else %}<div class="pg-mut">keine – Standardpreise gelten</div>{% endif %}
+                <div class="pg-acts">
+                  <button type="button" class="fr-btn js-pgtoggle" data-target="pg-air-{{ g.id }}">{{ icon.ic('plus') }} Flugzeugpreis hinzufügen</button>
+                  <button type="button" class="fr-btn js-pgtoggle" data-target="pg-art-{{ g.id }}">{{ icon.ic('plus') }} Artikelpreis hinzufügen</button>
+                </div>
+                <form id="pg-air-{{ g.id }}" class="pg-form" method="post" action="{{ path('modern_billing_aircraftrate_save') }}" hidden>
+                  <input type="hidden" name="price_group_id" value="{{ g.id }}"><input type="hidden" name="zurueck" value="preisgruppen">
+                  <label>Flugzeug<select name="aircraft_id" required><option value="">wählen …</option>
+                    {% for a in aircraft %}<option value="{{ a.id }}">{{ a.kennung }}</option>{% endfor %}</select></label>
+                  <label>Preisart<select name="rate_kind"><option value="charter">Charter</option><option value="school">Schulung</option></select></label>
+                  <label>Gültig ab<input type="date" name="valid_from" required></label>
+                  <label>Preis €/h brutto<input name="price_per_hour_gross" inputmode="decimal" required placeholder="z. B. 164,00"></label>
+                  <label>MwSt %<input name="vat_rate" value="19" inputmode="decimal"></label>
+                  <label>Grundlage<select name="billing_basis"><option value="block">Blockzeit</option><option value="flight">Flugzeit</option></select></label>
+                  <div class="pg-formacts"><button class="fr-btn" type="submit">Preis speichern</button>
+                    <button class="fr-btn js-pgtoggle" type="button" data-target="pg-air-{{ g.id }}">Abbrechen</button></div>
+                </form>
+                <form id="pg-art-{{ g.id }}" class="pg-form" method="post" action="{{ path('modern_billing_articleprice_save') }}" hidden>
+                  <input type="hidden" name="price_group_id" value="{{ g.id }}"><input type="hidden" name="zurueck" value="preisgruppen">
+                  <label>Artikel<select name="article_id" required><option value="">wählen …</option>
+                    {% for x in articles %}<option value="{{ x.id }}">{{ x.name }}</option>{% endfor %}</select></label>
+                  <label>Gültig ab<input type="date" name="valid_from" required></label>
+                  <label>Preis € brutto<input name="price_gross" inputmode="decimal" required placeholder="z. B. 9,50"></label>
+                  <label>MwSt %<input name="vat_rate" value="19" inputmode="decimal"></label>
+                  <div class="pg-formacts"><button class="fr-btn" type="submit">Preis speichern</button>
+                    <button class="fr-btn js-pgtoggle" type="button" data-target="pg-art-{{ g.id }}">Abbrechen</button></div>
+                </form>
               </div>
             </div>
           </div>
         {% endfor %}
+        <p class="fr-hint">Ein neuer Preis gilt ab dem Datum, der bisherige bis zum Vortag – nichts wird überschrieben, alte Rechnungen bleiben unverändert.
+          Gespeichert wird intern wie bisher netto (Flugzeuge je Minute).</p>
+        <script>
+          /* Formular „Preis hinzufügen" einer Gruppe auf- und zuklappen. */
+          document.querySelectorAll('.js-pgtoggle').forEach(function (b) {
+            b.addEventListener('click', function () {
+              var f = document.getElementById(b.dataset.target);
+              f.hidden = !f.hidden;
+              if (!f.hidden) { f.querySelector('select, input:not([type=hidden])').focus(); }
+            });
+          });
+        </script>
         <style>
           .pg-card{margin:0 0 12px;} .pg-card.off{opacity:.65;}
           .pg-head{display:flex;align-items:center;gap:10px;margin-bottom:8px;font-size:15px;}
@@ -270,6 +308,11 @@
           .pg-prices{border-collapse:collapse;width:100%;font-size:13px;} .pg-prices th{text-align:left;font-size:11px;color:var(--fr-mut);font-weight:600;padding:2px 8px 4px 0;}
           .pg-prices td{padding:3px 8px 3px 0;border-top:1px solid var(--fr-line);} .pg-prices .num{text-align:right;white-space:nowrap;}
           .pg-fut td{color:var(--fr-mut);}
+          .pg-acts{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px;}
+          .pg-form{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:8px 10px;align-items:end;margin-top:10px;padding:10px;border:1px solid var(--fr-line);border-radius:8px;background:#f6f8fb;}
+          .pg-form label{display:flex;flex-direction:column;gap:3px;font-size:12px;color:var(--fr-mut);}
+          .pg-form input,.pg-form select{font:inherit;font-size:14px;padding:6px 8px;border:1px solid var(--fr-line);border-radius:8px;}
+          .pg-formacts{display:flex;gap:6px;grid-column:1/-1;}
           @media (max-width:700px){.pg-grid{grid-template-columns:1fr;}}
         </style>
       {% else %}

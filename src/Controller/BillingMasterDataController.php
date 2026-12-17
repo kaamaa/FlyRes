@@ -243,14 +243,23 @@ final class BillingMasterDataController extends AbstractController
         }
         $kind  = $in->choice('rate_kind', 'eine Preisart (Charter oder Schule)', BillingConst::RATE_KINDS);
         $from  = $in->date('valid_from', 'das Datum „gültig ab“');
-        $price = $in->decimal('price_per_min', 'den Preis pro Minute', 5, '0', '1000');
         $vat   = $in->decimal('vat_rate', 'den MwSt-Satz', 2, '0', '99');
+        // Preis wahlweise als €/h brutto (Preisgruppen-Reiter) – gespeichert wird immer €/Min netto
+        $hour  = trim((string) $request->request->get('price_per_hour_gross', ''));
+        $price = $hour !== '' ? $in->decimal('price_per_hour_gross', 'den Preis pro Stunde', 2, '0', '60000') : $in->decimal('price_per_min', 'den Preis pro Minute', 5, '0', '1000');
+        if ($hour !== '' && $price !== null && $vat !== null) {
+            $price = number_format((float) $price / 60 / (1 + (float) $vat / 100), 5, '.', '');
+        }
         $basis = $in->choice('billing_basis', 'die Abrechnungsgrundlage', BillingConst::BILLING_BASES);
         if ($aircraft && $kind && $from && $this->data->aircraftRateExists($cid, $aircraft->getId(), $kind, $group, $from)) {
             $in->errors[] = 'Für dieses Flugzeug, diese Preisart und Preisgruppe gibt es ab ' . $from->format('d.m.Y')
                 . ' schon einen Preis. Lösche ihn zuerst, wenn er falsch ist.';
         }
         if ($in->hasErrors()) {
+            if ($request->request->get('zurueck') === 'preisgruppen') {
+                return $this->backToGroups($in->errors);
+            }
+
             return $this->renderTab('flugzeuge', ['neu' => 1], $in->errors, $request->request->all());
         }
 
@@ -264,7 +273,7 @@ final class BillingMasterDataController extends AbstractController
         ]);
         $this->addFlash('billing', sprintf('Neuer Preis für %s ab %s gespeichert.', $aircraft->getKennung(), $from->format('d.m.Y')));
 
-        return $this->redirectToRoute('modern_billing', ['tab' => 'flugzeuge']);
+        return $this->redirectToRoute('modern_billing', ['tab' => $request->request->get('zurueck') === 'preisgruppen' ? 'preisgruppen' : 'flugzeuge']);
     }
 
     /** Speichert MTOW und Lärmschutzklasse eines Flugzeugs (für die Landegebühren). */
@@ -502,8 +511,12 @@ final class BillingMasterDataController extends AbstractController
         $post = $request->request->all();
         $in   = new FormInput($post);
 
+        $back = ($post['zurueck'] ?? '') === 'preisgruppen';
         $a = $this->data->findArticle($cid, (int) ($post['article_id'] ?? 0));
         if (!$a) {
+            if ($back) {
+                return $this->backToGroups(['Bitte wähle einen Artikel.']);
+            }
             throw $this->createNotFoundException('Artikel nicht gefunden.');
         }
         $groupId = (int) ($post['price_group_id'] ?? 0);
@@ -512,12 +525,21 @@ final class BillingMasterDataController extends AbstractController
             $in->errors[] = 'Bitte wähle eine gültige Preisgruppe.';
         }
         $from  = $in->date('valid_from', 'das Datum „gültig ab“');
-        $price = $in->decimal('price_net', 'den Preis', 5, '0', '1000000');
         $vat   = $in->decimal('vat_rate', 'den MwSt-Satz', 2, '0', '99');
+        // Preis wahlweise brutto (Preisgruppen-Reiter) – gespeichert wird immer netto
+        $grossIn = trim((string) ($post['price_gross'] ?? ''));
+        $price = $grossIn !== '' ? $in->decimal('price_gross', 'den Preis', 2, '0', '1000000') : $in->decimal('price_net', 'den Preis', 5, '0', '1000000');
+        if ($grossIn !== '' && $price !== null && $vat !== null) {
+            $price = number_format((float) $price / (1 + (float) $vat / 100), 5, '.', '');
+        }
         if ($from && !$in->hasErrors() && $this->data->articlePriceExists($a, $group, $from)) {
             $in->errors[] = 'Für diesen Artikel und diese Preisgruppe gibt es ab ' . $from->format('d.m.Y') . ' schon einen Preis. Lösche ihn zuerst, wenn er falsch ist.';
         }
         if ($in->hasErrors()) {
+            if ($back) {
+                return $this->backToGroups($in->errors);
+            }
+
             return $this->renderTab('artikel', ['bearbeiten' => $a->getId(), 'preis' => 1], $in->errors, $post);
         }
 
@@ -530,7 +552,18 @@ final class BillingMasterDataController extends AbstractController
         ]);
         $this->addFlash('billing', 'Neuer Preis für „' . $a->getName() . '“ ab ' . $from->format('d.m.Y') . ' gespeichert.');
 
-        return $this->redirectToRoute('modern_billing', ['tab' => 'artikel', 'bearbeiten' => $a->getId()]);
+        return $back ? $this->redirectToRoute('modern_billing', ['tab' => 'preisgruppen'])
+            : $this->redirectToRoute('modern_billing', ['tab' => 'artikel', 'bearbeiten' => $a->getId()]);
+    }
+
+    /** Zurück zum Preisgruppen-Reiter mit Fehlermeldungen (Preis direkt an der Gruppe angelegt). */
+    private function backToGroups(array $errors): Response
+    {
+        foreach ($errors as $e) {
+            $this->addFlash('billing_error', $e);
+        }
+
+        return $this->redirectToRoute('modern_billing', ['tab' => 'preisgruppen']);
     }
 
     // ------------------------------------------------------------------ Löschen
@@ -764,6 +797,8 @@ final class BillingMasterDataController extends AbstractController
                 break;
             case 'preisgruppen':
                 $vars['groupInfo'] = $this->data->priceGroupOverview($cid, $today);
+                $vars['aircraft']  = $this->data->aircraft($cid);
+                $vars['articles']  = $this->data->articles($cid, null, null, true);
                 break;
             case 'kunden':
                 $this->customerVars($cid, $query, $vars);

@@ -513,6 +513,24 @@ final class BillingRunTest extends DatabaseTestCase
         self::assertStringContainsString('<b>9,52 €</b>', $html, 'Artikel 8,00 netto');
         self::assertStringContainsString('11,90 €', $html);
         self::assertStringContainsString('Noch kein Kunde in dieser Gruppe – die Gruppe wirkt so nicht.', $html);
+        self::assertStringContainsString('Flugzeugpreis hinzufügen', $html);
+
+        // Preis direkt an der Gruppe: €/h brutto bzw. € brutto, gespeichert netto; zurück auf den Reiter
+        $conn = $this->em->getConnection();
+        $this->post('/web/abrechnung/flugzeugpreis/speichern', ['aircraft_id' => $this->plane->getId(), 'price_group_id' => $empty->getId(), 'rate_kind' => 'school',
+            'valid_from' => '2027-01-01', 'price_per_hour_gross' => '164', 'vat_rate' => '19', 'billing_basis' => 'block', 'zurueck' => 'preisgruppen']);
+        self::assertSame('/web/abrechnung/stammdaten/preisgruppen', $this->client->getResponse()->headers->get('Location'));
+        self::assertSame(['2.29692', 'school'], array_values($conn->fetchAssociative(
+            'SELECT price_per_min, rate_kind FROM fres_aircraft_rate WHERE price_group_id = ?', [$empty->getId()])));
+        $this->post('/web/abrechnung/artikelpreis/speichern', ['article_id' => $oil->getId(), 'price_group_id' => $empty->getId(),
+            'valid_from' => '2027-01-01', 'price_gross' => '9,52', 'vat_rate' => '19', 'zurueck' => 'preisgruppen']);
+        self::assertSame('8.00000', $conn->fetchOne('SELECT price_net FROM fres_article_price WHERE price_group_id = ?', [$empty->getId()]));
+        // doppelter Preis am selben Tag → Meldung auf dem Reiter, nichts überschrieben
+        $this->post('/web/abrechnung/artikelpreis/speichern', ['article_id' => $oil->getId(), 'price_group_id' => $empty->getId(),
+            'valid_from' => '2027-01-01', 'price_gross' => '12', 'vat_rate' => '19', 'zurueck' => 'preisgruppen']);
+        $this->client->followRedirect();
+        self::assertStringContainsString('schon einen Preis', $this->content());
+        self::assertSame('8.00000', $conn->fetchOne('SELECT price_net FROM fres_article_price WHERE price_group_id = ?', [$empty->getId()]));
     }
 
     /** Lauf komplett abschließen; das Archiv löscht nur unter probe/. */
