@@ -51,7 +51,7 @@
         <label>Rabatt %<input name="v[discount]" inputmode="decimal" value="{{ edit ? edit.discountPct|number_format(2, ',', '')|trim('0', 'right')|trim(',', 'right') : '0' }}"></label>
         <label>MwSt %<input name="v[vat]" id="sh-vat" inputmode="decimal" value="{{ edit ? edit.vatRate|number_format(2, ',', '')|trim('0', 'right')|trim(',', 'right') : defaultVat }}"></label>
       </form>
-      <p class="sh-mut" style="margin:8px 0 0;">Ein Artikel übernimmt Text, Einheit, Preis (Preisgruppe des Kunden bzw. Standard) und MwSt – alles bleibt änderbar.</p>
+      <p class="sh-mut" style="margin:8px 0 0;">Ein Artikel übernimmt Text, Einheit, Preis und MwSt – alles bleibt änderbar.</p>
 
       <div class="sh-sec">Offene Verkäufe ({{ open|length }})</div>
       {% if open %}

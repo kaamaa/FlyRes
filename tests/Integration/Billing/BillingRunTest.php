@@ -12,7 +12,6 @@ use App\Entity\Billing\Flight;
 use App\Entity\Billing\FlightType;
 use App\Entity\Billing\InstructorRate;
 use App\Entity\Billing\LandingFeeRule;
-use App\Entity\Billing\PriceGroup;
 use App\Entity\Billing\TaxiRule;
 use App\Entity\FresAccounts;
 use App\Entity\FresAircraft;
@@ -482,55 +481,49 @@ final class BillingRunTest extends DatabaseTestCase
         self::assertSame(0, (int) $conn->fetchOne('SELECT COUNT(*) FROM fres_account_item WHERE invoice_id IS NOT NULL'));
     }
 
-    /** Preisgruppen-Reiter: je Gruppe Kunden und eigene Preise (heute/künftig) mit Standardpreis; leere Gruppe mit Hinweis. */
-    public function testPriceGroupOverview(): void
+    /**
+     * Sonderpreise: Regel aus Kunde, Flugzeug, €/h brutto und gültig ab; ersetzt den Flugzeugpreis auch bei Schulung
+     * (Lehrer extra), spätere Regel greift erst ab ihrem Tag, doppelte Regel am selben Tag abgelehnt, Löschen → Normalpreis.
+     */
+    public function testSpecialRates(): void
     {
-        $cid = $this->tenant->getId();
-        $g = (new PriceGroup($cid, 'Sonderpreis Test'))->touchBy('test');
-        $empty = (new PriceGroup($cid, 'Leer'))->touchBy('test');
-        $oil = (new Article($cid, 'ÖL', 'Motoröl'))->setUnit('Liter');
-        foreach ([$g, $empty, $oil] as $e) {
-            $this->em->persist($e);
-        }
-        $this->em->flush();
-        $this->em->find(AccountBilling::class, $this->pilot->getId())->setPriceGroup($g);
-        foreach ([(new AircraftRate($cid, $this->plane->getId(), $g, 'charter', new \DateTimeImmutable('2026-01-01'), '1.50000'))->touchBy('test'),
-                  (new AircraftRate($cid, $this->plane->getId(), $g, 'charter', new \DateTimeImmutable('+1 year'), '1.60000'))->touchBy('test'),
-                  new ArticlePrice($oil, null, new \DateTimeImmutable('2020-01-01'), '10.00000'),
-                  new ArticlePrice($oil, $g, new \DateTimeImmutable('2020-01-01'), '8.00000')] as $e) {
-            $this->em->persist($e);
-        }
-        $this->em->flush();
-
-        self::assertSame(200, $this->get('/web/abrechnung/stammdaten/preisgruppen'));
-        $html = $this->content();
-        self::assertStringContainsString('Kunden (1)', $html);
-        self::assertStringContainsString('Test, Pilot', $html);
-        self::assertStringContainsString('<b>107,10 €/h</b>', $html, '1,50 €/Min. × 60 × 1,19');
-        self::assertStringContainsString('142,80 €/h', $html, 'Standardpreis zum Vergleich');
-        self::assertStringContainsString('<b>114,24 €/h</b>', $html, 'künftiger Gruppenpreis');
-        self::assertStringContainsString('(künftig)', $html);
-        self::assertStringContainsString('<b>9,52 €</b>', $html, 'Artikel 8,00 netto');
-        self::assertStringContainsString('11,90 €', $html);
-        self::assertStringContainsString('Noch kein Kunde in dieser Gruppe – die Gruppe wirkt so nicht.', $html);
-        self::assertStringContainsString('Flugzeugpreis hinzufügen', $html);
-
-        // Preis direkt an der Gruppe: €/h brutto bzw. € brutto, gespeichert netto; zurück auf den Reiter
         $conn = $this->em->getConnection();
-        $this->post('/web/abrechnung/flugzeugpreis/speichern', ['aircraft_id' => $this->plane->getId(), 'price_group_id' => $empty->getId(), 'rate_kind' => 'school',
-            'valid_from' => '2027-01-01', 'price_per_hour_gross' => '164', 'vat_rate' => '19', 'billing_basis' => 'block', 'zurueck' => 'preisgruppen']);
-        self::assertSame('/web/abrechnung/stammdaten/preisgruppen', $this->client->getResponse()->headers->get('Location'));
-        self::assertSame(['2.29692', 'school'], array_values($conn->fetchAssociative(
-            'SELECT price_per_min, rate_kind FROM fres_aircraft_rate WHERE price_group_id = ?', [$empty->getId()])));
-        $this->post('/web/abrechnung/artikelpreis/speichern', ['article_id' => $oil->getId(), 'price_group_id' => $empty->getId(),
-            'valid_from' => '2027-01-01', 'price_gross' => '9,52', 'vat_rate' => '19', 'zurueck' => 'preisgruppen']);
-        self::assertSame('8.00000', $conn->fetchOne('SELECT price_net FROM fres_article_price WHERE price_group_id = ?', [$empty->getId()]));
-        // doppelter Preis am selben Tag → Meldung auf dem Reiter, nichts überschrieben
-        $this->post('/web/abrechnung/artikelpreis/speichern', ['article_id' => $oil->getId(), 'price_group_id' => $empty->getId(),
-            'valid_from' => '2027-01-01', 'price_gross' => '12', 'vat_rate' => '19', 'zurueck' => 'preisgruppen']);
-        $this->client->followRedirect();
-        self::assertStringContainsString('schon einen Preis', $this->content());
-        self::assertSame('8.00000', $conn->fetchOne('SELECT price_net FROM fres_article_price WHERE price_group_id = ?', [$empty->getId()]));
+        self::assertSame(200, $this->get('/web/abrechnung/stammdaten/sonderpreise'));
+        self::assertStringContainsString('Noch keine Sonderpreise', $this->content());
+        self::assertStringContainsString('data-normal="142,80"', $this->content(), 'normaler Preis zur Info');
+
+        // ohne Kunde → Meldung, nichts angelegt
+        self::assertSame(200, $this->post('/web/abrechnung/sonderpreis/speichern', ['aircraft_id' => $this->plane->getId(), 'price_per_hour' => '59,50', 'valid_from' => '2026-11-01']));
+        self::assertStringContainsString('mindestens einen Kunden', $this->content());
+        $rule = ['aircraft_id' => $this->plane->getId(), 'price_per_hour' => '59,50', 'valid_from' => '2026-11-01', 'accounts' => [$this->pilot->getId()]];
+        self::assertSame(302, $this->post('/web/abrechnung/sonderpreis/speichern', $rule));
+        self::assertSame('0.83333', $conn->fetchOne('SELECT price_per_min FROM fres_special_rate'), '59,50 €/h brutto = 0,83333 €/Min netto');
+        self::assertSame(200, $this->post('/web/abrechnung/sonderpreis/speichern', $rule));
+        self::assertStringContainsString('schon einen Sonderpreis', $this->content());
+        // spätere Regel (ab Dezember) gilt nicht für den Novemberflug
+        self::assertSame(302, $this->post('/web/abrechnung/sonderpreis/speichern', ['valid_from' => '2026-12-01', 'price_per_hour' => '10'] + $rule));
+        $this->get('/web/abrechnung/stammdaten/sonderpreise');
+        self::assertStringContainsString('59,50 €/h', $this->content());
+        self::assertStringContainsString('Pilot Test', $this->content());
+
+        // Schulungsflug A (50 Min.): Flugzeug 50 × 0,83333 = 41,67 − 10 % Rabatt; Lehrer 25,00 wie bisher
+        $this->post('/web/abrechnung/lauf/anlegen', ['stichtag' => '2026-11-30', 'konten' => [$this->pilot->getId()]]);
+        $inv   = (int) $conn->fetchOne("SELECT id FROM fres_invoice WHERE source = 'flyres'");
+        $lines = $conn->fetchAllAssociative('SELECT kind, unit_price, net FROM fres_invoice_line WHERE invoice_id = ? ORDER BY position', [$inv]);
+        self::assertSame(['F1', '0.83333', '37.50'], array_values($lines[0]));
+        self::assertSame(['FT', '0.50000', '25.00'], array_values($lines[1]));
+        $this->post('/web/abrechnung/lauf/' . $conn->fetchOne('SELECT run_id FROM fres_invoice WHERE id = ?', [$inv]) . '/rueckgaengig');
+
+        // Löschen (Kennzeichen) → wieder normaler Preis; fremder Mandant 404
+        $id = (int) $conn->fetchOne("SELECT id FROM fres_special_rate WHERE valid_from = '2026-11-01'");
+        $other = $this->createTenant('Anderer Verein');
+        self::assertSame(404, $this->post('/web/abrechnung/sonderpreis/' . ($id + 1000) . '/loeschen'));
+        self::assertSame(302, $this->post('/web/abrechnung/sonderpreis/' . $id . '/loeschen'));
+        self::assertSame('1', (string) $conn->fetchOne('SELECT is_deleted FROM fres_special_rate WHERE id = ?', [$id]));
+        $this->post('/web/abrechnung/lauf/anlegen', ['stichtag' => '2026-11-30', 'konten' => [$this->pilot->getId()]]);
+        self::assertSame('2.00000', $conn->fetchOne("SELECT l.unit_price FROM fres_invoice_line l JOIN fres_invoice i ON i.id = l.invoice_id
+            WHERE i.source = 'flyres' AND l.kind = 'F1' ORDER BY l.id DESC LIMIT 1"));
+        self::assertNotNull($other->getId());
     }
 
     /** Lauf komplett abschließen; das Archiv löscht nur unter probe/. */

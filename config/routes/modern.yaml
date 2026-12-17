@@ -381,17 +381,24 @@ modern_billing:
     defaults:
         tab: einstellungen
     requirements:
-        tab: 'einstellungen|preisgruppen|flugarten|flugzeuge|lehrer|rollzeit|landegebuehren|artikel|kunden'
+        tab: 'einstellungen|sonderpreise|flugarten|flugzeuge|lehrer|rollzeit|landegebuehren|artikel|kunden'
 
 modern_billing_settings_save:
     path: /web/abrechnung/einstellungen/speichern
     controller: App\Controller\BillingMasterDataController::settingsSave
     methods: POST
 
-modern_billing_group_save:
-    path: /web/abrechnung/preisgruppe/speichern
-    controller: App\Controller\BillingMasterDataController::priceGroupSave
+modern_billing_special_save:
+    path: /web/abrechnung/sonderpreis/speichern
+    controller: App\Controller\BillingMasterDataController::specialRateSave
     methods: POST
+
+modern_billing_special_delete:
+    path: /web/abrechnung/sonderpreis/{id}/loeschen
+    controller: App\Controller\BillingMasterDataController::specialRateDelete
+    methods: POST
+    requirements:
+        id: '\d+'
 
 modern_billing_flighttype_save:
     path: /web/abrechnung/flugart/speichern

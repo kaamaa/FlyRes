@@ -43,7 +43,7 @@ final class BillingMasterDataPagesTest extends DatabaseTestCase
         self::assertSame(200, $this->get('/web/abrechnung/stammdaten'));
         self::assertStringContainsString('noch ausgeschaltet', $this->content());
         self::assertStringContainsString('href="/web/abrechnung/stammdaten"', $this->content(), 'Menüpunkt führt zu den Einstellungen');
-        foreach (['preisgruppen', 'flugarten', 'flugzeuge', 'lehrer', 'rollzeit', 'landegebuehren', 'artikel', 'kunden'] as $tab) {
+        foreach (['sonderpreise', 'flugarten', 'flugzeuge', 'lehrer', 'rollzeit', 'landegebuehren', 'artikel', 'kunden'] as $tab) {
             self::assertSame(403, $this->get('/web/abrechnung/stammdaten/' . $tab), $tab);
         }
     }
@@ -76,7 +76,7 @@ final class BillingMasterDataPagesTest extends DatabaseTestCase
         $this->get('/web/abrechnung/stammdaten/einstellungen');
         self::assertStringContainsString('Probebetrieb.', $this->content());
 
-        foreach (['einstellungen', 'preisgruppen', 'flugarten', 'flugzeuge', 'lehrer', 'rollzeit', 'landegebuehren', 'artikel'] as $tab) {
+        foreach (['einstellungen', 'sonderpreise', 'flugarten', 'flugzeuge', 'lehrer', 'rollzeit', 'landegebuehren', 'artikel'] as $tab) {
             self::assertSame(200, $this->get('/web/abrechnung/stammdaten/' . $tab), $tab);
             self::assertSame(200, $this->get('/web/abrechnung/stammdaten/' . $tab . '?neu=1'), $tab . ' neu');
         }
@@ -123,8 +123,9 @@ final class BillingMasterDataPagesTest extends DatabaseTestCase
     public function testGroupPriceBesideStandard(): void
     {
         $this->enable();
-        self::assertSame(302, $this->post('/web/abrechnung/preisgruppe/speichern', ['id' => 0, 'name' => 'Fluglehrer', 'sort' => '1', 'active' => '1']));
-        $g = $this->em->getRepository(PriceGroup::class)->findOneBy(['clientid' => $this->tenant->getId()]);
+        $g = (new PriceGroup($this->tenant->getId(), 'Fluglehrer'))->touchBy('test');
+        $this->em->persist($g);
+        $this->em->flush();
 
         foreach ([0, $g->getId()] as $groupId) {
             self::assertSame(302, $this->post('/web/abrechnung/flugzeugpreis/speichern', [
@@ -155,7 +156,6 @@ final class BillingMasterDataPagesTest extends DatabaseTestCase
         self::assertStringContainsString('gültige Preisgruppe', $this->content());
 
         self::assertSame(404, $this->post('/web/abrechnung/loeschen/flugzeugpreis/' . $otherRate->getId()));
-        self::assertSame(404, $this->post('/web/abrechnung/preisgruppe/speichern', ['id' => $otherGroup->getId(), 'name' => 'X']));
         self::assertSame(404, $this->post('/web/abrechnung/flugzeug/' . $otherPlane->getId() . '/daten', ['mtow_kg' => '900']));
 
         $this->get('/web/abrechnung/stammdaten/flugzeuge');

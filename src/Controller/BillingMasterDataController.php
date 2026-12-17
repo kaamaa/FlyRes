@@ -26,7 +26,7 @@ use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
 
 /**
- * Abrechnung → Stammdaten (Stufe 1b, docs/stufe1-stammdaten-plan.md): Einstellungen, Preisgruppen,
+ * Abrechnung → Stammdaten (Stufe 1b, docs/stufe1-stammdaten-plan.md): Einstellungen, Sonderpreise,
  * Flugarten, Flugzeugpreise, Lehrerpreise, Rollzeit. Eine Seite mit Reitern; jede Aenderung landet im
  * Audit-Log. Preise werden nie ueberschrieben, sondern mit neuem "gueltig ab" ergaenzt.
  * Rechte: Einstellungen = BILLING_SETUP (System-Admin), alles andere = BILLING (zusaetzlich Abrechnung an).
@@ -37,7 +37,7 @@ final class BillingMasterDataController extends AbstractController
     /** Reiter der Seite: Schluessel in der URL => [Titel, Icon]. */
     public const TABS = [
         'einstellungen' => ['Einstellungen', 'edit'],
-        'preisgruppen'  => ['Preisgruppen', 'users'],
+        'sonderpreise'  => ['Sonderpreise', 'users'],
         'flugarten'     => ['Flugarten', 'list'],
         'flugzeuge'     => ['Flugzeuge', 'plane'],
         'lehrer'        => ['Lehrer', 'award'],
@@ -59,6 +59,7 @@ final class BillingMasterDataController extends AbstractController
         private readonly Customers $customers,
         private readonly \App\Billing\Letterhead $letterhead,
         private readonly \App\Billing\DraftEditor $editor,
+        private readonly \App\Billing\SpecialRates $specials,
     ) {
     }
 
@@ -149,37 +150,44 @@ final class BillingMasterDataController extends AbstractController
         return $this->redirectToRoute('modern_billing', ['tab' => 'einstellungen']);
     }
 
-    // ------------------------------------------------------------------ Preisgruppen
+    // ------------------------------------------------------------------ Sonderpreise
 
-    /** Legt eine Preisgruppe an oder ändert sie (Name, Sortierung, aktiv). */
-    public function priceGroupSave(Request $request): Response
+    /** Legt eine Sonderpreis-Regel an: Kunde(n), Charterflugzeug, Preis €/h brutto, gültig ab. */
+    public function specialRateSave(Request $request, \App\Billing\SpecialRates $specials): Response
     {
         $this->denyAccessUnlessGranted(BillingVoter::BILLING);
-        $cid = $this->clientid();
-        $in  = new FormInput($request->request->all());
-        $id  = (int) $request->request->get('id', 0);
+        $cid  = $this->clientid();
+        $post = $request->request->all();
+        $in   = new FormInput($post);
+        $from  = $in->date('valid_from', 'das Datum „gültig ab“');
+        $price = $in->decimal('price_per_hour', 'den Sonderpreis', 2, '0', '60000');
+        $accounts = array_map('intval', (array) ($post['accounts'] ?? []));
+        $errors = array_merge($in->errors, $specials->create($cid, (int) ($post['aircraft_id'] ?? 0), $from, $in->hasErrors() ? null : $price,
+            $accounts, number_format((float) $this->data->settings($cid)->getDefaultVatRate(), 2, '.', ''), $this->username()));
+        if ($errors) {
+            $labels = array_column($specials->customerChoices($cid), 'label', 'id');
+            $post['customers'] = array_values(array_filter(array_map(static fn (int $id) => isset($labels[$id]) ? ['id' => $id, 'label' => $labels[$id]] : null, $accounts)));
 
-        $g = $id ? $this->data->findPriceGroup($cid, $id) : null;
-        if ($id && !$g) {
-            throw $this->createNotFoundException('Preisgruppe nicht gefunden.');
+            return $this->renderTab('sonderpreise', [], array_values(array_unique($errors)), $post);
         }
-        $name = $in->text('name', 'einen Namen', 60, true);
-        $sort = $in->int('sort', 'die Sortierung', 0, 999) ?? 0;
-        if ($name !== null && $this->data->priceGroupNameTaken($cid, $name, $g?->getId())) {
-            $in->errors[] = "Die Preisgruppe „{$name}“ gibt es schon.";
-        }
-        if ($in->hasErrors()) {
-            return $this->renderTab('preisgruppen', $id ? ['bearbeiten' => $id] : ['neu' => 1], $in->errors, $request->request->all());
-        }
+        $this->audit->log('billing.special_rate.create', ['aircraft' => (int) $post['aircraft_id'], 'valid_from' => $from->format('Y-m-d'),
+            'price_per_hour' => $price, 'accounts' => $accounts]);
+        $this->addFlash('billing', 'Sonderpreis gespeichert.');
 
-        $g ??= new PriceGroup($cid, $name);
-        $g->setName($name)->setSort($sort)->setActive($in->flag('active'))->touchBy($this->username());
-        $this->em->persist($g);
-        $this->em->flush();
-        $this->audit->log('billing.price_group.save', ['id' => $g->getId(), 'name' => $name, 'active' => $g->isActive()]);
-        $this->addFlash('billing', "Preisgruppe „{$name}“ gespeichert.");
+        return $this->redirectToRoute('modern_billing', ['tab' => 'sonderpreise']);
+    }
 
-        return $this->redirectToRoute('modern_billing', ['tab' => 'preisgruppen']);
+    /** Löscht eine Sonderpreis-Regel (bleibt als gelöscht gespeichert). */
+    public function specialRateDelete(int $id, \App\Billing\SpecialRates $specials): Response
+    {
+        $this->denyAccessUnlessGranted(BillingVoter::BILLING);
+        if (!$specials->delete($this->clientid(), $id, $this->username())) {
+            throw $this->createNotFoundException('Sonderpreis nicht gefunden.');
+        }
+        $this->audit->log('billing.special_rate.delete', ['id' => $id]);
+        $this->addFlash('billing', 'Sonderpreis gelöscht.');
+
+        return $this->redirectToRoute('modern_billing', ['tab' => 'sonderpreise']);
     }
 
     // ------------------------------------------------------------------ Flugarten
@@ -256,10 +264,6 @@ final class BillingMasterDataController extends AbstractController
                 . ' schon einen Preis. Lösche ihn zuerst, wenn er falsch ist.';
         }
         if ($in->hasErrors()) {
-            if ($request->request->get('zurueck') === 'preisgruppen') {
-                return $this->backToGroups($in->errors);
-            }
-
             return $this->renderTab('flugzeuge', ['neu' => 1], $in->errors, $request->request->all());
         }
 
@@ -273,7 +277,7 @@ final class BillingMasterDataController extends AbstractController
         ]);
         $this->addFlash('billing', sprintf('Neuer Preis für %s ab %s gespeichert.', $aircraft->getKennung(), $from->format('d.m.Y')));
 
-        return $this->redirectToRoute('modern_billing', ['tab' => $request->request->get('zurueck') === 'preisgruppen' ? 'preisgruppen' : 'flugzeuge']);
+        return $this->redirectToRoute('modern_billing', ['tab' => 'flugzeuge']);
     }
 
     /** Speichert MTOW und Lärmschutzklasse eines Flugzeugs (für die Landegebühren). */
@@ -511,12 +515,8 @@ final class BillingMasterDataController extends AbstractController
         $post = $request->request->all();
         $in   = new FormInput($post);
 
-        $back = ($post['zurueck'] ?? '') === 'preisgruppen';
         $a = $this->data->findArticle($cid, (int) ($post['article_id'] ?? 0));
         if (!$a) {
-            if ($back) {
-                return $this->backToGroups(['Bitte wähle einen Artikel.']);
-            }
             throw $this->createNotFoundException('Artikel nicht gefunden.');
         }
         $groupId = (int) ($post['price_group_id'] ?? 0);
@@ -536,10 +536,6 @@ final class BillingMasterDataController extends AbstractController
             $in->errors[] = 'Für diesen Artikel und diese Preisgruppe gibt es ab ' . $from->format('d.m.Y') . ' schon einen Preis. Lösche ihn zuerst, wenn er falsch ist.';
         }
         if ($in->hasErrors()) {
-            if ($back) {
-                return $this->backToGroups($in->errors);
-            }
-
             return $this->renderTab('artikel', ['bearbeiten' => $a->getId(), 'preis' => 1], $in->errors, $post);
         }
 
@@ -552,18 +548,7 @@ final class BillingMasterDataController extends AbstractController
         ]);
         $this->addFlash('billing', 'Neuer Preis für „' . $a->getName() . '“ ab ' . $from->format('d.m.Y') . ' gespeichert.');
 
-        return $back ? $this->redirectToRoute('modern_billing', ['tab' => 'preisgruppen'])
-            : $this->redirectToRoute('modern_billing', ['tab' => 'artikel', 'bearbeiten' => $a->getId()]);
-    }
-
-    /** Zurück zum Preisgruppen-Reiter mit Fehlermeldungen (Preis direkt an der Gruppe angelegt). */
-    private function backToGroups(array $errors): Response
-    {
-        foreach ($errors as $e) {
-            $this->addFlash('billing_error', $e);
-        }
-
-        return $this->redirectToRoute('modern_billing', ['tab' => 'preisgruppen']);
+        return $this->redirectToRoute('modern_billing', ['tab' => 'artikel', 'bearbeiten' => $a->getId()]);
     }
 
     // ------------------------------------------------------------------ Löschen
@@ -750,6 +735,7 @@ final class BillingMasterDataController extends AbstractController
 
         $groups = $this->data->priceGroups($cid);
         $vars['groups'] = $groups;
+        $post = $posted;
 
         switch ($tab) {
             case 'flugarten':
@@ -795,10 +781,11 @@ final class BillingMasterDataController extends AbstractController
             case 'artikel':
                 $this->articleVars($cid, $query, $vars, $today);
                 break;
-            case 'preisgruppen':
-                $vars['groupInfo'] = $this->data->priceGroupOverview($cid, $today);
-                $vars['aircraft']  = $this->data->aircraft($cid);
-                $vars['articles']  = $this->data->articles($cid, null, null, true);
+            case 'sonderpreise':
+                $vars['specials']    = $this->specials->list($cid);
+                $vars['spAircraft']  = $this->specials->aircraftChoices($cid);
+                $vars['spCustomers'] = $this->specials->customerChoices($cid);
+                $vars['spPost']      = $post ?? [];
                 break;
             case 'kunden':
                 $this->customerVars($cid, $query, $vars);

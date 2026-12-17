@@ -16,7 +16,8 @@ use Doctrine\ORM\EntityManagerInterface;
  * gespeichert). Je Position auf Cent gerundet, Brutto je Position mit ihrem MwSt-Satz. Nur Vorschau – die Rechnung
  * (Stufe 3) rechnet beim Abschließen selbst und speichert die Beträge.
  *
- * Preisregeln: erst die Preisgruppe des Piloten, sonst der Standardpreis (ohne Gruppe). Schulung ohne eigenen
+ * Preisregeln: erst ein Sonderpreis des Kunden für das Flugzeug (fres_special_rate, auch bei Schulung), dann die
+ * Preisgruppe des Piloten, sonst der Standardpreis (ohne Gruppe). Schulung ohne eigenen
  * Schulungspreis nimmt den Charterpreis – im Altsystem war der Schulungspreis genau Charter + Lehrer, in FlyRes steht
  * der Lehrer als eigene Position. Kundenrabatt gilt nur auf das Flugzeug (wie im Altsystem); es zählt der Rabatt, der
  * am Flugtag galt (Rabatt-Geschichte), sonst der aktuelle.
@@ -43,7 +44,9 @@ final class FlightCost
         }
         $rates     = $this->aircraftRates($cid);
         $instRates = $this->instructorRates($cid);
-        $customers = $this->customers($cid, array_values(array_unique(array_map(static fn (Flight $f) => $f->getBilledAccountId(), $flights))));
+        $accIds    = array_values(array_unique(array_map(static fn (Flight $f) => $f->getBilledAccountId(), $flights)));
+        $customers = $this->customers($cid, $accIds);
+        $specials  = $this->specialRates($cid, $accIds);
         $feeVat    = $this->feeVat($cid, array_values(array_unique(array_filter(array_map(static fn (Flight $f) => $f->getLandingFeeRuleId(), $flights)))));
 
         $out = [];
@@ -61,7 +64,18 @@ final class FlightCost
 
             if ($kind !== 'none') {
                 $rate = $this->aircraftRate($rates, $f->getAircraftId(), $kind, $cust['group'], $day);
-                if ($rate) {
+                $sp   = $this->specialOn($specials[$f->getAircraftId() . '|' . $f->getBilledAccountId()] ?? [], $day);
+                if ($sp) {
+                    // Sonderpreis ersetzt den Flugzeugpreis (Charter und Schulung); Grundlage wie beim normalen Preis
+                    $std = $this->aircraftRate($rates, $f->getAircraftId(), 'charter', null, $day);
+                    $min = $std && $std->getBillingBasis() === 'flight' ? $f->getFlightMinutes() : $f->getBlockMinutes();
+                    $c['aircraft'] = self::position((float) $sp['price_per_min'], $min, (float) $sp['vat_rate']) + ['fallback' => false, 'group' => 'Sonderpreis'];
+                    if ($cust['discount'] > 0) {
+                        $dn = -round($c['aircraft']['net'] * $cust['discount'] / 100, 2);
+                        $c['discount'] = ['pct' => $cust['discount'], 'net' => $dn, 'vat' => $c['aircraft']['vat'],
+                            'gross' => round($dn * (1 + $c['aircraft']['vat'] / 100), 2)];
+                    }
+                } elseif ($rate) {
                     $min = $rate->getBillingBasis() === 'flight' ? $f->getFlightMinutes() : $f->getBlockMinutes();
                     $c['aircraft'] = self::position((float) $rate->getPricePerMin(), $min, (float) $rate->getVatRate())
                         + ['fallback' => $rate->getRateKind() !== $kind, 'group' => $rate->getPriceGroup()?->getName()];
@@ -166,6 +180,37 @@ final class FlightCost
         }
 
         return $out;
+    }
+
+    /**
+     * Sonderpreis-Regeln (nicht gelöscht) der Kunden je „Flugzeug|Konto", aufsteigend nach gültig ab.
+     * @return array<string, list<array{valid_from: string, price_per_min: string, vat_rate: string}>>
+     */
+    private function specialRates(int $cid, array $accountIds): array
+    {
+        $out = [];
+        foreach ($this->em->getConnection()->fetchAllAssociative(
+            'SELECT s.aircraft_id, a.account_id, s.valid_from, s.price_per_min, s.vat_rate FROM fres_special_rate s
+               JOIN fres_special_rate_account a ON a.special_rate_id = s.id
+              WHERE s.clientid = ? AND s.is_deleted = 0 AND a.account_id IN (?) ORDER BY s.valid_from, s.id',
+            [$cid, $accountIds], [\Doctrine\DBAL\ParameterType::INTEGER, \Doctrine\DBAL\ArrayParameterType::INTEGER]) as $r) {
+            $out[$r['aircraft_id'] . '|' . $r['account_id']][] = $r;
+        }
+
+        return $out;
+    }
+
+    /** Am Tag gültige Sonderpreis-Regel (die jüngste mit gültig ab ≤ Tag) oder null. */
+    private function specialOn(array $list, \DateTimeImmutable $day): ?array
+    {
+        $hit = null;
+        foreach ($list as $r) {
+            if ($r['valid_from'] <= $day->format('Y-m-d')) {
+                $hit = $r;
+            }
+        }
+
+        return $hit;
     }
 
     /** Lehrerpreise je Lehrer-ID (0 = für alle). */
