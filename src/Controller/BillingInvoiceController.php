@@ -193,6 +193,7 @@ final class BillingInvoiceController extends AbstractController
         $control = $draft ? [
             'defaultVat' => self::num((string) ($this->conn->fetchOne('SELECT default_vat_rate FROM fres_client_billing WHERE clientid = ?', [$inv['clientid']]) ?: '19'), 0),
             'hints' => $this->editor->hints($draft),
+            'articles' => $this->editor->articleChoices((int) $inv['clientid'], $draft),
             'canCheck' => $this->isGranted(BillingVoter::BILLING_CHECK),
             'next' => $this->editor->nextUnchecked((int) $inv['clientid'], (int) $inv['id']),
         ] : null;

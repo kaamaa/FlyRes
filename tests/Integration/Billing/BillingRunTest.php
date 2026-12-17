@@ -4,6 +4,8 @@ namespace App\Tests\Integration\Billing;
 
 use App\Billing\InvoiceDrafts;
 use App\Entity\Billing\AccountBilling;
+use App\Entity\Billing\Article;
+use App\Entity\Billing\ArticlePrice;
 use App\Entity\Billing\AircraftRate;
 use App\Entity\Billing\ClientBilling;
 use App\Entity\Billing\Flight;
@@ -439,6 +441,33 @@ final class BillingRunTest extends DatabaseTestCase
         self::assertSame([['TE', '0.000', '0.00'], ['MA', '2.000', '160.00'], ['MA', '10.000', '20.00']], $lines);
         $inv = $conn->fetchAssociative('SELECT net_total, gross_total FROM fres_invoice WHERE id = ?', [$id]);
         self::assertSame(['180.00', '211.80'], [$inv['net_total'], $inv['gross_total']], '160 × 1,19 + 20 × 1,07');
+
+        // Artikel: heute gültiger Standardpreis; Artikel mit Preis erst in der Zukunft oder inaktive werden nicht angeboten
+        $cid = $this->tenant->getId();
+        $oil = (new Article($cid, 'ÖL', 'Motoröl Sport Plus 4'))->setUnit('Liter')->setGroupName('Werkstatt');
+        $future = (new Article($cid, 'TK', 'Theoriekurs UL'))->setUnit('Stk.');
+        $old = (new Article($cid, 'ALT', 'Altes Zubehör'))->setUnit('Stk.')->setActive(false);
+        foreach ([$oil, $future, $old, new ArticlePrice($oil, null, new \DateTimeImmutable('2020-01-01'), '10.00000', '19.00'),
+                  new ArticlePrice($oil, null, new \DateTimeImmutable('2024-01-01'), '15.00000', '7.00'),
+                  new ArticlePrice($future, null, new \DateTimeImmutable('+1 year'), '630.25210'),
+                  new ArticlePrice($old, null, new \DateTimeImmutable('2020-01-01'), '1.00000')] as $e) {
+            $this->em->persist($e);
+        }
+        $this->em->flush();
+        $this->get('/web/abrechnung/rechnungen/' . $id);
+        self::assertStringContainsString('Motoröl Sport Plus 4 – 16,05 € brutto / Liter', $this->content());
+        self::assertStringContainsString('<optgroup label="Werkstatt">', $this->content());
+        self::assertStringNotContainsString('Theoriekurs UL', $this->content());
+        self::assertStringNotContainsString('Altes Zubehör', $this->content());
+        $add(['article' => (string) $old->getId(), 'text1' => '', 'qty' => '1', 'price' => '', 'vat' => '']);
+        $this->client->followRedirect();
+        self::assertStringContainsString('Diesen Artikel gibt es nicht', $this->content());
+        $add(['article' => (string) $oil->getId(), 'text1' => '', 'qty' => '4', 'price' => '', 'vat' => '']);
+        $l = $conn->fetchAssociative('SELECT kind, article_id, text1, unit, quantity, unit_price, vat_rate, net FROM fres_invoice_line WHERE invoice_id = ? ORDER BY position DESC LIMIT 1', [$id]);
+        self::assertSame(['AT', (string) $oil->getId(), 'Motoröl Sport Plus 4', 'Liter', '4.000', '15.00000', '7.00', '60.00'], array_values(array_map('strval', $l)));
+        $lid = (int) $conn->fetchOne('SELECT id FROM fres_invoice_line WHERE invoice_id = ? AND kind = ?', [$id, 'AT']);
+        $this->post('/web/abrechnung/entwurf/' . $id . '/position/' . $lid . '/loeschen');
+        self::assertSame('211.80', $conn->fetchOne('SELECT gross_total FROM fres_invoice WHERE id = ?', [$id]));
 
         // Ansicht: Textzeile ohne Zahlen, keine „von Hand ergänzt"-Hinweise; Speichern ändert nichts
         $this->get('/web/abrechnung/rechnungen/' . $id);

@@ -2,6 +2,9 @@
 
 namespace App\Billing;
 
+use App\Entity\Billing\AccountBilling;
+use App\Entity\Billing\Article;
+use App\Entity\Billing\ArticlePrice;
 use App\Entity\Billing\Flight;
 use App\Entity\Billing\Invoice;
 use App\Entity\Billing\InvoiceLine;
@@ -24,6 +27,8 @@ final class DraftEditor
     public const KIND_FREE = 'MA';
     /** Reine Textzeile (ohne Menge und Preis). */
     public const KIND_TEXT = 'TE';
+    /** Position aus der Artikelliste. */
+    public const KIND_ARTICLE = 'AT';
 
     /** Bekommt Datenbank und Audit-Log. */
     public function __construct(
@@ -92,6 +97,20 @@ final class DraftEditor
             return ['ok' => false, 'errors' => ['Diesen Entwurf gibt es nicht (mehr).']];
         }
         $errors = [];
+        // Artikel gewählt: leere Felder aus dem Artikel füllen (Text, Einheit, Preis, MwSt); Menge ohne Angabe = 1
+        $article = null;
+        if (trim((string) ($r['article'] ?? '')) !== '') {
+            $article = $this->articleChoices($cid, $inv)[(int) $r['article']] ?? null;
+            if (!$article) {
+                return ['ok' => false, 'errors' => ['Diesen Artikel gibt es nicht oder er hat keinen gültigen Preis.']];
+            }
+            $fill = ['text1' => $article['name'], 'unit' => $article['unit'], 'price' => $article['priceInput'], 'vat' => $article['vatInput'], 'qty' => '1'];
+            foreach ($fill as $k => $val) {
+                if (trim((string) ($r[$k] ?? '')) === '') {
+                    $r[$k] = $val;
+                }
+            }
+        }
         $v = $this->read($r, 'Neue Position', $errors);
         $in = new FormInput($r);
         $date = $in->date('date', 'das Datum', false);
@@ -104,7 +123,10 @@ final class DraftEditor
         }
         $pos = count($this->lines($inv)) + 1;
         $line = (new InvoiceLine((int) $inv->getId(), $pos, '0.00'))
-            ->fill($v['text'] ? self::KIND_TEXT : self::KIND_FREE, null, null, null, null, null, null, null, null, $date, null, null, null);
+            ->fill($article ? self::KIND_ARTICLE : ($v['text'] ? self::KIND_TEXT : self::KIND_FREE), null, null, null, null, null, null, null, null, $date, null, null, null);
+        if ($article) {
+            $line->setArticleId($article['id']);
+        }
         $line->edit($v['text1'], $v['text2'], $v['qty'], $v['unit'], $v['price'], $v['discount'], $v['vat'], $user);
         unset($v['text']);
         $this->em->persist($line);
@@ -113,6 +135,36 @@ final class DraftEditor
         $this->afterChange($inv, $user);
 
         return ['ok' => true, 'errors' => []];
+    }
+
+    /**
+     * Aktive Artikel mit heute gültigem Preis für den Kunden des Entwurfs: Preis seiner Preisgruppe, sonst Standardpreis.
+     * Artikel ohne gültigen Preis fehlen. Schlüssel = Artikel-ID.
+     * @return array<int, array{id: int, code: string, name: string, unit: string, group: ?string, net: string, vat: string, priceInput: string, vatInput: string}>
+     */
+    public function articleChoices(int $cid, Invoice $inv): array
+    {
+        $group = $inv->getAccountId() ? $this->em->find(AccountBilling::class, $inv->getAccountId())?->getPriceGroup()?->getId() : null;
+        $prices = [];
+        foreach ($this->em->getRepository(ArticlePrice::class)->findBy(['clientid' => $cid]) as $p) {
+            $g = $p->getPriceGroup()?->getId();
+            if ($g === null || $g === $group) {
+                $prices[$p->getArticle()->getId()][$g === null ? 'std' : 'grp'][] = $p;
+            }
+        }
+        $today = new \DateTimeImmutable('today');
+        $out = [];
+        foreach ($this->em->getRepository(Article::class)->findBy(['clientid' => $cid, 'active' => true], ['groupName' => 'ASC', 'name' => 'ASC']) as $a) {
+            $p = PriceTimeline::validOn($prices[$a->getId()]['grp'] ?? [], $today) ?? PriceTimeline::validOn($prices[$a->getId()]['std'] ?? [], $today);
+            if (!$p) {
+                continue;
+            }
+            $out[(int) $a->getId()] = ['id' => (int) $a->getId(), 'code' => $a->getCode(), 'name' => $a->getName(), 'unit' => $a->getUnit(),
+                'group' => $a->getGroupName(), 'net' => $p->getPriceNet(), 'vat' => $p->getVatRate(),
+                'priceInput' => str_replace('.', ',', rtrim(rtrim($p->getPriceNet(), '0'), '.')), 'vatInput' => str_replace('.', ',', rtrim(rtrim($p->getVatRate(), '0'), '.'))];
+        }
+
+        return $out;
     }
 
     /** Löscht eine Position des Entwurfs und zählt die übrigen neu durch. */
@@ -192,7 +244,7 @@ final class DraftEditor
             // In freien Einzelrechnungen (ohne Lauf, ohne Flug) ist jede Position von Hand – dort kein Hinweis
             $free = $inv->getRunId() === null && $l->getFlightId() === null;
             if ($l->getEditedAt() && !$free && !($l->getKind() === 'LD' && $l->getRulePrice() !== null)) {
-                $out[] = ['text' => sprintf('%s: %s von %s am %s.', $p, $l->getKind() === self::KIND_FREE && $l->getFlightId() === null ? 'von Hand ergänzt' : 'von Hand geändert',
+                $out[] = ['text' => sprintf('%s: %s von %s am %s.', $p, in_array($l->getKind(), [self::KIND_FREE, self::KIND_ARTICLE, self::KIND_TEXT], true) && $l->getFlightId() === null ? 'von Hand ergänzt' : 'von Hand geändert',
                     preg_replace('/^\d+:/', '', (string) $l->getEditedBy()), $l->getEditedAt()->format('d.m.Y H:i')), 'platz' => null];
             }
         }

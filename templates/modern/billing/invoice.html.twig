@@ -150,7 +150,17 @@
           <tr data-fixed>
             <td>neu</td>
             <td><input form="iv-add" type="date" name="neu[date]" aria-label="Datum neue Position"></td>
-            <td><input form="iv-add" name="neu[text1]" maxlength="120" placeholder="Text der neuen Position" aria-label="Text neue Position">
+            <td>{% if control.articles %}
+                <select form="iv-add" name="neu[article]" id="iv-art" aria-label="Artikel wählen" style="margin-bottom:3px;width:100%;">
+                  <option value="">Freitext (kein Artikel)</option>
+                  {% set lastGroup = '§' %}
+                  {% for a in control.articles %}
+                    {% if a.group != lastGroup %}{% if lastGroup != '§' %}</optgroup>{% endif %}<optgroup label="{{ a.group ?: 'Allgemein' }}">{% set lastGroup = a.group %}{% endif %}
+                    <option value="{{ a.id }}" data-text="{{ a.name }}" data-unit="{{ a.unit }}" data-price="{{ a.priceInput }}" data-vat="{{ a.vatInput }}">{{ a.name }} – {{ (a.net * (1 + a.vat / 100))|number_format(2, ',', '.') }} € brutto / {{ a.unit }}</option>
+                  {% endfor %}
+                  {% if lastGroup != '§' %}</optgroup>{% endif %}
+                </select>{% endif %}
+                <input form="iv-add" name="neu[text1]" maxlength="120" placeholder="Text der neuen Position" aria-label="Text neue Position">
                 <input form="iv-add" name="neu[text2]" maxlength="120" placeholder="zweite Zeile (optional)" aria-label="zweite Zeile neue Position" style="margin-top:3px;"></td>
             <td class="w-q"><input form="iv-add" class="n" name="neu[qty]" value="1" inputmode="decimal" aria-label="Menge neue Position"></td>
             <td class="w-u"><input form="iv-add" name="neu[unit]" value="Stück" maxlength="10" aria-label="Einheit neue Position"></td>
@@ -200,4 +210,21 @@
       {% if inv.doc_type == 'T' %}<p class="iv-mut" style="margin-top:8px;">Beim Storno zeigt das Altsystem die Positionen der aufgehobenen Rechnung; maßgeblich ist die Summe oben.</p>{% endif %}
     </div>
   </div>
+  {% if control and control.articles %}
+  <script>
+    /* Artikel gewählt: Text, Einheit, Einzelpreis (netto) und MwSt der neuen Position vorbelegen; Menge leer → 1. Alles bleibt änderbar. */
+    (function () {
+      var sel = document.getElementById('iv-art');
+      if (!sel) { return; }
+      var f = function (n) { return document.querySelector('[form="iv-add"][name="neu[' + n + ']"]'); };
+      sel.addEventListener('change', function () {
+        var o = sel.options[sel.selectedIndex];
+        if (!o.value) { return; }
+        f('text1').value = o.dataset.text; f('unit').value = o.dataset.unit; f('price').value = o.dataset.price; f('vat').value = o.dataset.vat;
+        if (!f('qty').value) { f('qty').value = '1'; }
+        f('qty').focus(); f('qty').select();
+      });
+    })();
+  </script>
+  {% endif %}
 {% endblock %}
