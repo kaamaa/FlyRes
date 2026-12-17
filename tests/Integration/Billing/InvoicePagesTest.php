@@ -116,6 +116,37 @@ final class InvoicePagesTest extends DatabaseTestCase
         self::assertStringNotContainsString('boese', (string) $crawler->selectLink('Zur Liste')->attr('href'));
     }
 
+    /** Suche wortweise (Reihenfolge, ue/ü egal); die Liste merkt sich die Auswahl, „Alle anzeigen" setzt sie zurück. */
+    public function testSearchWordsAndRememberedSelection(): void
+    {
+        $this->em->getConnection()->executeStatement('UPDATE FRes_accounts SET firstname = ?, lastname = ? WHERE id = ?', ['Michael', 'Dürre', $this->pilot->getId()]);
+        $this->loginAs($this->admin);
+        foreach (['Michael Dürre' => true, 'dürre michael' => true, 'Michael Duerre' => true, 'Michael Durre' => true, 'Michael Meier' => false] as $q => $hit) {
+            $html = (string) $this->client->request('GET', '/web/abrechnung/rechnungen?q=' . rawurlencode($q))->html();
+            self::assertSame($hit, str_contains($html, '>260001<'), $q);
+            self::assertStringNotContainsString('>150007<', $html, $q);
+        }
+
+        // Ohne Parameter zurück (Menü, über den Kunden): gemerkte Auswahl
+        $this->client->request('GET', '/web/abrechnung/rechnungen?jahr=2026&q=' . rawurlencode('Michael Dürre') . '&sort=brutto&dir=desc');
+        $this->client->request('GET', '/web/abrechnung/rechnungen');
+        self::assertResponseRedirects('/web/abrechnung/rechnungen?jahr=2026&q=Michael%20D%C3%BCrre&sort=brutto&dir=desc');
+        $html = (string) $this->client->followRedirect()->html();
+        self::assertStringContainsString('Alle anzeigen', $html);
+        self::assertStringNotContainsString('>150007<', $html);
+
+        // Alle anzeigen: Auswahl vergessen
+        $this->client->request('GET', '/web/abrechnung/rechnungen?alle=1');
+        self::assertResponseRedirects('/web/abrechnung/rechnungen');
+        $html = (string) $this->client->followRedirect()->html();
+        self::assertStringContainsString('>150007<', $html);
+        self::assertStringContainsString('>260001<', $html);
+
+        // Positionen eines Belegs: Tabelle sortierbar
+        $crawler = $this->client->request('GET', '/web/abrechnung/rechnungen/' . $this->invoiceId);
+        self::assertCount(1, $crawler->filter('table.fr-sortable'));
+    }
+
     /** Der Rechnungsempfänger selbst (Pilot) sieht noch nichts: kein Menüpunkt, 403 auf Liste, Beleg und PDF. */
     public function testCustomersCannotSeeInvoicesYet(): void
     {

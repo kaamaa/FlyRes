@@ -720,3 +720,10 @@ a.fr-btn.sec{color:var(--fr-ink);} a.fr-btn.danger{color:var(--fr-red);}
 .fr-acsec .fr-ctrl{height:32px;width:110px;}
 .fr-acsec .fr-btn{height:32px;padding:0 12px;}
 .fr-form.wide{max-width:1100px;}
+
+/* Sortierbare Tabellen (images/js/frsort.js): Kopf klickbar, Pfeil an der aktiven Spalte */
+table.fr-sortable th.fr-sorth{cursor:pointer;user-select:none;white-space:nowrap;}
+table.fr-sortable th.fr-sorth:hover{text-decoration:underline;}
+table.fr-sortable th[aria-sort]{color:var(--fr-blue,#155189);}
+table.fr-sortable th[aria-sort="ascending"]::after{content:" ▲";font-size:.8em;}
+table.fr-sortable th[aria-sort="descending"]::after{content:" ▼";font-size:.8em;}

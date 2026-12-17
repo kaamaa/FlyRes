@@ -24,6 +24,8 @@ final class BillingLedgerController extends AbstractController
     ) {
     }
 
+    use RemembersListQuery;
+
     /** Parameter der Kontenübersicht, die beim Kontoauszug mitgeführt werden (zurück zur gleichen Auswahl). */
     private const LIST_KEYS = ['filter', 'q', 'sort', 'dir'];
 
@@ -31,6 +33,9 @@ final class BillingLedgerController extends AbstractController
     public function index(Request $request): Response
     {
         $this->denyAccessUnlessGranted(BillingVoter::BILLING);
+        if ($back = $this->rememberListQuery($request, 'ledger', self::LIST_KEYS, 'modern_ledger')) {
+            return $back;
+        }
         $filter = (string) $request->query->get('filter', '');
         $filter = array_key_exists($filter, Ledger::FILTERS) ? $filter : '';
         $q = mb_substr(trim((string) $request->query->get('q', '')), 0, 60);

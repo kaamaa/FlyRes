@@ -51,7 +51,7 @@
 
       {% if st.entries %}
       <div style="overflow-x:auto;">
-      <table class="fr-dtable lg-table">
+      <table class="fr-dtable lg-table fr-sortable">
         <thead><tr><th>Datum</th><th>Vorgang</th><th>Beleg</th><th class="num">Betrag</th><th class="num">Saldo</th><th></th></tr></thead>
         <tbody>
         {% for e in st.entries|reverse %}

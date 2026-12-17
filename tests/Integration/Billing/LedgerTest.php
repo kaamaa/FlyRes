@@ -124,6 +124,17 @@ final class LedgerTest extends DatabaseTestCase
         self::assertStringContainsString('/web/abrechnung/konten/k999?filter=offen&amp;q=alter&amp;sort=betrag&amp;dir=desc', $this->content());
         $this->get('/web/abrechnung/konten/k999?filter=offen&q=alter&sort=betrag&dir=desc');
         self::assertStringContainsString('href="/web/abrechnung/konten?filter=offen&amp;q=alter&amp;sort=betrag&amp;dir=desc"', $this->content());
+
+        // Ohne Parameter (Menü): gemerkte Auswahl; „Suche löschen" behält den Filter; „Alle anzeigen" vergisst alles
+        self::assertSame(302, $this->get('/web/abrechnung/konten'));
+        self::assertSame('/web/abrechnung/konten?filter=offen&q=alter&sort=betrag&dir=desc', $this->client->getResponse()->headers->get('Location'));
+        $this->get('/web/abrechnung/konten?filter=offen&q=&sort=betrag&dir=desc');
+        self::assertSame(302, $this->get('/web/abrechnung/konten'));
+        self::assertSame('/web/abrechnung/konten?filter=offen&sort=betrag&dir=desc', $this->client->getResponse()->headers->get('Location'));
+        $this->get('/web/abrechnung/konten?alle=1');
+        self::assertSame(200, $this->get('/web/abrechnung/konten'));
+        self::assertStringContainsString('Flieger, Paula', $this->content());
+        self::assertStringContainsString('Alter Kunde', $this->content());
     }
 
     /** Kontoauszug, Zahlung im Probebetrieb (zählt nicht) und im Echtbetrieb (zählt), Storno mit Grund, Fehler. */

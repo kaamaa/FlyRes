@@ -31,6 +31,8 @@ final class BillingInvoiceController extends AbstractController
         'konto' => ['a.lastname', 'a.firstname'], 'netto' => ['i.net_total'], 'brutto' => ['i.gross_total'],
     ];
 
+    use RemembersListQuery;
+
     /** Parameter der Liste, die beim Öffnen eines Belegs mitgegeben und beim Zurückkehren wiederhergestellt werden. */
     private const LIST_KEYS = ['jahr', 'art', 'q', 'seite', 'sort', 'dir'];
 
@@ -47,6 +49,9 @@ final class BillingInvoiceController extends AbstractController
     public function index(Request $request): Response
     {
         $this->denyAccessUnlessGranted(BillingVoter::BILLING);
+        if ($back = $this->rememberListQuery($request, 'invoices', self::LIST_KEYS, 'modern_invoices')) {
+            return $back;
+        }
         $cid    = $this->clientid();
         $years  = array_map('intval', $this->conn->fetchFirstColumn(
             'SELECT DISTINCT YEAR(invoice_date) FROM fres_invoice WHERE clientid = ? ORDER BY 1 DESC', [$cid]));
@@ -69,11 +74,17 @@ final class BillingInvoiceController extends AbstractController
             $where[]  = 'i.doc_type = ?';
             $params[] = $type;
         }
-        if ($search !== '') {
-            $like     = '%' . addcslashes($search, '%_\\') . '%';
-            $where[]  = '(i.number LIKE ? OR i.name1 LIKE ? OR i.name2 LIKE ? OR i.city LIKE ? OR i.legacy_customer_number = ?'
-                . ' OR a.lastname LIKE ? OR a.firstname LIKE ? OR CONCAT(a.firstname, \' \', a.lastname) LIKE ?)';
-            array_push($params, $like, $like, $like, $like, $search, $like, $like, $like);
+        // Suche wortweise: jedes Wort muss in Nummer, Name, Ort, Kundennummer oder Kontoname vorkommen (Reihenfolge egal;
+        // ü/u macht die Datenbank gleich, „ue" wird zusätzlich als „ü" gesucht)
+        foreach (preg_split('/[\s,]+/', $search, -1, PREG_SPLIT_NO_EMPTY) as $word) {
+            $alts = [];
+            foreach (array_unique([$word, str_ireplace(['ae', 'oe', 'ue'], ['ä', 'ö', 'ü'], $word)]) as $w) {
+                $like   = '%' . addcslashes($w, '%_\\') . '%';
+                $alts[] = '(i.number LIKE ? OR i.name1 LIKE ? OR i.name2 LIKE ? OR i.city LIKE ? OR i.legacy_customer_number = ?'
+                    . ' OR a.lastname LIKE ? OR a.firstname LIKE ?)';
+                array_push($params, $like, $like, $like, $like, $w, $like, $like);
+            }
+            $where[] = '(' . implode(' OR ', $alts) . ')';
         }
         $from  = ' FROM fres_invoice i LEFT JOIN FRes_accounts a ON a.id = i.account_id WHERE ' . implode(' AND ', $where);
         $total = $this->conn->fetchAssociative('SELECT COUNT(*) AS n, COALESCE(SUM(i.gross_total), 0) AS gross' . $from, $params);

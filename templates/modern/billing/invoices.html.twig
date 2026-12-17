@@ -44,6 +44,7 @@
       </label>
       {% if listQuery.sort is defined %}<input type="hidden" name="sort" value="{{ sort }}"><input type="hidden" name="dir" value="{{ dir }}">{% endif %}
       <div class="fr-searchwrap">{{ icon.ic('search') }}<input class="fr-search" type="search" name="q" value="{{ search }}" placeholder="Nummer, Name, Ort, Kundennummer …"></div>
+      {% if year or type or search %}<a class="fr-btn" href="{{ path('modern_invoices', {alle: 1}) }}">Alle anzeigen</a>{% endif %}
     </form>
 
     <div class="fr-pbody">

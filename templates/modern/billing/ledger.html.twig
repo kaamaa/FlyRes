@@ -37,7 +37,8 @@
       </label>
       <input type="hidden" name="sort" value="{{ sort }}"><input type="hidden" name="dir" value="{{ dir }}">
       <div class="fr-searchwrap">{{ icon.ic('search') }}<input class="fr-search" type="search" name="q" value="{{ q }}" placeholder="Name oder Kundennummer, z. B. Martin Bäuerle …"></div>
-      {% if q %}<a class="fr-btn" href="{{ path('modern_ledger', listQuery|filter((v, k) => k != 'q')) }}">Suche löschen</a>{% endif %}
+      {% if q %}<a class="fr-btn" href="{{ path('modern_ledger', listQuery|merge({q: ''})) }}">Suche löschen</a>{% endif %}
+      {% if q or filter or sort != 'name' or dir != 'asc' %}<a class="fr-btn" href="{{ path('modern_ledger', {alle: 1}) }}">Alle anzeigen</a>{% endif %}
     </form>
 
     <div class="fr-pbody">
