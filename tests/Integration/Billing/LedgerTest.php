@@ -103,6 +103,20 @@ final class LedgerTest extends DatabaseTestCase
         self::assertSame(200, $this->get('/web/abrechnung/konten/k999'));
         self::assertStringContainsString('Altkunde ohne FlyRes-Konto', $this->content());
 
+        // Ausgeglichene Konten stehen standardmäßig mit drin (Kunde finden, egal wie sein Kontostand ist)
+        foreach (['10.00', '-10.00'] as $i => $amt) {
+            $conn->insert('fres_ledger_entry', ['clientid' => $this->tenant->getId(), 'account_id' => $this->admin->getId(), 'entry_date' => '2024-04-0' . ($i + 1),
+                'kind' => $i ? 'rechnung' : 'zahlung', 'amount' => $amt, 'mode' => 'echt', 'source' => 'altsystem', 'legacy_key' => 'null-' . $i, 'created_at' => '2026-12-17 10:00:00']);
+        }
+        $adminRow = '#/web/abrechnung/konten/' . $this->admin->getId() . '["?]#';
+        $this->get('/web/abrechnung/konten?filter=');
+        self::assertMatchesRegularExpression($adminRow, $this->content());
+        $this->get('/web/abrechnung/konten?filter=ausgeglichen');
+        self::assertMatchesRegularExpression($adminRow, $this->content());
+        self::assertStringNotContainsString('Flieger, Paula', $this->content());
+        $this->get('/web/abrechnung/konten?filter=offen');
+        self::assertDoesNotMatchRegularExpression($adminRow, $this->content());
+
         // Suche wortweise, Reihenfolge und Umlaute egal
         $this->get('/web/abrechnung/konten?q=' . rawurlencode('Paula Flieger'));
         self::assertStringContainsString('Flieger, Paula', $this->content());

@@ -18,7 +18,7 @@ use Doctrine\ORM\EntityManagerInterface;
 final class Ledger
 {
     /** Filter der Kontenübersicht => Bezeichnung. */
-    public const FILTERS = ['' => 'Guthaben und offene', 'guthaben' => 'nur Guthaben', 'offen' => 'nur offene', 'alle' => 'alle mit Buchungen'];
+    public const FILTERS = ['' => 'alle Konten', 'guthaben' => 'nur Guthaben', 'offen' => 'nur offene', 'ausgeglichen' => 'nur ausgeglichene'];
 
     /** Bekommt Datenbank und Audit-Log. */
     public function __construct(
@@ -48,7 +48,7 @@ final class Ledger
         foreach ($rows as $r) {
             $key = $r['account_id'] !== null ? (string) $r['account_id'] : 'k' . ($r['knr'] ?? '');
             $b = round((float) $r['balance'], 2);
-            if (($filter === '' && abs($b) < 0.005) || ($filter === 'guthaben' && $b < 0.005) || ($filter === 'offen' && $b > -0.005)) {
+            if (($filter === 'ausgeglichen' && abs($b) >= 0.005) || ($filter === 'guthaben' && $b < 0.005) || ($filter === 'offen' && $b > -0.005)) {
                 continue;
             }
             [$name, $number] = $names[$key] ?? [$r['knr'] === null || $r['knr'] === '' ? 'ohne Kundennummer' : 'Altkunde ' . $r['knr'], $r['knr']];
