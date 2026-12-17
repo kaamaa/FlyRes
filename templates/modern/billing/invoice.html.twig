@@ -11,6 +11,11 @@
   {{ ph.tabs([{label: 'Rechnungen', icon: 'file', href: path('modern_invoices', listQuery)}]|merge(openTabs)) }}
 
   <style>
+    .iv-or{text-align:center;font-size:11px;color:var(--fr-mut);margin:3px 0;letter-spacing:.3px;}
+    .iv-artinfo{font-size:12px;color:var(--fr-mut);margin-top:4px;}
+    .iv-artinfo b{color:var(--fr-ink);font-weight:600;}
+    .iv-artx{border:0;background:none;color:var(--fr-blue,#155189);font:inherit;font-size:12px;cursor:pointer;padding:0 0 0 6px;}
+    .iv-artx:hover{text-decoration:underline;}
     .iv-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:14px 28px;margin-bottom:18px;}
     .iv-lab{font-size:12px;font-weight:700;color:var(--fr-mut);text-transform:uppercase;letter-spacing:.3px;margin-bottom:3px;}
     .iv-table td,.iv-table th{vertical-align:top;}
@@ -151,17 +156,20 @@
             <td>neu</td>
             <td><input form="iv-add" type="date" name="neu[date]" aria-label="Datum neue Position"></td>
             <td>{% if control.articles %}
-                <select form="iv-add" name="neu[article]" id="iv-art" aria-label="Artikel wählen" style="margin-bottom:3px;width:100%;">
-                  <option value="">Freitext (kein Artikel)</option>
+                <select form="iv-add" name="neu[article]" id="iv-art" aria-label="Artikel aus der Liste wählen" style="width:100%;">
+                  <option value="">Artikel aus der Liste wählen …</option>
                   {% set lastGroup = '§' %}
                   {% for a in control.articles %}
                     {% if a.group != lastGroup %}{% if lastGroup != '§' %}</optgroup>{% endif %}<optgroup label="{{ a.group ?: 'Allgemein' }}">{% set lastGroup = a.group %}{% endif %}
-                    <option value="{{ a.id }}" data-text="{{ a.name }}" data-unit="{{ a.unit }}" data-price="{{ a.priceInput }}" data-vat="{{ a.vatInput }}">{{ a.name }} – {{ (a.net * (1 + a.vat / 100))|number_format(2, ',', '.') }} € brutto / {{ a.unit }}</option>
+                    <option value="{{ a.id }}" data-text="{{ a.name }}" data-unit="{{ a.unit }}" data-price="{{ a.priceInput }}" data-vat="{{ a.vatInput }}" data-net="{{ a.net|number_format(2, ',', '.') }}">{{ a.name }} – {{ (a.net * (1 + a.vat / 100))|number_format(2, ',', '.') }} € brutto / {{ a.unit }}</option>
                   {% endfor %}
                   {% if lastGroup != '§' %}</optgroup>{% endif %}
-                </select>{% endif %}
-                <input form="iv-add" name="neu[text1]" maxlength="120" placeholder="Text der neuen Position" aria-label="Text neue Position">
-                <input form="iv-add" name="neu[text2]" maxlength="120" placeholder="zweite Zeile (optional)" aria-label="zweite Zeile neue Position" style="margin-top:3px;"></td>
+                </select>
+                <div class="iv-or" aria-hidden="true">– oder –</div>{% endif %}
+                <input form="iv-add" name="neu[text1]" maxlength="120" placeholder="Text selbst eingeben" aria-label="Text neue Position">
+                <input form="iv-add" name="neu[text2]" maxlength="120" placeholder="zweite Zeile (optional)" aria-label="zweite Zeile neue Position" style="margin-top:3px;">
+                {% if control.articles %}<div class="iv-artinfo" id="iv-artinfo" hidden>aus Artikel: <b></b>
+                  <button type="button" class="iv-artx" id="iv-artx">× Artikel entfernen</button></div>{% endif %}</td>
             <td class="w-q"><input form="iv-add" class="n" name="neu[qty]" value="1" inputmode="decimal" aria-label="Menge neue Position"></td>
             <td class="w-u"><input form="iv-add" name="neu[unit]" value="Stück" maxlength="10" aria-label="Einheit neue Position"></td>
             <td class="w-p"><input form="iv-add" class="n" name="neu[price]" inputmode="decimal" placeholder="0,00" aria-label="Einzelpreis neue Position"></td>
@@ -212,17 +220,35 @@
   </div>
   {% if control and control.articles %}
   <script>
-    /* Artikel gewählt: Text, Einheit, Einzelpreis (netto) und MwSt der neuen Position vorbelegen; Menge leer → 1. Alles bleibt änderbar. */
+    /*
+     * Neue Position: Artikel wählen ODER Text selbst eingeben. Ein Artikel belegt Text, Einheit, Einzelpreis (netto) und MwSt
+     * vor (alles bleibt änderbar) und zeigt darunter „aus Artikel: …". „× Artikel entfernen" macht wieder Freitext daraus
+     * und stellt die Ausgangswerte her.
+     */
     (function () {
       var sel = document.getElementById('iv-art');
       if (!sel) { return; }
+      var info = document.getElementById('iv-artinfo');
       var f = function (n) { return document.querySelector('[form="iv-add"][name="neu[' + n + ']"]'); };
+      var start = {};
+      ['text1', 'qty', 'unit', 'price', 'vat'].forEach(function (n) { start[n] = f(n).value; });
+      var show = function (o) {
+        info.hidden = !o;
+        if (o) { info.querySelector('b').textContent = o.dataset.text + ' · ' + o.dataset.net + ' € netto je ' + o.dataset.unit; }
+      };
       sel.addEventListener('change', function () {
         var o = sel.options[sel.selectedIndex];
-        if (!o.value) { return; }
+        if (!o.value) { show(null); return; }
         f('text1').value = o.dataset.text; f('unit').value = o.dataset.unit; f('price').value = o.dataset.price; f('vat').value = o.dataset.vat;
         if (!f('qty').value) { f('qty').value = '1'; }
+        show(o);
         f('qty').focus(); f('qty').select();
+      });
+      document.getElementById('iv-artx').addEventListener('click', function () {
+        sel.value = '';
+        Object.keys(start).forEach(function (n) { f(n).value = start[n]; });
+        show(null);
+        f('text1').focus();
       });
     })();
   </script>
