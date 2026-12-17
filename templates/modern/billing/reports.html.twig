@@ -1,0 +1,48 @@
+{# Abrechnung → Auswertungen (BillingReportController): eine Liste je Reiter, als CSV herunterladbar. Nur Recht BILLING. #}
+{% extends 'modern/layout.html.twig' %}
+{% import 'modern/_pagehead.html.twig' as ph %}
+{% import 'modern/_icons.html.twig' as icon %}
+
+{% block title %}Auswertungen – FlyRes{% endblock %}
+{% block pagehead %}{% endblock %}
+
+{% block content %}
+  {% set tabs = [] %}
+  {% for k, label in reports %}{% set tabs = tabs|merge([{label: label, icon: 'chart', active: k == report, href: path('modern_billing_reports', {bericht: k})}]) %}{% endfor %}
+  {{ ph.tabs(tabs) }}
+  <div class="fr-panel">
+    <div class="fr-pactions">
+      <a class="fr-btn" href="{{ path('modern_billing_reports', {bericht: report, format: 'csv'}) }}">{{ icon.ic('file') }} Als CSV herunterladen</a>
+    </div>
+    <div class="fr-pbody">
+      <div class="fr-msg" style="margin:0 0 14px;">
+        {% if report == 'rabatt-ohne-guthaben' %}
+          Rabatt gibt es nur bei Vorauszahlung. Diese Kunden haben einen Rabatt eingetragen, ihr Konto ist aber nicht im Plus –
+          prüf, ob der Rabatt noch gilt, und trag ihn sonst auf der Kundenseite aus (die Rabatt-Geschichte bleibt erhalten).
+          Im Rechnungsentwurf weist FlyRes ebenfalls darauf hin.
+        {% else %}
+          Diese Kunden haben ein Guthaben, aber keinen Rabatt eingetragen – zur Kontrolle, ob ein Vorauszahlungsrabatt fehlt.
+        {% endif %}
+      </div>
+      {% if rows %}
+        <table class="fr-dtable">
+          <tr><th>Kunde</th><th>Kundennr.</th><th class="num">Rabatt</th><th class="num">Kontostand</th><th>letzte Zahlung</th><th>letzte Rechnung</th><th></th></tr>
+          {% for r in rows %}
+            <tr>
+              <td><a href="{{ path('modern_user_edit', {id: r.account, von: 'kunden'}) }}">{{ r.name }}</a></td>
+              <td>{{ r.number ?? '–' }}</td>
+              <td class="num">{{ r.discount > 0 ? r.discount|number_format(2, ',', '.') ~ ' %' : '–' }}</td>
+              <td class="num">{{ r.balance|number_format(2, ',', '.') }} €</td>
+              <td>{{ r.lastPayment ? r.lastPayment|date('d.m.Y') : '–' }}</td>
+              <td>{{ r.lastInvoice ? r.lastInvoice|date('d.m.Y') : '–' }}</td>
+              <td class="act"><a class="fr-iconbtn" href="{{ path('modern_ledger_show', {konto: r.account}) }}" title="Kontoauszug">{{ icon.ic('euro') }}</a></td>
+            </tr>
+          {% endfor %}
+        </table>
+        <p class="fr-hint">{{ rows|length }} {{ rows|length == 1 ? 'Kunde' : 'Kunden' }}.</p>
+      {% else %}
+        <div class="fr-empty">Keine Kunden in dieser Liste.</div>
+      {% endif %}
+    </div>
+  </div>
+{% endblock %}

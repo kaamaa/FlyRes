@@ -314,15 +314,15 @@ final class InvoiceDrafts
             $a = $c['aircraft'];
             $p = $texts['plane'][$f->getAircraftId()] ?? ['short' => '?', 'name' => ''];
             $out[] = $common + ['kind' => 'F1', 'unit' => 'Min.', 'qty' => $a['minutes'], 'price' => $a['perMin'], 'vat' => $a['vat'],
-                'discount' => $c['discount']['pct'] ?? 0, 'net' => round($a['net'] + ($c['discount']['net'] ?? 0), 2),
+                'discount' => $c['discount']['pct'] ?? 0, 'net' => round($a['net'] + ($c['discount']['aircraft'] ?? 0), 2),
                 'text1' => sprintf('Flug %s(%s) von %s (%s) nach', $p['short'], $p['name'], $f->getDepIcao(), $f->getTakeoffUtc()->format('H:i')),
                 'text2' => sprintf('%s (%s)  am %s', $f->getArrIcao(), $f->getLandingUtc()->format('H:i'), $date->format('d.m.Y')),
                 'special' => $a['special'] ?? null];
         }
         if ($c['instructor']) {
             $i = $c['instructor'];
-            $out[] = $common + ['kind' => 'FT', 'unit' => 'Min.', 'qty' => $i['minutes'], 'price' => $i['perMin'], 'vat' => $i['vat'], 'discount' => 0,
-                'net' => $i['net'], 'text1' => 'Fluglehrer: ' . ($texts['person'][$f->getInstructorAccountId() ?? 0] ?? ''), 'text2' => null];
+            $out[] = $common + ['kind' => 'FT', 'unit' => 'Min.', 'qty' => $i['minutes'], 'price' => $i['perMin'], 'vat' => $i['vat'],
+                'discount' => ($c['discount']['instructor'] ?? 0) != 0 ? $c['discount']['pct'] : 0, 'net' => round($i['net'] + ($c['discount']['instructor'] ?? 0), 2), 'text1' => 'Fluglehrer: ' . ($texts['person'][$f->getInstructorAccountId() ?? 0] ?? ''), 'text2' => null];
         }
         if ($c['fee'] && $c['fee']['net'] != 0.0) {
             $qty = max(1, $f->getLandings());

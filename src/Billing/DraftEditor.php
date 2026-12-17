@@ -294,6 +294,22 @@ final class DraftEditor
         if ((float) $inv->getGrossTotal() * ($inv->isCredit() ? -1 : 1) <= 0) {
             $out[] = ['text' => $inv->isCredit() ? 'Die Gutschrift ist 0 € oder kehrt sich um (Positionen bitte positiv eingeben).' : 'Die Summe ist 0 € oder negativ.', 'platz' => null];
         }
+        // Rabatt gibt es nur bei Vorauszahlung: Rabatt auf Flugpositionen, aber Kundenkonto nicht im Plus
+        $pct = 0.0;
+        foreach ($this->lines($inv) as $l) {
+            if (in_array($l->getKind(), ['F1', 'FT'], true)) {
+                $pct = max($pct, (float) $l->getDiscountPct());
+            }
+        }
+        if ($pct > 0 && $inv->getAccountId()) {
+            $bal = (float) $this->em->getConnection()->fetchOne(
+                "SELECT COALESCE(SUM(amount), 0) FROM fres_ledger_entry WHERE clientid = ? AND account_id = ? AND mode = 'echt' AND cancelled_at IS NULL",
+                [$inv->getClientid(), $inv->getAccountId()]);
+            if ($bal < 0.005) {
+                $out[] = ['text' => sprintf('Rabatt %s %%, aber kein Guthaben (Kontostand %s €) – Rabatt gibt es nur bei Vorauszahlung. Bitte prüfen.',
+                    rtrim(rtrim(number_format($pct, 2, ',', ''), '0'), ','), number_format($bal, 2, ',', '.')), 'platz' => null];
+            }
+        }
         $airports = $this->airports($this->lines($inv));
         foreach ($this->lines($inv) as $l) {
             $p = 'Pos. ' . $l->getPosition();

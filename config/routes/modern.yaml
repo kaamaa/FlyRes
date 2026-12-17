@@ -657,3 +657,22 @@ modern_billing_compare:
     path: /web/abrechnung/vergleich
     controller: App\Controller\BillingCompareController::index
     methods: GET
+
+modern_billing_reports:
+    path: /web/abrechnung/auswertungen/{bericht}
+    controller: App\Controller\BillingReportController::index
+    methods: GET
+    defaults: { bericht: 'rabatt-ohne-guthaben' }
+    requirements: { bericht: '[a-z-]+' }
+
+modern_customer_discount_add:
+    path: /web/nutzer/{id}/rabatt-historie
+    controller: App\Controller\CustomerController::discountAdd
+    methods: POST
+    requirements: { id: '\d+' }
+
+modern_customer_discount_delete:
+    path: /web/nutzer/{id}/rabatt-historie/{rid}/loeschen
+    controller: App\Controller\CustomerController::discountDelete
+    methods: POST
+    requirements: { id: '\d+', rid: '\d+' }

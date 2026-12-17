@@ -19,7 +19,8 @@ use Doctrine\ORM\EntityManagerInterface;
  * Preisregeln: erst ein Sonderpreis des Kunden für das Flugzeug (fres_special_rate, auch bei Schulung), dann die
  * Preisgruppe des Piloten, sonst der Standardpreis (ohne Gruppe). Schulung ohne eigenen
  * Schulungspreis nimmt den Charterpreis – im Altsystem war der Schulungspreis genau Charter + Lehrer, in FlyRes steht
- * der Lehrer als eigene Position. Kundenrabatt gilt nur auf das Flugzeug (wie im Altsystem); es zählt der Rabatt, der
+ * der Lehrer als eigene Position. Kundenrabatt gilt auf Flugzeug und Lehrer (im Altsystem auf den ganzen Schulungspreis), nicht
+ * auf Landegebühren; es zählt der Rabatt, der
  * am Flugtag galt (Rabatt-Geschichte), sonst der aktuelle.
  */
 final class FlightCost
@@ -70,20 +71,10 @@ final class FlightCost
                     $std = $this->aircraftRate($rates, $f->getAircraftId(), 'charter', null, $day);
                     $min = $std && $std->getBillingBasis() === 'flight' ? $f->getFlightMinutes() : $f->getBlockMinutes();
                     $c['aircraft'] = self::position((float) $sp['price_per_min'], $min, (float) $sp['vat_rate']) + ['fallback' => false, 'group' => 'Sonderpreis', 'special' => (int) $sp['id']];
-                    if ($cust['discount'] > 0) {
-                        $dn = -round($c['aircraft']['net'] * $cust['discount'] / 100, 2);
-                        $c['discount'] = ['pct' => $cust['discount'], 'net' => $dn, 'vat' => $c['aircraft']['vat'],
-                            'gross' => round($dn * (1 + $c['aircraft']['vat'] / 100), 2)];
-                    }
                 } elseif ($rate) {
                     $min = $rate->getBillingBasis() === 'flight' ? $f->getFlightMinutes() : $f->getBlockMinutes();
                     $c['aircraft'] = self::position((float) $rate->getPricePerMin(), $min, (float) $rate->getVatRate())
                         + ['fallback' => $rate->getRateKind() !== $kind, 'group' => $rate->getPriceGroup()?->getName()];
-                    if ($cust['discount'] > 0) {
-                        $dn = -round($c['aircraft']['net'] * $cust['discount'] / 100, 2);
-                        $c['discount'] = ['pct' => $cust['discount'], 'net' => $dn, 'vat' => $c['aircraft']['vat'],
-                            'gross' => round($dn * (1 + $c['aircraft']['vat'] / 100), 2)];
-                    }
                 } else {
                     $c['missing'][] = sprintf('Kein Flugzeugpreis (%s) am %s – bitte unter Stammdaten → Preise ergänzen.',
                         $kind === 'school' ? 'Schulung' : 'Charter', $day->format('d.m.Y'));
@@ -99,6 +90,15 @@ final class FlightCost
                 } else {
                     $c['missing'][] = sprintf('Kein Lehrerpreis am %s.', $day->format('d.m.Y'));
                 }
+            }
+
+            // Kundenrabatt auf Flugzeug und Lehrer (wie im Altsystem auf den ganzen Schulungspreis), nicht auf Landegebühren
+            if ($cust['discount'] > 0 && ($c['aircraft'] || $c['instructor'])) {
+                $da = $c['aircraft'] ? -round($c['aircraft']['net'] * $cust['discount'] / 100, 2) : 0.0;
+                $di = $c['instructor'] ? -round($c['instructor']['net'] * $cust['discount'] / 100, 2) : 0.0;
+                $c['discount'] = ['pct' => $cust['discount'], 'net' => round($da + $di, 2), 'aircraft' => $da, 'instructor' => $di,
+                    'vat' => ($c['aircraft'] ?? $c['instructor'])['vat'],
+                    'gross' => round(($c['aircraft'] ? round($da * (1 + $c['aircraft']['vat'] / 100), 2) : 0) + ($c['instructor'] ? round($di * (1 + $c['instructor']['vat'] / 100), 2) : 0), 2)];
             }
 
             if ($f->getLandingFee() !== null && $f->getLandingFeeState() !== Flight::FEE_NONE) {

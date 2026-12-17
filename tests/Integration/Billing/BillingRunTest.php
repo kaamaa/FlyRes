@@ -65,7 +65,7 @@ final class BillingRunTest extends DatabaseTestCase
             'account_id' => $this->pilot->getId(), 'net_total' => '1.00', 'gross_total' => '1.19', 'created_at' => '2026-01-05 00:00:00']);
 
         $this->loginAs($this->admin);
-        // A: 50 Min. Block, 3 Landungen → Flugzeug 100,00 − 10 % = 90,00; Lehrer 25,00; Landegebühr 30,00 → netto 145,00, brutto 172,55
+        // A: 50 Min. Block, 3 Landungen → Flugzeug 100,00 − 10 % = 90,00; Lehrer 25,00 − 10 % = 22,50; Landegebühr 30,00 → netto 142,50, brutto 169,58
         $this->post('/web/abrechnung/flugbuch/speichern', ['flugzeug' => $this->plane->getId(), 'monat' => '2026-11', 'rows' => [[
             'id' => '', 'booking' => (string) $this->booking, 'date' => '2026-11-10', 'takeoff' => '0905', 'landing' => '0950',
             'dep' => 'EDFV', 'arr' => 'EDFV', 'landings' => '3', 'type' => (string) $this->school->getId(),
@@ -79,7 +79,7 @@ final class BillingRunTest extends DatabaseTestCase
     {
         self::assertSame(200, $this->get('/web/abrechnung/lauf?stichtag=2026-11-30'));
         self::assertStringContainsString('Test, Pilot', $this->content());
-        self::assertStringContainsString('172,55 €', $this->content());
+        self::assertStringContainsString('169,58 €', $this->content());
         self::assertStringContainsString('Probebetrieb.', $this->content());
         self::assertMatchesRegularExpression('#class="fr-nav on" href="/web/abrechnung/lauf"#', $this->content(), 'Abrechnungslauf aktiv');
         self::assertDoesNotMatchRegularExpression('#class="fr-nav on" href="/web/abrechnung/stammdaten#', $this->content(), 'Stammdaten nicht aktiv');
@@ -90,11 +90,11 @@ final class BillingRunTest extends DatabaseTestCase
 
         $conn = $this->em->getConnection();
         $inv  = $conn->fetchAssociative("SELECT * FROM fres_invoice WHERE source = 'flyres'");
-        self::assertSame([null, 'entwurf', 'probe', '145.00', '172.55', (string) $this->pilot->getId()],
+        self::assertSame([null, 'entwurf', 'probe', '142.50', '169.58', (string) $this->pilot->getId()],
             [$inv['number'], $inv['status'], $inv['mode'], $inv['net_total'], $inv['gross_total'], (string) $inv['account_id']]);
         $lines = $conn->fetchAllAssociative('SELECT kind, text1, text2, quantity, unit, unit_price, discount_pct, net FROM fres_invoice_line WHERE invoice_id = ? ORDER BY position', [$inv['id']]);
         self::assertSame(['F1', 'Flug EFLB(C172) von EDFV (09:05) nach', 'EDFV (09:50)  am 10.11.2026', '50.000', 'Min.', '2.00000', '10.00', '90.00'], array_values($lines[0]));
-        self::assertSame(['FT', 'Fluglehrer: Lehrmann', null, '50.000', 'Min.', '0.50000', '0.00', '25.00'], array_values($lines[1]));
+        self::assertSame(['FT', 'Fluglehrer: Lehrmann', null, '50.000', 'Min.', '0.50000', '10.00', '22.50'], array_values($lines[1]));
         self::assertSame(['LD', 'Landungen in Worms', null, '3.000', 'Ldg.', '10.00000', '0.00', '30.00'], array_values($lines[2]));
         self::assertSame((int) $inv['id'], $this->flight()->getInvoiceId());
         self::assertSame(Flight::STATUS_CHECKED, $this->flight()->getStatus(), 'Entwurf rechnet noch nicht ab');
@@ -196,15 +196,15 @@ final class BillingRunTest extends DatabaseTestCase
         self::assertSame(['P-' . date('y') . '0001', 'abgeschlossen', 'probe', 'Worms'], [$inv['number'], $inv['status'], $inv['mode'], $inv['city']]);
         self::assertStringStartsWith('probe/' . $this->tenant->getId() . '/' . date('Y') . '/RP-', $inv['pdf_path']);
         self::assertSame(Flight::STATUS_BILLED, $this->flight()->getStatus());
-        // Kundenkonto: Probe-Buchung −172,55 (zählt nicht)
-        self::assertSame(['-172.55', 'probe', 'rechnung'], array_values($conn->fetchAssociative('SELECT amount, mode, kind FROM fres_ledger_entry WHERE invoice_id = ?', [$id])));
+        // Kundenkonto: Probe-Buchung −169,58 (zählt nicht)
+        self::assertSame(['-169.58', 'probe', 'rechnung'], array_values($conn->fetchAssociative('SELECT amount, mode, kind FROM fres_ledger_entry WHERE invoice_id = ?', [$id])));
         $pdf = stream_get_contents(static::getContainer()->get(\App\Billing\InvoiceArchive::class)->readStream($inv['pdf_path']));
         self::assertStringStartsWith('%PDF', $pdf);
         self::assertStringContainsString('xrechnung.xml', $pdf, 'E-Rechnung eingebettet');
         $xml = stream_get_contents(static::getContainer()->get(\App\Billing\InvoiceArchive::class)->readStream($inv['xml_path']));
         self::assertStringContainsString('xrechnung_3.0', $xml);
         self::assertStringContainsString('<ram:ChargeAmount>2.00000</ram:ChargeAmount>', $xml);
-        self::assertStringContainsString('<ram:GrandTotalAmount>172.55</ram:GrandTotalAmount>', $xml);
+        self::assertStringContainsString('<ram:GrandTotalAmount>169.58</ram:GrandTotalAmount>', $xml);
 
         // Probe-Dateien zählen nicht zum Archiv
         $check = static::getContainer()->get(\App\Billing\InvoiceArchiveCheck::class)->run();
@@ -246,24 +246,24 @@ final class BillingRunTest extends DatabaseTestCase
 
         $this->post('/web/abrechnung/rechnungen/' . $id . '/stornieren', ['grund' => 'falscher Preis', 'neu' => '1']);
         $st = $conn->fetchAssociative("SELECT * FROM fres_invoice WHERE doc_type = 'T'");
-        self::assertSame(['abgeschlossen', 'probe', $number, '-172.55', 'P-' . date('y') . '0002', 'Storno-Grund: falscher Preis'],
+        self::assertSame(['abgeschlossen', 'probe', $number, '-169.58', 'P-' . date('y') . '0002', 'Storno-Grund: falscher Preis'],
             [$st['status'], $st['mode'], $st['cancels_number'], $st['gross_total'], $st['number'], $st['title']]);
         self::assertSame((int) $st['id'], (int) $conn->fetchOne('SELECT cancelled_by_id FROM fres_invoice WHERE id = ?', [$id]));
         self::assertSame(
             $conn->fetchFirstColumn('SELECT net FROM fres_invoice_line WHERE invoice_id = ? ORDER BY position', [$id]),
             $conn->fetchFirstColumn('SELECT net FROM fres_invoice_line WHERE invoice_id = ? ORDER BY position', [$st['id']]), 'Positionen wie die Rechnung (positiv)');
         self::assertSame(0, (int) $conn->fetchOne('SELECT COUNT(*) FROM fres_invoice_line WHERE invoice_id = ? AND flight_id IS NOT NULL', [$st['id']]));
-        self::assertSame(['172.55', 'probe'], array_values($conn->fetchAssociative('SELECT amount, mode FROM fres_ledger_entry WHERE invoice_id = ?', [$st['id']])));
-        self::assertSame('172.55', number_format((float) $st['balance_after'] - (float) $st['balance_before'], 2, '.', ''), 'Kontostand steigt um den Storno-Betrag');
+        self::assertSame(['169.58', 'probe'], array_values($conn->fetchAssociative('SELECT amount, mode FROM fres_ledger_entry WHERE invoice_id = ?', [$st['id']])));
+        self::assertSame('169.58', number_format((float) $st['balance_after'] - (float) $st['balance_before'], 2, '.', ''), 'Kontostand steigt um den Storno-Betrag');
         $xml = stream_get_contents(static::getContainer()->get(\App\Billing\InvoiceArchive::class)->readStream($st['xml_path']));
         self::assertStringContainsString('<ram:TypeCode>381</ram:TypeCode>', $xml);
         self::assertStringContainsString('<ram:IssuerAssignedID>' . $number . '</ram:IssuerAssignedID>', $xml);
-        self::assertStringContainsString('<ram:GrandTotalAmount>172.55</ram:GrandTotalAmount>', $xml);
+        self::assertStringContainsString('<ram:GrandTotalAmount>169.58</ram:GrandTotalAmount>', $xml);
 
         // Korrektur-Entwurf mit denselben Positionen, der Flug hängt daran (geprüft, nicht abgerechnet)
         $draft = $conn->fetchAssociative("SELECT * FROM fres_invoice WHERE doc_type = 'R' AND status = 'entwurf'");
         self::assertSame('/web/abrechnung/rechnungen/' . $draft['id'], $this->client->getResponse()->headers->get('Location'));
-        self::assertSame(['172.55', 'Korrektur zu Rechnung ' . $number, null], [$draft['gross_total'], $draft['subject'], $draft['run_id']]);
+        self::assertSame(['169.58', 'Korrektur zu Rechnung ' . $number, null], [$draft['gross_total'], $draft['subject'], $draft['run_id']]);
         self::assertSame([Flight::STATUS_CHECKED, (int) $draft['id']], [$this->flight()->getStatus(), $this->flight()->getInvoiceId()]);
 
         // zweites Storno geht nicht; Storno selbst nicht stornierbar
@@ -340,7 +340,7 @@ final class BillingRunTest extends DatabaseTestCase
         self::assertSame(['test@example.com'], array_map(fn ($a) => $a->getAddress(), $mail->getTo()));
         self::assertSame('[PROBE] Rechnung ' . $number . ' – Testverein e. V.', $mail->getSubject());
         self::assertStringContainsString('ginge diese Mail an: pilot@example.com', $mail->getTextBody());
-        self::assertStringContainsString('über 172,55 €', $mail->getTextBody());
+        self::assertStringContainsString('über 169,58 €', $mail->getTextBody());
         $html = $mail->getHtmlBody();
         self::assertStringContainsString('<p style="margin:0 0 1em;">Guten Tag Pilot', $html);
         self::assertStringContainsString('Viele Grüße<br>' . "\n" . 'Testverein e. V.</p>', $html, 'Gruß und Absender in einem Absatz');
@@ -446,7 +446,7 @@ final class BillingRunTest extends DatabaseTestCase
         $shopLines = $conn->fetchAllAssociative('SELECT kind, text1, net, account_item_id, article_id FROM fres_invoice_line WHERE invoice_id = ? AND account_item_id IS NOT NULL ORDER BY position', [$inv]);
         self::assertSame([['AT', 'Motoröl', '30.00', (string) $oilId, (string) $oil->getId()], ['MA', 'Karte EDFV', '12.00', (string) $mapId, null]],
             array_map(fn ($l) => array_map(fn ($v) => $v === null ? null : (string) $v, array_values($l)), $shopLines));
-        self::assertSame('221.09', $conn->fetchOne('SELECT gross_total FROM fres_invoice WHERE id = ?', [$inv]), '(145 + 30) × 1,19 + 12 × 1,07');
+        self::assertSame('218.12', $conn->fetchOne('SELECT gross_total FROM fres_invoice WHERE id = ?', [$inv]), '(142,50 + 30) × 1,19 + 12 × 1,07');
         self::assertSame([$inv, $inv], array_map('intval', $conn->fetchFirstColumn('SELECT invoice_id FROM fres_account_item WHERE id IN (?, ?) ORDER BY id', [$oilId, $mapId])));
         $buyerInv = (int) $conn->fetchOne("SELECT id FROM fres_invoice WHERE source = 'flyres' AND account_id = ?", [$buyer->getId()]);
         self::assertSame(['17.85'], $conn->fetchFirstColumn('SELECT gross_total FROM fres_invoice WHERE id = ?', [$buyerInv]));
@@ -506,12 +506,12 @@ final class BillingRunTest extends DatabaseTestCase
         self::assertStringContainsString('59,50 €/h', $this->content());
         self::assertStringContainsString('Pilot Test', $this->content());
 
-        // Schulungsflug A (50 Min.): Flugzeug 50 × 0,83333 = 41,67 − 10 % Rabatt; Lehrer 25,00 wie bisher
+        // Schulungsflug A (50 Min.): Flugzeug 50 × 0,83333 = 41,67 − 10 % Rabatt; Lehrer 25,00 − 10 %
         $this->post('/web/abrechnung/lauf/anlegen', ['stichtag' => '2026-11-30', 'konten' => [$this->pilot->getId()]]);
         $inv   = (int) $conn->fetchOne("SELECT id FROM fres_invoice WHERE source = 'flyres'");
         $lines = $conn->fetchAllAssociative('SELECT kind, unit_price, net FROM fres_invoice_line WHERE invoice_id = ? ORDER BY position', [$inv]);
         self::assertSame(['F1', '0.83333', '37.50'], array_values($lines[0]));
-        self::assertSame(['FT', '0.50000', '25.00'], array_values($lines[1]));
+        self::assertSame(['FT', '0.50000', '22.50'], array_values($lines[1]));
         $id = (int) $conn->fetchOne("SELECT id FROM fres_special_rate WHERE valid_from = '2026-11-01'");
         self::assertSame($id, (int) $conn->fetchOne("SELECT special_rate_id FROM fres_invoice_line WHERE invoice_id = ? AND kind = 'F1'", [$inv]), 'Zeile merkt sich die Regel');
         $this->get('/web/abrechnung/rechnungen/' . $inv);
@@ -547,8 +547,8 @@ final class BillingRunTest extends DatabaseTestCase
     }
 
     /**
-     * Vergleich Altsystem: der vom Altsystem abgerechnete Flug wird mit FlyRes-Preisen nachgerechnet. Das Altsystem gab den
-     * Rabatt auf den ganzen Schulungspreis (Lehrer im Flugzeugpreis), FlyRes nur aufs Flugzeug → +2,50 € mit benannter Ursache.
+     * Vergleich Altsystem: der vom Altsystem abgerechnete Flug wird mit FlyRes-Preisen nachgerechnet. Anderer Schulungspreis
+     * (Altsystem ohne Rabatt) → −12,50 € mit benannter Ursache; gleicher Betrag mit Rabatt auf den ganzen Preis → keine Abweichung.
      */
     public function testLegacyComparison(): void
     {
@@ -557,18 +557,18 @@ final class BillingRunTest extends DatabaseTestCase
             'account_id' => $this->pilot->getId(), 'net_total' => '142.50', 'gross_total' => '169.58', 'source' => 'altsystem', 'status' => 'abgeschlossen',
             'created_at' => '2026-11-30 00:00:00']);
         $inv = (int) $conn->lastInsertId();
-        foreach ([['F1', 50, '2.50000', '10.00', '112.50'], ['LD', 3, '10.00000', '0.00', '30.00']] as $i => [$kind, $qty, $price, $disc, $net]) {
+        foreach ([['F1', 50, '2.50000', '0.00', '125.00'], ['LD', 3, '10.00000', '0.00', '30.00']] as $i => [$kind, $qty, $price, $disc, $net]) {
             $conn->insert('fres_invoice_line', ['invoice_id' => $inv, 'position' => $i + 1, 'kind' => $kind, 'quantity' => $qty, 'unit_price' => $price,
                 'discount_pct' => $disc, 'vat_rate' => '19.00', 'net' => $net, 'gross' => $net, 'flight_id' => $this->flight()->getId()]);
         }
         self::assertSame(200, $this->get('/web/abrechnung/vergleich?von=2026-11-01&bis=2026-11-30'));
         $html = html_entity_decode($this->content());
-        self::assertStringContainsString('Rabatt: Altsystem gibt ihn auch auf den Lehreranteil', $html);
-        self::assertStringContainsString('+2,50 €', $html);
+        self::assertStringContainsString('Schulung: anderer Gesamtpreis (Flugzeug + Lehrer)', $html);
+        self::assertStringContainsString('-12,50 €', $html);
         self::assertStringContainsString('R261234', $html);
 
-        // gleicher Betrag → keine Abweichung (nur anders aufgeteilt)
-        $conn->executeStatement("UPDATE fres_invoice_line SET net = '115.00', discount_pct = '0.00', unit_price = '2.30000' WHERE kind = 'F1' AND invoice_id = ?", [$inv]);
+        // gleicher Betrag (Altsystem: 10 % auf den ganzen Schulungspreis) → keine Abweichung, nur anders aufgeteilt
+        $conn->executeStatement("UPDATE fres_invoice_line SET net = '112.50', discount_pct = '10.00' WHERE kind = 'F1' AND invoice_id = ?", [$inv]);
         $this->get('/web/abrechnung/vergleich?von=2026-11-01&bis=2026-11-30');
         self::assertStringContainsString('Keine Abweichungen', $this->content());
 
@@ -614,8 +614,8 @@ final class BillingRunTest extends DatabaseTestCase
 
         self::assertSame(200, $this->get('/web/abrechnung/rechnungen/' . $id));
         self::assertStringContainsString('Noch nicht kontrolliert', $this->content());
+        self::assertStringContainsString('Rabatt 10 %, aber kein Guthaben', $this->content(), 'einziger Hinweis: Rabatt ohne Vorauszahlung');
         self::assertStringContainsString('Regel 10,00', $this->content());
-        self::assertStringContainsString('Keine Auffälligkeiten', $this->content());
         $this->post('/web/abrechnung/entwurf/' . $id . '/kontrolle', ['kontrolliert' => '1']);
         self::assertNotNull($conn->fetchOne('SELECT checked_at FROM fres_invoice WHERE id = ?', [$id]));
 
@@ -626,15 +626,16 @@ final class BillingRunTest extends DatabaseTestCase
         self::assertStringContainsString('keine gültige Zahl', $this->content());
         self::assertNotNull($conn->fetchOne('SELECT checked_at FROM fres_invoice WHERE id = ?', [$id]));
 
-        // Landegebühr auf 12,50 € je Landung: 37,50 netto, Summe 152,50 / brutto 181,48, Haken weg, Regelwert bleibt
+        // Landegebühr auf 12,50 € je Landung: 37,50 netto, Summe 150,00 / brutto 178,50, Haken weg, Regelwert bleibt
         $this->post('/web/abrechnung/entwurf/' . $id . '/positionen', $row('12,50'));
         $l = $conn->fetchAssociative('SELECT * FROM fres_invoice_line WHERE id = ?', [$ld['id']]);
         self::assertSame(['37.50', '44.63', '10.00000'], [$l['net'], $l['gross'], $l['rule_price']]);
         self::assertStringEndsWith(':sysadmin', $l['edited_by']);
         $inv = $conn->fetchAssociative('SELECT * FROM fres_invoice WHERE id = ?', [$id]);
-        self::assertSame(['152.50', '181.48', null], [$inv['net_total'], $inv['gross_total'], $inv['checked_at']]);
+        self::assertSame(['150.00', '178.50', null], [$inv['net_total'], $inv['gross_total'], $inv['checked_at']]);
         $this->client->followRedirect();
         self::assertStringContainsString('Landegebühr von Hand geändert (Regel 10,00 €, jetzt 12,50 € je Landung)', $this->content());
+        self::assertStringContainsString('Rabatt 10 %, aber kein Guthaben (Kontostand 0,00 €)', $this->content(), 'Rabatt nur bei Vorauszahlung');
         self::assertStringContainsString('Regeln EDFV ansehen', $this->content());
         self::assertSame('30.00000', $this->flight()->getLandingFee(), 'Probebetrieb: Flug bleibt unverändert');
 
@@ -642,10 +643,10 @@ final class BillingRunTest extends DatabaseTestCase
         $this->post('/web/abrechnung/entwurf/' . $id . '/position/neu', ['neu' => ['text1' => 'Kniebrett KB-2', 'qty' => '1', 'unit' => 'Stück', 'price' => '24,37', 'discount' => '0', 'vat' => '19']]);
         $new = $conn->fetchAssociative("SELECT * FROM fres_invoice_line WHERE invoice_id = ? AND kind = 'MA'", [$id]);
         self::assertSame(['4', '24.37'], [(string) $new['position'], $new['net']]);
-        self::assertSame('176.87', $conn->fetchOne('SELECT net_total FROM fres_invoice WHERE id = ?', [$id]));
+        self::assertSame('174.37', $conn->fetchOne('SELECT net_total FROM fres_invoice WHERE id = ?', [$id]));
         $this->post('/web/abrechnung/entwurf/' . $id . '/position/' . $new['id'] . '/loeschen');
         self::assertSame(3, (int) $conn->fetchOne('SELECT COUNT(*) FROM fres_invoice_line WHERE invoice_id = ?', [$id]));
-        self::assertSame('152.50', $conn->fetchOne('SELECT net_total FROM fres_invoice WHERE id = ?', [$id]));
+        self::assertSame('150.00', $conn->fetchOne('SELECT net_total FROM fres_invoice WHERE id = ?', [$id]));
 
         // Abweichungsliste bei den Landegebühren
         $this->get('/web/abrechnung/stammdaten/landegebuehren');
@@ -684,10 +685,10 @@ final class BillingRunTest extends DatabaseTestCase
         self::assertSame('abgeschlossen', $conn->fetchOne('SELECT status FROM fres_invoice WHERE id = ?', [$id]));
         $f = $this->flight();
         self::assertSame(['37.50000', Flight::FEE_MANUAL, Flight::STATUS_BILLED], [$f->getLandingFee(), $f->getLandingFeeState(), $f->getStatus()]);
-        // Kundenkonto: echte Buchung −181,48 (152,50 netto + 19 %)
-        self::assertSame(['-181.48', 'echt'], array_values($conn->fetchAssociative('SELECT amount, mode FROM fres_ledger_entry WHERE invoice_id = ?', [$id])));
+        // Kundenkonto: echte Buchung −178,50 (150,00 netto + 19 %)
+        self::assertSame(['-178.50', 'echt'], array_values($conn->fetchAssociative('SELECT amount, mode FROM fres_ledger_entry WHERE invoice_id = ?', [$id])));
         $this->get('/web/abrechnung/konten/' . $this->pilot->getId());
-        self::assertStringContainsString('-181,48', $this->content());
+        self::assertStringContainsString('-178,50', $this->content());
 
         // Versand im Echtbetrieb: an den Kunden, Kopie ans Büro, Antworten an den Absender; Probe-Belege bleiben liegen
         $conn->executeStatement('UPDATE fres_client_billing SET mail_bcc = ? WHERE clientid = ?', ['buero@example.com', $this->tenant->getId()]);
@@ -732,12 +733,12 @@ final class BillingRunTest extends DatabaseTestCase
         self::assertSame(200, $this->get('/web/mein-konto'));
         $c = $this->content();
         self::assertStringNotContainsString('Vorschau', $c);
-        self::assertStringContainsString('172,55 €', $c, 'geprüfter Flug mit Kosten (brutto)');
-        self::assertStringContainsString('-172,55 €', $c, 'danach voraussichtlich');
+        self::assertStringContainsString('169,58 €', $c, 'geprüfter Flug mit Kosten (brutto)');
+        self::assertStringContainsString('-169,58 €', $c, 'danach voraussichtlich');
         self::assertStringContainsString('der Flug ist noch nicht eingetragen', $c);
         self::assertStringContainsString('ohne die Reservierungen', $c);
 
-        // Echt abschließen: Kontostand alt 0,00 / neu −172,55 am Beleg und im Konto
+        // Echt abschließen: Kontostand alt 0,00 / neu −169,58 am Beleg und im Konto
         $this->loginAs($this->admin);
         $this->completeSettings();
         $conn->executeStatement("UPDATE fres_client_billing SET invoice_mode = 'echt' WHERE clientid = ?", [$cid]);
@@ -747,7 +748,7 @@ final class BillingRunTest extends DatabaseTestCase
         $this->post('/web/abrechnung/entwurf/' . $id . '/kontrolle', ['kontrolliert' => '1']);
         $this->post('/web/abrechnung/entwurf/' . $id . '/abschliessen');
         $inv = $conn->fetchAssociative('SELECT number, status, balance_before, balance_after FROM fres_invoice WHERE id = ?', [$id]);
-        self::assertSame(['abgeschlossen', '0.00', '-172.55'], [$inv['status'], $inv['balance_before'], $inv['balance_after']]);
+        self::assertSame(['abgeschlossen', '0.00', '-169.58'], [$inv['status'], $inv['balance_before'], $inv['balance_after']]);
 
         $this->loginAs($this->pilot);
         $this->get('/web/mein-konto');

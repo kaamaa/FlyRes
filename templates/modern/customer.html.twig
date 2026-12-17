@@ -195,10 +195,24 @@
         {% endif %}
       </div>
       {% if admin %}
-        {% if discountHistory %}
-          <div class="fr-hint" style="margin:-4px 0 10px;">Frühere Rabatte:
-            {% for h in discountHistory %}{{ h.validFrom ? h.validFrom|date('d.m.Y') : 'bis' }}{{ h.validFrom ? '–' : ' ' }}{{ h.validTo|date('d.m.Y') }}: {{ h.discountPct|number_format(2, ',', '.') }} %{{ not loop.last ? ' · ' }}{% endfor %}
-          </div>
+        {% if not isNew %}
+          <details style="margin:-4px 0 10px;" {{ discountHistory ? 'open' }}>
+            <summary class="fr-hint" style="cursor:pointer;">Frühere Rabatte ({{ discountHistory|length }}) – gelten für Flüge in diesem Zeitraum</summary>
+            {% for h in discountHistory %}
+              <div class="fr-hint" style="display:flex;gap:8px;align-items:center;margin:4px 0;">
+                {{ h.validFrom ? h.validFrom|date('d.m.Y') : 'Anfang' }} – {{ h.validTo|date('d.m.Y') }}: <b>{{ h.discountPct|number_format(2, ',', '.') }} %</b>
+                {% if h.remark %}<span>· {{ h.remark }}</span>{% endif %}
+                <button type="submit" form="disc_del_{{ h.id }}" class="fr-iconbtn" title="Eintrag löschen (Fehleingabe)">{{ icon.ic('trash') }}</button>
+              </div>
+            {% endfor %}
+            <div style="display:flex;gap:8px;align-items:flex-end;flex-wrap:wrap;margin-top:6px;">
+              <label class="fr-hint">vom<br><input type="date" name="d_from" form="disc_add"></label>
+              <label class="fr-hint">bis<br><input type="date" name="d_to" form="disc_add"></label>
+              <label class="fr-hint">Rabatt %<br><input type="text" name="d_pct" form="disc_add" size="5" placeholder="5"></label>
+              <button type="submit" form="disc_add" class="fr-btn">Früheren Rabatt nacherfassen</button>
+            </div>
+            <small class="fr-hint">Für Flüge, die FlyRes neu berechnet (z. B. Vergleich Altsystem). Abgeschlossene Rechnungen ändern sich nicht.</small>
+          </details>
         {% endif %}
         <label class="fr-check"><input type="checkbox" name="invoice_by_mail" value="1" {{ v.invoice_by_mail ? 'checked' }}><span>Rechnung per Mail (sonst per Post)</span></label>
         <div class="fr-mailst" style="margin:0 0 8px 26px;"><span>an:</span>
@@ -235,6 +249,10 @@
   </div>{# fr-cgrid #}
 </form>
 
+{% if admin and not isNew and canBilling %}
+<form id="disc_add" method="post" action="{{ path('modern_customer_discount_add', {id: v.id}) }}" hidden></form>
+{% for h in discountHistory %}<form id="disc_del_{{ h.id }}" method="post" action="{{ path('modern_customer_discount_delete', {id: v.id, rid: h.id}) }}" onsubmit="return confirm('Diesen Eintrag der Rabatt-Geschichte löschen?');" hidden></form>{% endfor %}
+{% endif %}
 {% if admin and not isNew %}
 <form id="u_delform" method="post" action="{{ path('modern_user_delete') }}" onsubmit="return confirm('{{ name|e('js') }} wirklich löschen? Das Konto lässt sich später wiederherstellen.');" hidden>
   <input type="hidden" name="id" value="{{ v.id }}">

@@ -359,15 +359,15 @@ final class FlightLogPagesTest extends DatabaseTestCase
         $this->em->persist((new AccountBilling($this->pilot->getId(), $cid))->setDiscountPct('10.00'));
         $this->em->flush();
 
-        // A: 50 Min. Block → Flugzeug 100,00 − 10 % = 90,00; Lehrer 50 × 0,5 = 25,00; Landegebühr 3 × 10 = 30,00 → netto 145,00, brutto 172,55
+        // A: 50 Min. Block → Flugzeug 100,00 − 10 % = 90,00; Lehrer 50 × 0,5 = 25,00 − 10 %; Landegebühr 3 × 10 = 30,00 → netto 142,50, brutto 169,58
         $this->save([$this->row(['takeoff' => '0905', 'landing' => '0950', 'landings' => '3'])]);
         $this->get($this->url());
-        self::assertStringContainsString('172,55 €', $this->content());
-        self::assertStringContainsString('Flugzeug 50 Min. × 2,00000 = 100,00 € (Charterpreis) · Rabatt 10 % = -10,00 € · Lehrer 50 Min. × 0,50000 = 25,00 € · Landegebühr 30,00 € · netto 145,00 €, brutto 172,55 €', $this->content());
+        self::assertStringContainsString('169,58 €', $this->content());
+        self::assertStringContainsString('Flugzeug 50 Min. × 2,00000 = 100,00 € (Charterpreis) · Rabatt 10 % = -12,50 € · Lehrer 50 Min. × 0,50000 = 25,00 € · Landegebühr 30,00 € · netto 142,50 €, brutto 169,58 €', $this->content());
         self::assertStringNotContainsString('Kein Flugzeugpreis', $this->content(), 'Schulung fällt auf Charter zurück');
 
         $this->get('/web/abrechnung/fluege?monat=2026-11');
-        self::assertMatchesRegularExpression('/Summe \(€\).*?90,00.*?25,00.*?30,00.*?145,00.*?172,55/s', $this->content());
+        self::assertMatchesRegularExpression('/Summe \(€\).*?90,00.*?22,50.*?30,00.*?142,50.*?169,58/s', $this->content());
 
         // Preisgruppe des Piloten geht vor
         $group = (new PriceGroup($cid, 'Fluglehrer'))->touchBy('test');

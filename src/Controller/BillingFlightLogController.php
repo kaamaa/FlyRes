@@ -195,8 +195,8 @@ final class BillingFlightLogController extends AbstractController
             if (!$c || $f->getStatus() === Flight::STATUS_NO_CHARGE) {   // „ohne Rechnung" zählt nicht in die Summe
                 continue;
             }
-            $sum['aircraft']   += ($c['aircraft']['net'] ?? 0) + ($c['discount']['net'] ?? 0);
-            $sum['instructor'] += $c['instructor']['net'] ?? 0;
+            $sum['aircraft']   += ($c['aircraft']['net'] ?? 0) + ($c['discount']['aircraft'] ?? 0);
+            $sum['instructor'] += ($c['instructor']['net'] ?? 0) + ($c['discount']['instructor'] ?? 0);
             $sum['fee']        += $c['fee']['net'] ?? 0;
             $sum['net']        += $c['net'];
             $sum['gross']      += $c['gross'];

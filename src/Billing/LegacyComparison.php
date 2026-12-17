@@ -64,8 +64,8 @@ final class LegacyComparison
             $l = $legacy[$f->getId()];
             $c = $costs[$f->getId()];
             $parts = [
-                'Flugzeug'    => [round(($c['aircraft']['net'] ?? 0) + ($c['discount']['net'] ?? 0), 2), round($l['pos']['F1']['net'] ?? 0, 2)],
-                'Lehrer'      => [round($c['instructor']['net'] ?? 0, 2), round($l['pos']['FT']['net'] ?? 0, 2)],
+                'Flugzeug'    => [round(($c['aircraft']['net'] ?? 0) + ($c['discount']['aircraft'] ?? 0), 2), round($l['pos']['F1']['net'] ?? 0, 2)],
+                'Lehrer'      => [round(($c['instructor']['net'] ?? 0) + ($c['discount']['instructor'] ?? 0), 2), round($l['pos']['FT']['net'] ?? 0, 2)],
                 'Landegebühr' => [round($c['fee']['net'] ?? 0, 2), round($l['pos']['LD']['net'] ?? 0, 2)],
             ];
             $fly = round(array_sum(array_column($parts, 0)), 2);

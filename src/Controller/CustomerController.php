@@ -328,6 +328,65 @@ final class CustomerController extends AbstractController
         return $this->redirectToRoute('modern_mydata');
     }
 
+    /**
+     * Früheren Rabatt nacherfassen (Rabatt-Geschichte): gilt für Flüge in diesem Zeitraum, die FlyRes neu berechnet –
+     * z. B. im Vergleich mit dem Altsystem. Abgeschlossene Rechnungen bleiben unverändert. Zeiträume dürfen sich nicht überschneiden.
+     */
+    public function discountAdd(int $id, Request $request): Response
+    {
+        $this->denyAccessUnlessGranted(BillingVoter::BILLING);
+        [$u] = $this->load($id);
+        $cid = (int) $u->getClientid();
+        $in  = new FormInput($request->request->all());
+        $from = $in->date('d_from', 'den ersten Tag');
+        $to   = $in->date('d_to', 'den letzten Tag');
+        $pct  = $in->decimal('d_pct', 'den Rabatt in Prozent', 2, '0.01', '100');
+        if ($from && $to && $to < $from) {
+            $in->errors[] = 'Der letzte Tag liegt vor dem ersten.';
+        }
+        if ($to && $to > new \DateTimeImmutable('today')) {
+            $in->errors[] = 'Nacherfassen geht nur für die Vergangenheit – den heutigen Rabatt trägst du oben unter „Rabatt“ ein.';
+        }
+        if ($from && $to && !$in->hasErrors()) {
+            foreach ($this->customers->discountHistory($cid, $id) as $h) {
+                if (($h->getValidFrom() === null || $h->getValidFrom() <= $to) && $h->getValidTo() >= $from) {
+                    $in->errors[] = sprintf('Der Zeitraum überschneidet sich mit dem Eintrag %s–%s.', $h->getValidFrom()?->format('d.m.Y') ?? 'Anfang', $h->getValidTo()->format('d.m.Y'));
+                    break;
+                }
+            }
+        }
+        if ($in->hasErrors()) {
+            foreach ($in->errors as $e) {
+                $this->addFlash('err', $e);
+            }
+        } else {
+            $by = (string) $this->getUser()->getUsername();
+            $this->em->persist((new \App\Entity\Billing\AccountDiscount($cid, $id, $from, $to, $pct))->setRemark('nacherfasst von ' . $by)->touchBy($by));
+            $this->em->flush();
+            $this->audit->log('billing.discount_history.add', ['account' => $id, 'from' => $from->format('Y-m-d'), 'to' => $to->format('Y-m-d'), 'pct' => $pct]);
+            $this->addFlash('ok', sprintf('Früherer Rabatt %s %% vom %s bis %s ist eingetragen.', str_replace('.', ',', $pct), $from->format('d.m.Y'), $to->format('d.m.Y')));
+        }
+
+        return $this->redirectToRoute('modern_user_edit', ['id' => $id, 'von' => 'kunden']);
+    }
+
+    /** Löscht einen Eintrag der Rabatt-Geschichte (Fehleingabe). */
+    public function discountDelete(int $id, int $rid): Response
+    {
+        $this->denyAccessUnlessGranted(BillingVoter::BILLING);
+        [$u] = $this->load($id);
+        $h = $this->em->getRepository(\App\Entity\Billing\AccountDiscount::class)->findOneBy(['id' => $rid, 'accountId' => $id, 'clientid' => (int) $u->getClientid()]);
+        if (!$h) {
+            throw $this->createNotFoundException('Eintrag nicht gefunden.');
+        }
+        $this->audit->log('billing.discount_history.delete', ['account' => $id, 'from' => $h->getValidFrom()?->format('Y-m-d'), 'to' => $h->getValidTo()->format('Y-m-d'), 'pct' => $h->getDiscountPct()]);
+        $this->em->remove($h);
+        $this->em->flush();
+        $this->addFlash('ok', 'Der Eintrag der Rabatt-Geschichte ist gelöscht.');
+
+        return $this->redirectToRoute('modern_user_edit', ['id' => $id, 'von' => 'kunden']);
+    }
+
     // ------------------------------------------------------------------ intern
 
     /** Lädt ein nicht gelöschtes Konto des Mandanten samt Kundendaten und prüft die Rechte-Grenze. */

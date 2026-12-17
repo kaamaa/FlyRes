@@ -211,6 +211,46 @@ final class CustomerPageTest extends DatabaseTestCase
         self::assertStringContainsString('Zuletzt vom Kunden selbst geändert', $this->content());
     }
 
+    /**
+     * Rabatt nur bei Vorauszahlung: Auswertung „Rabatt ohne Guthaben“ (auch als CSV); mit Guthaben fällt der Kunde heraus.
+     * Frühere Rabatte lassen sich nacherfassen (keine Überschneidung, nur Vergangenheit) und wieder löschen.
+     */
+    public function testDiscountReportsAndHistory(): void
+    {
+        $db = $this->em->getConnection();
+        $pilot = $this->createUser($this->tenant, 'pilot');
+        $this->em->persist((new AccountBilling((int) $pilot->getId(), $this->tenant->getId()))->setCustomerNumber('10001')->setAccessType('pilot')
+            ->setDiscountPct('5.00')->touchBy('test'));
+        $this->em->flush();
+
+        $this->get('/web/abrechnung/auswertungen');
+        self::assertStringContainsString('Test, Pilot', $this->content());
+        $this->get('/web/abrechnung/auswertungen/rabatt-ohne-guthaben?format=csv');
+        self::assertStringStartsWith('text/csv', (string) $this->client->getResponse()->headers->get('Content-Type'));
+        self::assertStringContainsString('Test, Pilot;10001;5,00;0,00', (string) $this->client->getResponse()->getContent());
+        $db->insert('fres_ledger_entry', ['clientid' => $this->tenant->getId(), 'account_id' => $pilot->getId(), 'entry_date' => '2026-12-01',
+            'kind' => 'zahlung', 'amount' => '500.00', 'mode' => 'echt', 'created_at' => '2026-12-01 10:00:00']);
+        $this->get('/web/abrechnung/auswertungen/rabatt-ohne-guthaben');
+        self::assertStringNotContainsString('Test, Pilot', $this->content());
+        self::assertSame(404, $this->get('/web/abrechnung/auswertungen/gibtsnicht'));
+
+        // Rabatt-Geschichte nacherfassen
+        $url = '/web/nutzer/' . $pilot->getId() . '/rabatt-historie';
+        self::assertSame(302, $this->post($url, ['d_from' => '2026-07-01', 'd_to' => '2026-09-07', 'd_pct' => '5']));
+        self::assertSame(['2026-07-01', '2026-09-07', '5.00'], array_values($db->fetchAssociative(
+            'SELECT valid_from, valid_to, discount_pct FROM fres_account_discount WHERE account_id = ?', [$pilot->getId()])));
+        $this->post($url, ['d_from' => '2026-09-01', 'd_to' => '2026-09-30', 'd_pct' => '5']);
+        $this->client->followRedirect();
+        self::assertStringContainsString('überschneidet sich', $this->content());
+        $this->post($url, ['d_from' => '2026-10-01', 'd_to' => '2099-01-01', 'd_pct' => '5']);
+        $this->client->followRedirect();
+        self::assertStringContainsString('nur für die Vergangenheit', $this->content());
+        self::assertStringContainsString('nacherfasst von chef', $this->content());
+        $rid = (int) $db->fetchOne('SELECT id FROM fres_account_discount WHERE account_id = ?', [$pilot->getId()]);
+        self::assertSame(302, $this->post($url . '/' . $rid . '/loeschen'));
+        self::assertFalse($db->fetchOne('SELECT id FROM fres_account_discount WHERE account_id = ?', [$pilot->getId()]));
+    }
+
     /** Fremde Mandanten und Piloten ohne Admin-Recht kommen nicht an die Kundenseite. */
     public function testAccess(): void
     {

@@ -31,7 +31,8 @@ final class BillingCompareCommand extends Command
         $this->addArgument('mandant', InputArgument::REQUIRED, 'Mandanten-ID')
             ->addOption('von', null, InputOption::VALUE_REQUIRED, 'Erster Flugtag (JJJJ-MM-TT)')
             ->addOption('bis', null, InputOption::VALUE_REQUIRED, 'Letzter Flugtag (JJJJ-MM-TT)')
-            ->addOption('fluege', null, InputOption::VALUE_NONE, 'Abweichende Flüge einzeln zeigen (ohne Namen)');
+            ->addOption('fluege', null, InputOption::VALUE_NONE, 'Abweichende Flüge einzeln zeigen (ohne Namen)')
+            ->addOption('csv', null, InputOption::VALUE_REQUIRED, 'Abweichende Flüge mit Namen als CSV in diese Datei schreiben (nur lokal, z. B. var/reports/…)');
     }
 
     /** Gibt Zusammenfassung und Ursachen aus. */
@@ -50,6 +51,25 @@ final class BillingCompareCommand extends Command
             }
         }
 
+        if ($file = $input->getOption('csv')) {
+            file_put_contents($file, self::csv($r['flights']));
+            $io->writeln(sprintf('%d Flüge in %s geschrieben.', count($r['flights']), $file));
+        }
+
         return Command::SUCCESS;
+    }
+
+    /** Abweichende Flüge als CSV (Semikolon, deutsche Zahlen, mit BOM für Excel). */
+    private static function csv(array $flights): string
+    {
+        $num = static fn (float $v) => number_format($v, 2, ',', '');
+        $out = "\u{FEFF}Datum;Flugzeug;Altsystem-Flugnr.;Strecke;Pilot;Rechnungsempfänger;Altsystem-Rechnung;Altsystem netto;FlyRes netto;Differenz;Ursache;FlyRes-Rechnung;Altsystem-Rechnung (Positionen)\r\n";
+        foreach ($flights as $f) {
+            $out .= implode(';', array_map(static fn ($v) => str_replace([';', "\n"], [',', ' '], (string) $v), [
+                $f['date']->format('d.m.Y'), $f['aircraft'], $f['legacyNo'], $f['route'], $f['pilot'], $f['customer'], $f['invoice'],
+                $num($f['legacy']), $num($f['flyres']), $num($f['diff']), implode(' / ', array_column($f['causes'], 'why')), $f['detail'], $f['legacyDetail']])) . "\r\n";
+        }
+
+        return $out;
     }
 }
