@@ -772,10 +772,12 @@ final class BillingMasterDataController extends AbstractController
         $vars['platz']        = $icao;
         $vars['airports']     = $this->data->landingFeeAirports($cid);
         $all                  = $this->data->landingFeeRules($cid, $icao ?: null);
-        // ersetzte Regeln (durch eine Entgeltordnung) nur auf Wunsch zeigen
+        // beendete Regeln (ersetzt durch eine Entgeltordnung oder "gueltig bis" vorbei) nur auf Wunsch zeigen
+        $today                = new \DateTimeImmutable('today');
+        $ended                = static fn (LandingFeeRule $r): bool => $r->isSuperseded() || ($r->getValidTo() !== null && $r->getValidTo() < $today);
         $vars['showReplaced'] = !empty($query['ersetzte']);
-        $vars['replacedCount'] = count(array_filter($all, static fn ($r) => $r->isSuperseded()));
-        $vars['rules']        = $vars['showReplaced'] ? $all : array_values(array_filter($all, static fn ($r) => !$r->isSuperseded()));
+        $vars['replacedCount'] = count(array_filter($all, $ended));
+        $vars['rules']        = $vars['showReplaced'] ? $all : array_values(array_filter($all, static fn ($r) => !$ended($r)));
         $vars['aircraftList'] = $this->data->aircraft($cid);
         $vars['weekdays']     = self::WEEKDAYS;
 

@@ -269,7 +269,7 @@ final class BillingMasterDataPagesTest extends DatabaseTestCase
         $this->get('/web/abrechnung/stammdaten/landegebuehren?vorlage=' . $weekend->getId());
         self::assertStringContainsString('value="14,00"', $this->content());
 
-        // ersetzte Regel: nur unter „Auch ersetzte" sichtbar und im Testfeld nicht mehr gerechnet
+        // ersetzte Regel: nur unter „Auch abgelaufene und ersetzte" sichtbar und im Testfeld nicht mehr gerechnet
         $this->em->getConnection()->executeStatement("UPDATE fres_landing_fee_rule SET superseded_at = NOW(), superseded_note = 'Entgeltordnung EDFZ ab 01.04.2026' WHERE id = ?", [$weekend->getId()]);
         $this->get('/web/abrechnung/stammdaten/landegebuehren?platz=EDFZ');
         self::assertStringContainsString('1 Regel', $this->content());
@@ -278,6 +278,18 @@ final class BillingMasterDataPagesTest extends DatabaseTestCase
         self::assertStringContainsString('Entgeltordnung EDFZ ab 01.04.2026', $this->content());
         $this->get('/web/abrechnung/stammdaten/landegebuehren?t_platz=EDFZ&t_flugzeug=' . $this->plane->getId() . '&t_art=school&t_datum=2026-06-20&t_zeit=14:00');
         self::assertStringContainsString('passt keine Regel', $this->content());
+
+        // abgelaufene Regel ("gueltig bis" vorbei): gilt nicht mehr, nur unter „Auch abgelaufene und ersetzte" sichtbar
+        self::assertSame(302, $this->post('/web/abrechnung/landegebuehr/speichern', ['price' => '9,00', 'weekdays' => ['1'], 'valid_from' => '2020-01-01', 'valid_to' => '2020-12-31', 'remark' => 'Alt 2020'] + $base));
+        $this->get('/web/abrechnung/stammdaten/landegebuehren?platz=EDFZ');
+        self::assertStringContainsString('1 Regel', $this->content());
+        self::assertStringNotContainsString('Alt 2020', $this->content());
+        self::assertStringContainsString('Auch abgelaufene und ersetzte (2)', $this->content());
+        $this->get('/web/abrechnung/stammdaten/landegebuehren?platz=EDFZ&ersetzte=1');
+        self::assertStringContainsString('3 Regeln', $this->content());
+        self::assertStringContainsString('Alt 2020', $this->content());
+        $old = $this->em->getRepository(LandingFeeRule::class)->findOneBy(['remark' => 'Alt 2020']);
+        self::assertSame(302, $this->post('/web/abrechnung/loeschen/landegebuehr/' . $old->getId()));
 
         self::assertSame(302, $this->post('/web/abrechnung/loeschen/landegebuehr/' . $weekend->getId()));
         self::assertCount(1, $this->em->getRepository(LandingFeeRule::class)->findBy(['clientid' => $this->tenant->getId()]));

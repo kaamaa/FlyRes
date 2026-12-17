@@ -520,7 +520,7 @@
       <label class="fr-fl">Anzeigen
         <select onchange="location.href=this.value">
           <option value="{{ path('modern_billing', {tab: tab, platz: platz ?: null}) }}">Geltende Regeln</option>
-          <option value="{{ path('modern_billing', {tab: tab, platz: platz ?: null, ersetzte: 1}) }}" {{ showReplaced ? 'selected' : '' }}>Auch ersetzte ({{ replacedCount }})</option>
+          <option value="{{ path('modern_billing', {tab: tab, platz: platz ?: null, ersetzte: 1}) }}" {{ showReplaced ? 'selected' : '' }}>Auch abgelaufene und ersetzte ({{ replacedCount }})</option>
         </select>
       </label>
       <span class="fr-phspring"></span>
