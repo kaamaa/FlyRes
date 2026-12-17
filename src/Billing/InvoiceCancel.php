@@ -24,6 +24,7 @@ final class InvoiceCancel
         private readonly InvoiceDrafts $drafts,
         private readonly InvoiceCloser $closer,
         private readonly AuditLogger $audit,
+        private readonly ShopItems $shop,
     ) {
     }
 
@@ -112,14 +113,17 @@ final class InvoiceCancel
             $flights = array_map('intval', $conn->fetchFirstColumn('SELECT id FROM fres_flight WHERE invoice_id = ? AND is_deleted = 0', [$orig['id']]));
             $conn->executeStatement("UPDATE fres_flight SET status = 'geprueft', invoice_id = NULL WHERE invoice_id = ? AND status = 'abgerechnet'", [$orig['id']]);
             if (!$redraft || $orig['account_id'] === null) {
+                $this->shop->release([(int) $orig['id']]);   // Shop-Verkäufe wieder offen
                 return null;
             }
             $id = $this->drafts->createSingle($cid, (int) $orig['account_id'], $user);
             if (!$id) {
+                $this->shop->release([(int) $orig['id']]);
                 return null;
             }
-            $conn->executeStatement('INSERT INTO fres_invoice_line (invoice_id, ' . self::LINE_COLUMNS . ', flight_id)
-                SELECT ?, ' . self::LINE_COLUMNS . ', flight_id FROM fres_invoice_line WHERE invoice_id = ? ORDER BY position, id', [$id, $orig['id']]);
+            $conn->executeStatement('INSERT INTO fres_invoice_line (invoice_id, ' . self::LINE_COLUMNS . ', flight_id, account_item_id)
+                SELECT ?, ' . self::LINE_COLUMNS . ', flight_id, account_item_id FROM fres_invoice_line WHERE invoice_id = ? ORDER BY position, id', [$id, $orig['id']]);
+            $this->shop->move((int) $orig['id'], $id);   // Shop-Verkäufe hängen jetzt am Korrektur-Entwurf
             $conn->executeStatement('UPDATE fres_invoice SET net_total = ?, gross_total = ?, subject = ? WHERE id = ?',
                 [$orig['net_total'], $orig['gross_total'], 'Korrektur zu Rechnung ' . $orig['number'], $id]);
             if ($flights) {

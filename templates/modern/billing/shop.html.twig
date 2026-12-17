@@ -1,0 +1,71 @@
+{# Abrechnung → Shop: Kunde suchen, um einen Verkauf zu erfassen; alle offenen Verkäufe (kommen auf die nächste Monatsrechnung). #}
+{% extends 'modern/layout.html.twig' %}
+{% import 'modern/_pagehead.html.twig' as ph %}
+{% import 'modern/_icons.html.twig' as icon %}
+
+{% block title %}Shop – FlyRes{% endblock %}
+{% block pagehead %}{% endblock %}
+
+{% block content %}
+  {{ ph.tabs([{label: 'Shop', icon: 'list', active: true, href: path('modern_shop')}]) }}
+
+  <style>
+    .sh-mut{color:var(--fr-mut);}
+    .sh-sec{font-weight:700;margin:18px 0 8px;font-size:15px;}
+    .sh-table td{vertical-align:middle;} .sh-table .r{text-align:right;white-space:nowrap;}
+  </style>
+
+  <div class="fr-panel">
+    <form class="fr-phead" method="get" action="{{ path('modern_shop') }}">
+      <div class="fr-searchwrap">{{ icon.ic('search') }}<input class="fr-search" type="search" name="q" value="{{ q }}" placeholder="Kunde suchen: Name, Kundennummer, Firma, Ort …" autofocus></div>
+    </form>
+    <div class="fr-pactions">
+      <a class="fr-btn" href="{{ path('modern_billing_run') }}">{{ icon.ic('list') }} Zum Abrechnungslauf</a>
+    </div>
+    <div class="fr-pbody">
+      {% include 'modern/billing/_messages.html.twig' with {errors: []} %}
+      <p class="sh-mut" style="margin:0 0 12px;">Hier erfasst du Verkäufe, z. B. Öl, Karten oder ein Bordbuch. Sie bleiben als offene Position am Kunden
+        stehen und kommen mit dem nächsten Abrechnungslauf automatisch auf seine Monatsrechnung – auch wenn er in dem Monat nicht geflogen ist.</p>
+
+      {% if q %}
+        <div class="sh-sec">Kunden zu „{{ q }}“</div>
+        {% if found %}
+          <table class="fr-dtable sh-table">
+            <thead><tr><th>Kunde</th><th>Kundennr.</th><th>Firma</th><th>Ort</th><th></th></tr></thead>
+            <tbody>
+            {% for c in found %}
+              <tr><td>{{ c.name }}</td><td class="sh-mut">{{ c.number }}</td><td>{{ c.company }}</td><td>{{ c.city }}</td>
+                <td><a class="fr-btn" href="{{ path('modern_shop_account', {konto: c.id}) }}">{{ icon.ic('plus') }} Verkauf erfassen</a></td></tr>
+            {% endfor %}
+            </tbody>
+          </table>
+          {% if more %}<p class="sh-mut">{{ more }} weitere – bitte genauer suchen.</p>{% endif %}
+        {% else %}
+          <p class="sh-mut">Kein Kunde gefunden.</p>
+        {% endif %}
+      {% endif %}
+
+      <div class="sh-sec">Offene Verkäufe ({{ open|length }}){% if open %} · {{ openGross|number_format(2, ',', '.') }} € brutto{% endif %}</div>
+      {% if open %}
+        <table class="fr-dtable sh-table fr-sortable">
+          <thead><tr><th>Kunde</th><th>Datum</th><th>Leistung</th><th class="r">Menge</th><th class="r">Einzelpreis netto</th><th class="r">brutto</th><th data-nosort></th></tr></thead>
+          <tbody>
+          {% for r in open %}
+            <tr>
+              <td>{{ r.lastname }}{% if r.firstname %}, {{ r.firstname }}{% endif %}{% if r.customer_number %} <span class="sh-mut">({{ r.customer_number }})</span>{% endif %}</td>
+              <td data-sort="{{ r.item_date }}">{{ r.item_date|date('d.m.Y') }}</td>
+              <td>{{ r.text1 }}{% if r.text2 %}<br><span class="sh-mut">{{ r.text2 }}</span>{% endif %}</td>
+              <td class="r" data-sort="{{ r.quantity }}">{{ r.quantity|number_format(r.quantity == r.quantity|round ? 0 : 2, ',', '.') }} {{ r.unit }}</td>
+              <td class="r" data-sort="{{ r.unit_price }}">{{ r.unit_price|number_format(2, ',', '.') }} €</td>
+              <td class="r" data-sort="{{ r.gross }}">{{ r.gross|number_format(2, ',', '.') }} €</td>
+              <td><a href="{{ path('modern_shop_account', {konto: r.account_id}) }}">zum Kunden</a></td>
+            </tr>
+          {% endfor %}
+          </tbody>
+        </table>
+      {% else %}
+        <p class="sh-mut">Keine offenen Verkäufe.</p>
+      {% endif %}
+    </div>
+  </div>
+{% endblock %}

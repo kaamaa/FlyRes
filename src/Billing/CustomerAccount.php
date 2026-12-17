@@ -72,10 +72,15 @@ final class CustomerAccount
         [$flights, $flightsSum] = $this->unbilledFlights($cid, $accountId);
         $bookings = $this->openBookings($cid, $accountId);
         $balance = round($run, 2);
+        // offene Shop-Verkäufe (kommen mit der nächsten Rechnung)
+        $items = $conn->fetchAllAssociative(
+            'SELECT item_date, text1, quantity, unit, ROUND(net * (1 + vat_rate / 100), 2) AS gross FROM fres_account_item
+              WHERE clientid = ? AND account_id = ? AND invoice_id IS NULL AND is_deleted = 0 ORDER BY item_date, id', [$cid, $accountId]);
+        $itemsSum = round(array_sum(array_map(static fn ($i) => (float) $i['gross'], $items)), 2);
 
         return ['balance' => $balance, 'entries' => array_reverse($entries), 'invoices' => $invoices,
-            'flights' => $flights, 'flightsSum' => $flightsSum, 'bookings' => $bookings,
-            'expected' => round($balance - $flightsSum, 2)];
+            'flights' => $flights, 'flightsSum' => $flightsSum, 'bookings' => $bookings, 'items' => $items, 'itemsSum' => $itemsSum,
+            'unbilledSum' => round($flightsSum + $itemsSum, 2), 'expected' => round($balance - $flightsSum - $itemsSum, 2)];
     }
 
     /**

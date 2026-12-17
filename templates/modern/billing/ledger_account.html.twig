@@ -29,7 +29,8 @@
     <div class="fr-pactions">
       <a class="fr-btn" href="{{ path('modern_ledger', listQuery) }}">{{ icon.ic('chevleft') }} Zur Übersicht</a>
       <button class="fr-btn" type="submit" form="lg-pay">{{ icon.ic('plus') }} Zahlung erfassen</button>
-      {% if st.accountId %}<button class="fr-btn" type="submit" form="lg-newinv">{{ icon.ic('file') }} Neue Rechnung</button>{% endif %}
+      {% if st.accountId %}<button class="fr-btn" type="submit" form="lg-newinv">{{ icon.ic('file') }} Neue Rechnung</button>
+        <a class="fr-btn" href="{{ path('modern_shop_account', {konto: st.accountId}) }}">{{ icon.ic('plus') }} Verkauf erfassen</a>{% endif %}
     </div>
     <div class="fr-pbody">
       {% include 'modern/billing/_messages.html.twig' with {errors: []} %}

@@ -512,6 +512,25 @@ modern_invoice_create:
     path: /web/abrechnung/rechnungen/neu
     controller: App\Controller\BillingInvoiceController::createSingle
     methods: POST
+modern_shop:
+    path: /web/abrechnung/shop
+    controller: App\Controller\BillingShopController::index
+    methods: GET
+modern_shop_account:
+    path: /web/abrechnung/shop/{konto}
+    controller: App\Controller\BillingShopController::account
+    methods: GET
+    requirements: { konto: '\d+' }
+modern_shop_save:
+    path: /web/abrechnung/shop/{konto}/speichern
+    controller: App\Controller\BillingShopController::save
+    methods: POST
+    requirements: { konto: '\d+' }
+modern_shop_delete:
+    path: /web/abrechnung/shop/{konto}/{item}/loeschen
+    controller: App\Controller\BillingShopController::delete
+    methods: POST
+    requirements: { konto: '\d+', item: '\d+' }
 modern_dispatch:
     path: /web/abrechnung/versand
     controller: App\Controller\BillingSendController::index

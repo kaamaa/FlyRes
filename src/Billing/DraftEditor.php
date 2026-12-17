@@ -111,6 +111,28 @@ final class DraftEditor
         return $l->getFlightId() === null && in_array($l->getKind(), [self::KIND_ARTICLE, self::KIND_FREE, self::KIND_TEXT, 'ET', null], true);
     }
 
+    /** Füllt leere Felder einer Eingabe aus dem Artikel (Text, Einheit, Preis, MwSt; Menge ohne Angabe = 1). */
+    public static function fillFromArticle(array $r, array $article): array
+    {
+        $fill = ['text1' => $article['name'], 'unit' => $article['unit'], 'price' => $article['priceInput'], 'vat' => $article['vatInput'], 'qty' => '1'];
+        foreach ($fill as $k => $val) {
+            if (trim((string) ($r[$k] ?? '')) === '') {
+                $r[$k] = $val;
+            }
+        }
+
+        return $r;
+    }
+
+    /**
+     * Liest eine Position aus der Eingabe (Text, Menge, Einheit, Preis, Rabatt, MwSt) wie im Entwurf; Fehler landen in $errors.
+     * @return ?array{text1: ?string, text2: ?string, qty: string, unit: ?string, price: string, discount: string, vat: string, text: bool}
+     */
+    public function readLine(array $r, string $label, array &$errors): ?array
+    {
+        return $this->read($r, $label, $errors);
+    }
+
     /** Prüft, ob in der Zeile „neue Position" etwas eingetragen ist (Text, Artikel oder Preis) – die Vorbelegungen allein zählen nicht. */
     public static function hasNewLine(array $r): bool
     {
@@ -141,12 +163,7 @@ final class DraftEditor
             if (!$article) {
                 return ['ok' => false, 'errors' => ['Diesen Artikel gibt es nicht oder er hat keinen gültigen Preis.']];
             }
-            $fill = ['text1' => $article['name'], 'unit' => $article['unit'], 'price' => $article['priceInput'], 'vat' => $article['vatInput'], 'qty' => '1'];
-            foreach ($fill as $k => $val) {
-                if (trim((string) ($r[$k] ?? '')) === '') {
-                    $r[$k] = $val;
-                }
-            }
+            $r = self::fillFromArticle($r, $article);
         }
         $v = $this->read($r, 'Neue Position', $errors);
         $in = new FormInput($r);
@@ -181,7 +198,16 @@ final class DraftEditor
      */
     public function articleChoices(int $cid, Invoice $inv): array
     {
-        $group = $inv->getAccountId() ? $this->em->find(AccountBilling::class, $inv->getAccountId())?->getPriceGroup()?->getId() : null;
+        return $this->articleChoicesFor($cid, $inv->getAccountId());
+    }
+
+    /**
+     * Wie articleChoices, aber für ein Kundenkonto (Shop-Verkauf): Preis seiner Preisgruppe, sonst Standardpreis.
+     * @return array<int, array{id: int, code: string, name: string, unit: string, group: ?string, net: string, vat: string, priceInput: string, vatInput: string}>
+     */
+    public function articleChoicesFor(int $cid, ?int $accountId): array
+    {
+        $group = $accountId ? $this->em->find(AccountBilling::class, $accountId)?->getPriceGroup()?->getId() : null;
         $prices = [];
         foreach ($this->em->getRepository(ArticlePrice::class)->findBy(['clientid' => $cid]) as $p) {
             $g = $p->getPriceGroup()?->getId();
@@ -214,6 +240,11 @@ final class DraftEditor
         }
         $this->audit->log('invoice.draft.line.delete', ['invoice' => $id, 'line' => $lineId, 'position' => $line->getPosition(), 'before' => self::values($line),
             'kind' => $line->getKind(), 'flight' => $line->getFlightId()]);
+        if ($line->getAccountItemId()) {
+            // Shop-Verkauf wieder offen (kommt mit der nächsten Abrechnung)
+            $this->em->getConnection()->executeStatement('UPDATE fres_account_item SET invoice_id = NULL WHERE id = ? AND invoice_id = ?',
+                [$line->getAccountItemId(), $id]);
+        }
         $this->em->remove($line);
         $this->em->flush();
         foreach ($this->lines($inv) as $i => $l) {

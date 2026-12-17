@@ -1,0 +1,11 @@
+{# Gemeinsame Bausteine zur Artikelauswahl (Rechnungsentwurf, Shop). #}
+
+{# Optionen der Artikelauswahl (gruppiert, mit Bruttopreis und Daten zum Vorbelegen). #}
+{% macro options(articles) %}
+  {%- set lastGroup = '§' -%}
+  {%- for a in articles -%}
+    {%- if a.group != lastGroup %}{% if lastGroup != '§' %}</optgroup>{% endif %}<optgroup label="{{ a.group ?: 'Allgemein' }}">{% set lastGroup = a.group %}{% endif %}
+    <option value="{{ a.id }}" data-text="{{ a.name }}" data-unit="{{ a.unit }}" data-price="{{ a.priceInput }}" data-vat="{{ a.vatInput }}" data-net="{{ a.net|number_format(2, ',', '.') }}">{{ a.name }} – {{ (a.net * (1 + a.vat / 100))|number_format(2, ',', '.') }} € brutto / {{ a.unit }}</option>
+  {%- endfor -%}
+  {%- if lastGroup != '§' %}</optgroup>{% endif -%}
+{% endmacro %}

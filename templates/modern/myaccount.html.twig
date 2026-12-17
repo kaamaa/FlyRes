@@ -35,14 +35,14 @@
           <b class="{{ a.balance > 0.005 ? 'ma-plus' : (a.balance < -0.005 ? 'ma-minus' : '') }}">{{ m.eur(a.balance) }}</b>
           <small>{{ a.balance > 0.005 ? 'Guthaben' : (a.balance < -0.005 ? 'offen – bitte überweisen' : 'ausgeglichen') }}</small></div>
         <div class="ma-card"><span>Noch nicht abgerechnet</span>
-          <b>{{ m.eur(a.flightsSum) }}</b>
-          <small>{{ a.flights|length }} {{ a.flights|length == 1 ? 'Flug' : 'Flüge' }}, voraussichtlich, kommt mit der nächsten Rechnung</small></div>
+          <b>{{ m.eur(a.unbilledSum) }}</b>
+          <small>{{ a.flights|length }} {{ a.flights|length == 1 ? 'Flug' : 'Flüge' }}{% if a.items %}, {{ a.items|length }} {{ a.items|length == 1 ? 'Kauf' : 'Käufe' }}{% endif %}, voraussichtlich, kommt mit der nächsten Rechnung</small></div>
         <div class="ma-card"><span>Danach voraussichtlich</span>
           <b class="{{ a.expected > 0.005 ? 'ma-plus' : (a.expected < -0.005 ? 'ma-minus' : '') }}">{{ m.eur(a.expected) }}</b>
           <small>Kontostand nach der nächsten Rechnung{% if a.bookings %}, ohne die Reservierungen{% endif %}</small></div>
       </div>
 
-      {% if a.flights or a.bookings %}
+      {% if a.flights or a.bookings or a.items %}
         <div class="ma-sec">Noch nicht abgerechnet</div>
         <div style="overflow-x:auto;">
         <table class="fr-dtable">
@@ -51,6 +51,10 @@
           {% for f in a.flights %}
             <tr><td>{{ f.date|date('d.m.Y') }}</td><td>{{ f.aircraft }}</td><td>{{ f.route }}</td><td class="num">{{ f.minutes }}</td>
               <td class="num">{{ m.eur(f.gross) }}{% if f.incomplete %} <span class="ma-mut" title="Ein Preis fehlt noch – der Betrag kann höher werden.">*</span>{% endif %}</td></tr>
+          {% endfor %}
+          {% for i in a.items %}
+            <tr><td>{{ i.item_date|date('d.m.Y') }}</td><td>Kauf</td><td>{{ i.text1 }}</td>
+              <td class="num">{{ i.quantity|number_format(i.quantity == i.quantity|round ? 0 : 2, ',', '.') }} {{ i.unit }}</td><td class="num">{{ m.eur(i.gross) }}</td></tr>
           {% endfor %}
           {% for b in a.bookings %}
             <tr><td>{{ b.start|date('d.m.Y') }}</td><td>{{ b.aircraft }}</td><td class="ma-mut" colspan="3">Reservierung – der Flug ist noch nicht eingetragen, die Kosten kommen noch dazu</td></tr>

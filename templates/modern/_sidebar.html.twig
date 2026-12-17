@@ -58,6 +58,7 @@
     {% if is_granted('BILLING') %}<a class="fr-nav {{ route starts with 'modern_flightlog' ? 'on' : '' }}" href="{{ path('modern_flightlog') }}">{{ ui.ic('list') }} Flugbuch</a>{% endif %}
     {% if is_granted('BILLING') %}<a class="fr-nav {{ runRoute ? 'on' : '' }}" href="{{ path('modern_billing_run') }}">{{ ui.ic('list') }} Abrechnungslauf</a>{% endif %}
     {% if is_granted('BILLING') %}<a class="fr-nav {{ route starts with 'modern_invoice' ? 'on' : '' }}" href="{{ path('modern_invoices') }}">{{ ui.ic('file') }} Rechnungen</a>{% endif %}
+    {% if is_granted('BILLING') %}<a class="fr-nav {{ route starts with 'modern_shop' ? 'on' : '' }}" href="{{ path('modern_shop') }}">{{ ui.ic('list') }} Shop</a>{% endif %}
     {% if is_granted('BILLING') %}<a class="fr-nav {{ route starts with 'modern_dispatch' ? 'on' : '' }}" href="{{ path('modern_dispatch') }}">{{ ui.ic('mail') }} Versand</a>{% endif %}
     {% if is_granted('BILLING') %}<a class="fr-nav {{ route starts with 'modern_ledger' ? 'on' : '' }}" href="{{ path('modern_ledger') }}">{{ ui.ic('euro') }} Konten</a>{% endif %}
   {% endif %}

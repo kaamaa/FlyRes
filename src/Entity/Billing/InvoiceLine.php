@@ -12,6 +12,7 @@ use Doctrine\ORM\Mapping as ORM;
 #[ORM\Index(name: 'idx_invoice_line_invoice', columns: ['invoice_id'])]
 #[ORM\Index(name: 'idx_invoice_line_flight', columns: ['flight_id'])]
 #[ORM\Index(name: 'idx_invoice_line_article', columns: ['article_id'])]
+#[ORM\Index(name: 'idx_invoice_line_item', columns: ['account_item_id'])]
 class InvoiceLine
 {
     /** Positionsarten des Altsystems => Bezeichnung. */
@@ -76,6 +77,10 @@ class InvoiceLine
 
     #[ORM\Column(name: 'article_id', type: 'integer', nullable: true)]
     private ?int $articleId = null;
+
+    /** Shop-Verkauf, aus dem die Position stammt (Abrechnungslauf). */
+    #[ORM\Column(name: 'account_item_id', type: 'integer', nullable: true)]
+    private ?int $accountItemId = null;
 
     /** Im Entwurf von Hand geändert bzw. ergänzt: wann und von wem. */
     #[ORM\Column(name: 'edited_at', type: 'datetime_immutable', nullable: true)]
@@ -170,6 +175,10 @@ class InvoiceLine
     public function getArticleId(): ?int { return $this->articleId; }
     /** Setzt den Artikel. */
     public function setArticleId(?int $v): static { $this->articleId = $v; return $this; }
+    /** Liefert den Shop-Verkauf, aus dem die Position stammt. */
+    public function getAccountItemId(): ?int { return $this->accountItemId; }
+    /** Setzt den Shop-Verkauf, aus dem die Position stammt. */
+    public function setAccountItemId(?int $v): static { $this->accountItemId = $v; return $this; }
     /** Liefert den Flug in FlyRes. */
     public function getFlightId(): ?int { return $this->flightId; }
 }

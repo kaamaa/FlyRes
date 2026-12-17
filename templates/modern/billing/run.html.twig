@@ -69,15 +69,16 @@
           <table class="fr-dtable rl-table fr-sortable">
             <thead><tr>
               <th><input type="checkbox" checked onclick="document.querySelectorAll('.rl-acc:not(:disabled)').forEach(c => c.checked = this.checked)" title="Alle"></th>
-              <th>Kunde</th><th class="rl-num">Flüge</th><th class="rl-num">Lehrer-Min.</th><th class="rl-num">Landungen</th>
+              <th>Kunde</th><th class="rl-num">Flüge</th><th class="rl-num">Shop</th><th class="rl-num">Lehrer-Min.</th><th class="rl-num">Landungen</th>
               <th class="rl-num">netto</th><th class="rl-num">brutto</th><th>Rechnung</th><th>Hinweise</th>
             </tr></thead>
             <tbody>
             {% for c in candidates %}
               <tr>
-                <td><input class="rl-acc" type="checkbox" name="konten[]" value="{{ c.account }}" {{ c.ok ? 'checked' : 'disabled' }}></td>
+                <td><input class="rl-acc" type="checkbox" name="konten[]" value="{{ c.account }}" {{ c.ok or c.items ? 'checked' : 'disabled' }}></td>
                 <td>{{ c.name }}</td>
                 <td class="rl-num">{{ c.ok|length }}{% if c.ok|length != c.flights|length %} <span class="rl-mut">von {{ c.flights|length }}</span>{% endif %}</td>
+                <td class="rl-num" title="offene Shop-Verkäufe bis zum Stichtag">{{ c.items|length ?: '' }}</td>
                 <td class="rl-num">{{ c.instructorMin }}</td>
                 <td class="rl-num">{{ c.landings }}</td>
                 <td class="rl-num">{{ c.net|number_format(2, ',', '.') }} €</td>

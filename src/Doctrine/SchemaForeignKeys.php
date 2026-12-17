@@ -79,6 +79,13 @@ final class SchemaForeignKeys
             'fk_invoice_line_invoice' => ['invoice_id', 'fres_invoice'],
             'fk_invoice_line_flight'  => ['flight_id', 'fres_flight'],
             'fk_invoice_line_article' => ['article_id', 'fres_article'],
+            'fk_invoice_line_item'    => ['account_item_id', 'fres_account_item'],
+        ],
+        'fres_account_item'     => [
+            'fk_item_clientid' => ['clientid', self::CLIENT],
+            'fk_item_account'  => ['account_id', self::ACCOUNTS],
+            'fk_item_article'  => ['article_id', 'fres_article'],
+            'fk_item_invoice'  => ['invoice_id', 'fres_invoice'],
         ],
         'fres_billing_run'      => [
             'fk_billing_run_clientid' => ['clientid', self::CLIENT],

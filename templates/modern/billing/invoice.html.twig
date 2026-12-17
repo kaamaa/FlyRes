@@ -2,17 +2,9 @@
 {% extends 'modern/layout.html.twig' %}
 {% import 'modern/_pagehead.html.twig' as ph %}
 {% import 'modern/_icons.html.twig' as icon %}
+{% import 'modern/billing/_articles.html.twig' as art %}
 
 {% set label = inv.status == 'entwurf' ? 'Entwurf' : types[inv.doc_type] ~ ' ' ~ inv.number %}
-{# Optionen der Artikelauswahl (gruppiert, mit Bruttopreis und Daten zum Vorbelegen). #}
-{% macro artoptions(articles) %}
-  {%- set lastGroup = '§' -%}
-  {%- for a in articles -%}
-    {%- if a.group != lastGroup %}{% if lastGroup != '§' %}</optgroup>{% endif %}<optgroup label="{{ a.group ?: 'Allgemein' }}">{% set lastGroup = a.group %}{% endif %}
-    <option value="{{ a.id }}" data-text="{{ a.name }}" data-unit="{{ a.unit }}" data-price="{{ a.priceInput }}" data-vat="{{ a.vatInput }}" data-net="{{ a.net|number_format(2, ',', '.') }}">{{ a.name }} – {{ (a.net * (1 + a.vat / 100))|number_format(2, ',', '.') }} € brutto / {{ a.unit }}</option>
-  {%- endfor -%}
-  {%- if lastGroup != '§' %}</optgroup>{% endif -%}
-{% endmacro %}
 
 {% block title %}{{ label }} – FlyRes{% endblock %}
 {% block pagehead %}{% endblock %}
@@ -203,7 +195,7 @@
                   {% if control.articles %}<button type="button" class="iv-artx js-artchg">{{ l.article_id ? 'ändern' : 'Artikel zuordnen' }}</button>{% endif %}
                   <button type="button" class="iv-artx js-artrm" {{ l.article_id ? '' : 'hidden' }}>× Artikel entfernen</button>
                   {% if control.articles %}<select class="js-artsel" form="iv-lines" aria-label="Artikel für Position {{ l.position }} wählen" hidden style="width:100%;margin-top:3px;">
-                    <option value="">Artikel wählen …</option>{{ _self.artoptions(control.articles) }}</select>{% endif %}
+                    <option value="">Artikel wählen …</option>{{ art.options(control.articles) }}</select>{% endif %}
                 </div>
               {% elseif l.aircraft or l.kind %}<span class="iv-mut" style="font-size:12px;">{{ kinds[l.kind]|default(l.kind) }}{% if l.aircraft %} · {{ l.aircraft }}{% endif %}{% if l.edited_at %} · geändert von {{ l.edited_by|split(':')|last }}{% endif %}</span>{% endif %}
             </td>
@@ -224,7 +216,7 @@
             <td>{% if control.articles %}
                 <select form="iv-lines" name="neu[article]" id="iv-art" aria-label="Artikel aus der Liste wählen" style="width:100%;">
                   <option value="">Artikel aus der Liste wählen …</option>
-                  {{ _self.artoptions(control.articles) }}
+                  {{ art.options(control.articles) }}
                 </select>
                 <div class="iv-or" aria-hidden="true">– oder –</div>{% endif %}
                 <input form="iv-lines" name="neu[text1]" maxlength="120" placeholder="Text selbst eingeben" aria-label="Text neue Position">

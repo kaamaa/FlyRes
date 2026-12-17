@@ -1,0 +1,121 @@
+{# Abrechnung → Shop → Kunde: Verkauf erfassen (Artikel oder Freitext), offene Verkäufe ändern/löschen, zuletzt abgerechnete. #}
+{% extends 'modern/layout.html.twig' %}
+{% import 'modern/_pagehead.html.twig' as ph %}
+{% import 'modern/_icons.html.twig' as icon %}
+{% import 'modern/billing/_articles.html.twig' as art %}
+
+{% set name = acc.lastname ~ (acc.firstname ? ', ' ~ acc.firstname : '') %}
+{% block title %}Shop · {{ name }} – FlyRes{% endblock %}
+{% block pagehead %}{% endblock %}
+
+{% block content %}
+  {{ ph.tabs([{label: 'Shop', icon: 'list', href: path('modern_shop')},
+              {label: name, icon: 'user', active: true, href: path('modern_shop_account', {konto: acc.id})}]) }}
+
+  <style>
+    .sh-mut{color:var(--fr-mut);}
+    .sh-sec{font-weight:700;margin:18px 0 8px;font-size:15px;}
+    .sh-table td{vertical-align:middle;} .sh-table .r{text-align:right;white-space:nowrap;} .sh-table form{margin:0;display:inline;}
+    .sh-form{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:10px 12px;align-items:end;}
+    .sh-form label{display:flex;flex-direction:column;gap:3px;font-size:12px;color:var(--fr-mut);}
+    .sh-form .wide{grid-column:1/-1;}
+    .sh-form input,.sh-form select{font:inherit;font-size:14px;padding:7px 9px;border:1px solid var(--fr-line);border-radius:8px;color:var(--fr-ink);}
+    .sh-or{font-size:11px;color:var(--fr-mut);text-align:center;}
+  </style>
+
+  <div class="fr-panel">
+    <div class="fr-pactions">
+      <button class="fr-btn" type="submit" form="sh-form">{{ icon.ic('check') }} {{ edit ? 'Änderung speichern' : 'Verkauf erfassen' }}</button>
+      {% if edit %}<a class="fr-btn" href="{{ path('modern_shop_account', {konto: acc.id}) }}">Abbrechen</a>{% endif %}
+      <a class="fr-btn" href="{{ path('modern_ledger_show', {konto: acc.id}) }}">{{ icon.ic('euro') }} Kontoauszug</a>
+      <a class="fr-btn" href="{{ path('modern_shop') }}">{{ icon.ic('chevleft') }} Zur Übersicht</a>
+    </div>
+    <div class="fr-pbody">
+      {% include 'modern/billing/_messages.html.twig' with {errors: []} %}
+      <div class="sh-sec" style="margin-top:0;">{{ edit ? 'Verkauf ändern' : 'Neuer Verkauf' }} für {{ acc.firstname }} {{ acc.lastname }}{% if acc.customer_number %} <span class="sh-mut">(Kunde {{ acc.customer_number }})</span>{% endif %}</div>
+      <form id="sh-form" class="sh-form" method="post" action="{{ path('modern_shop_save', {konto: acc.id}) }}">
+        {% if edit %}<input type="hidden" name="id" value="{{ edit.id }}">{% endif %}
+        <label class="wide">Artikel aus der Liste
+          <select name="v[article]" id="sh-art">
+            <option value="">– kein Artikel, Text selbst eingeben –</option>
+            {% if edit and edit.articleId and articles[edit.articleId] is not defined %}<option value="{{ edit.articleId }}" selected>(bisheriger Artikel)</option>{% endif %}
+            {{ art.options(articles) }}
+          </select>
+        </label>
+        <label class="wide">Text<input name="v[text1]" id="sh-text1" maxlength="120" value="{{ edit ? edit.text1 : '' }}" placeholder="wird bei Artikelwahl ausgefüllt"></label>
+        <label class="wide">zweite Zeile (optional)<input name="v[text2]" maxlength="120" value="{{ edit ? edit.text2 : '' }}"></label>
+        <label>Datum<input type="date" name="v[date]" value="{{ (edit ? edit.itemDate : 'now')|date('Y-m-d') }}"></label>
+        <label>Menge<input name="v[qty]" id="sh-qty" inputmode="decimal" value="{{ edit ? edit.quantity|number_format(3, ',', '')|trim('0', 'right')|trim(',', 'right') : '1' }}"></label>
+        <label>Einheit<input name="v[unit]" id="sh-unit" maxlength="10" value="{{ edit ? edit.unit : 'Stk.' }}"></label>
+        <label>Einzelpreis netto €<input name="v[price]" id="sh-price" inputmode="decimal" value="{{ edit ? edit.unitPrice|number_format(5, ',', '')|trim('0', 'right')|trim(',', 'right') : '' }}" placeholder="0,00"></label>
+        <label>Rabatt %<input name="v[discount]" inputmode="decimal" value="{{ edit ? edit.discountPct|number_format(2, ',', '')|trim('0', 'right')|trim(',', 'right') : '0' }}"></label>
+        <label>MwSt %<input name="v[vat]" id="sh-vat" inputmode="decimal" value="{{ edit ? edit.vatRate|number_format(2, ',', '')|trim('0', 'right')|trim(',', 'right') : defaultVat }}"></label>
+      </form>
+      <p class="sh-mut" style="margin:8px 0 0;">Ein Artikel übernimmt Text, Einheit, Preis (Preisgruppe des Kunden bzw. Standard) und MwSt – alles bleibt änderbar.</p>
+
+      <div class="sh-sec">Offene Verkäufe ({{ open|length }})</div>
+      {% if open %}
+        <table class="fr-dtable sh-table fr-sortable">
+          <thead><tr><th>Datum</th><th>Leistung</th><th class="r">Menge</th><th class="r">Einzelpreis netto</th><th class="r">Rabatt</th><th class="r">MwSt</th><th class="r">netto</th><th class="r">brutto</th><th data-nosort></th></tr></thead>
+          <tbody>
+          {% for r in open %}
+            <tr>
+              <td data-sort="{{ r.item_date }}">{{ r.item_date|date('d.m.Y') }}</td>
+              <td>{{ r.text1 }}{% if r.text2 %}<br><span class="sh-mut">{{ r.text2 }}</span>{% endif %}{% if r.article_id %}<br><span class="sh-mut" style="font-size:12px;">Artikel</span>{% endif %}</td>
+              <td class="r">{{ r.quantity|number_format(r.quantity == r.quantity|round ? 0 : 2, ',', '.') }} {{ r.unit }}</td>
+              <td class="r">{{ r.unit_price|number_format(2, ',', '.') }} €</td>
+              <td class="r">{{ r.discount_pct > 0 ? r.discount_pct|number_format(0, ',', '.') ~ ' %' : '' }}</td>
+              <td class="r">{{ r.vat_rate|number_format(0) }} %</td>
+              <td class="r">{{ r.net|number_format(2, ',', '.') }} €</td>
+              <td class="r">{{ r.gross|number_format(2, ',', '.') }} €</td>
+              <td style="white-space:nowrap;">
+                <a class="fr-btn" href="{{ path('modern_shop_account', {konto: acc.id, bearbeiten: r.id}) }}" title="Ändern">{{ icon.ic('edit') }}</a>
+                <form method="post" action="{{ path('modern_shop_delete', {konto: acc.id, item: r.id}) }}" onsubmit="return confirm('Diesen Verkauf löschen?');">
+                  <button class="fr-btn del" type="submit" title="Löschen" aria-label="Verkauf löschen">{{ icon.ic('trash') }}</button></form>
+              </td>
+            </tr>
+          {% endfor %}
+          </tbody>
+        </table>
+      {% else %}
+        <p class="sh-mut">Keine offenen Verkäufe.</p>
+      {% endif %}
+
+      {% if billed %}
+        <div class="sh-sec">Zuletzt abgerechnet</div>
+        <table class="fr-dtable sh-table fr-sortable">
+          <thead><tr><th>Datum</th><th>Leistung</th><th class="r">Menge</th><th class="r">brutto</th><th>Beleg</th></tr></thead>
+          <tbody>
+          {% for r in billed %}
+            <tr>
+              <td data-sort="{{ r.item_date }}">{{ r.item_date|date('d.m.Y') }}</td>
+              <td>{{ r.text1 }}</td>
+              <td class="r">{{ r.quantity|number_format(r.quantity == r.quantity|round ? 0 : 2, ',', '.') }} {{ r.unit }}</td>
+              <td class="r">{{ r.gross|number_format(2, ',', '.') }} €</td>
+              <td><a href="{{ path('modern_invoice_show', {id: r.invoice_id}) }}">{{ r.status == 'entwurf' ? 'Entwurf' : r.number }}</a>{% if r.mode == 'probe' %} <span class="sh-mut">(Probe)</span>{% endif %}</td>
+            </tr>
+          {% endfor %}
+          </tbody>
+        </table>
+      {% endif %}
+    </div>
+  </div>
+  <script>
+    /* Artikel gewählt: Text, Einheit, Einzelpreis (netto) und MwSt vorbelegen; Menge leer → 1. Alles bleibt änderbar. */
+    (function () {
+      var sel = document.getElementById('sh-art');
+      {% if edit and edit.articleId %}sel.value = '{{ edit.articleId }}';   // bisherigen Artikel vorwählen, ohne Felder zu überschreiben{% endif %}
+      sel.addEventListener('change', function () {
+        var o = sel.options[sel.selectedIndex];
+        if (!o.value || !o.dataset.text) { return; }
+        document.getElementById('sh-text1').value = o.dataset.text;
+        document.getElementById('sh-unit').value = o.dataset.unit;
+        document.getElementById('sh-price').value = o.dataset.price;
+        document.getElementById('sh-vat').value = o.dataset.vat;
+        var q = document.getElementById('sh-qty');
+        if (!q.value) { q.value = '1'; }
+        q.focus(); q.select();
+      });
+    })();
+  </script>
+{% endblock %}

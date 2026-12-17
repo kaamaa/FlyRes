@@ -388,6 +388,99 @@ final class BillingRunTest extends DatabaseTestCase
         self::assertEmailCount(0);
     }
 
+    /** Shop: Verkäufe erfassen/ändern/löschen; Lauf nimmt offene bis zum Stichtag mit; Position löschen bzw. Lauf rückgängig gibt sie frei. */
+    public function testShop(): void
+    {
+        $conn = $this->em->getConnection();
+        $cid = $this->tenant->getId();
+        $acc = $this->pilot->getId();
+        $oil = (new Article($cid, 'ÖL', 'Motoröl'))->setUnit('Liter')->setGroupName('Werkstatt');
+        $this->em->persist($oil);
+        $this->em->persist(new ArticlePrice($oil, null, new \DateTimeImmutable('2020-01-01'), '15.00000', '19.00'));
+        $this->em->flush();
+
+        self::assertSame(200, $this->get('/web/abrechnung/shop?q=pilot'));
+        self::assertStringContainsString('Verkauf erfassen', $this->content());
+        self::assertSame(200, $this->get('/web/abrechnung/shop/' . $acc));
+        self::assertStringContainsString('Motoröl – 17,85 € brutto / Liter', $this->content());
+
+        $save = fn (array $v, ?int $id = null) => $this->post('/web/abrechnung/shop/' . $acc . '/speichern',
+            ['v' => $v + ['text1' => '', 'text2' => '', 'qty' => '', 'unit' => '', 'price' => '', 'discount' => '0', 'vat' => '', 'article' => '']] + ($id ? ['id' => $id] : []));
+        $save(['article' => (string) $oil->getId(), 'qty' => '2', 'date' => '2026-11-15']);
+        $save(['text1' => 'Karte EDFV', 'qty' => '1', 'unit' => 'Stk.', 'price' => '10', 'vat' => '7', 'date' => '2026-11-20']);
+        $save(['text1' => 'Sonnenbrille', 'qty' => '1', 'unit' => 'Stk.', 'price' => '20', 'vat' => '19', 'date' => '2026-12-05']);
+        $save(['text1' => 'nur Text', 'date' => '2026-11-20']);
+        $this->client->followRedirect();
+        self::assertStringContainsString('Bitte gib Menge, Einzelpreis und MwSt an.', $this->content());
+        $items = $conn->fetchAllAssociative('SELECT id, article_id, text1, unit, quantity, unit_price, vat_rate, net FROM fres_account_item WHERE account_id = ? ORDER BY id', [$acc]);
+        self::assertCount(3, $items);
+        self::assertSame([(string) $oil->getId(), 'Motoröl', 'Liter', '2.000', '15.00000', '19.00', '30.00'], array_slice(array_values(array_map('strval', $items[0])), 1));
+        [$oilId, $mapId, $glassId] = array_map(fn ($i) => (int) $i['id'], $items);
+
+        // ändern und löschen (nur offene)
+        $save(['text1' => 'Karte EDFV', 'qty' => '1', 'unit' => 'Stk.', 'price' => '12', 'vat' => '7', 'date' => '2026-11-20'], $mapId);
+        self::assertSame('12.00', $conn->fetchOne('SELECT net FROM fres_account_item WHERE id = ?', [$mapId]));
+        $this->get('/web/abrechnung/shop/' . $acc . '?bearbeiten=' . $oilId);
+        self::assertStringContainsString("sel.value = '" . $oil->getId() . "'", $this->content(), 'bisheriger Artikel vorgewählt');
+        $this->post('/web/abrechnung/shop/' . $acc . '/' . $glassId . '/loeschen');
+        self::assertSame('1', (string) $conn->fetchOne('SELECT is_deleted FROM fres_account_item WHERE id = ?', [$glassId]));
+        $this->get('/web/abrechnung/shop');
+        self::assertStringContainsString('Offene Verkäufe (2)', $this->content());
+
+        // fremder Kunde → 404
+        $other = $this->createUser($this->createTenant('Andere'), 'fremd');
+        self::assertSame(404, $this->get('/web/abrechnung/shop/' . $other->getId()));
+
+        // zweiter Kunde nur mit Shop-Verkauf
+        $buyer = $this->createUser($this->tenant, 'kaeufer');
+        $this->em->persist(new AccountBilling($buyer->getId(), $cid));
+        $this->em->flush();
+        $this->post('/web/abrechnung/shop/' . $buyer->getId() . '/speichern', ['v' => ['article' => (string) $oil->getId(), 'qty' => '1', 'date' => '2026-11-02',
+            'text1' => '', 'text2' => '', 'unit' => '', 'price' => '', 'discount' => '0', 'vat' => '']]);
+
+        // Lauf bis 30.11.: Flug + Öl + Karte beim Piloten, Öl beim Käufer (nur Shop)
+        $this->get('/web/abrechnung/lauf?stichtag=2026-11-30');
+        self::assertStringContainsString('value="' . $buyer->getId() . '" checked', $this->content());
+        $this->post('/web/abrechnung/lauf/anlegen', ['stichtag' => '2026-11-30', 'konten' => [$acc, $buyer->getId()]]);
+        $inv = (int) $conn->fetchOne("SELECT id FROM fres_invoice WHERE source = 'flyres' AND account_id = ?", [$acc]);
+        $shopLines = $conn->fetchAllAssociative('SELECT kind, text1, net, account_item_id, article_id FROM fres_invoice_line WHERE invoice_id = ? AND account_item_id IS NOT NULL ORDER BY position', [$inv]);
+        self::assertSame([['AT', 'Motoröl', '30.00', (string) $oilId, (string) $oil->getId()], ['MA', 'Karte EDFV', '12.00', (string) $mapId, null]],
+            array_map(fn ($l) => array_map(fn ($v) => $v === null ? null : (string) $v, array_values($l)), $shopLines));
+        self::assertSame('221.09', $conn->fetchOne('SELECT gross_total FROM fres_invoice WHERE id = ?', [$inv]), '(145 + 30) × 1,19 + 12 × 1,07');
+        self::assertSame([$inv, $inv], array_map('intval', $conn->fetchFirstColumn('SELECT invoice_id FROM fres_account_item WHERE id IN (?, ?) ORDER BY id', [$oilId, $mapId])));
+        $buyerInv = (int) $conn->fetchOne("SELECT id FROM fres_invoice WHERE source = 'flyres' AND account_id = ?", [$buyer->getId()]);
+        self::assertSame(['17.85'], $conn->fetchFirstColumn('SELECT gross_total FROM fres_invoice WHERE id = ?', [$buyerInv]));
+
+        // abgerechnet: nicht mehr änderbar; Kundenseite zeigt ihn unter „Zuletzt abgerechnet"
+        $save(['text1' => 'Karte EDFV', 'qty' => '1', 'unit' => 'Stk.', 'price' => '1', 'vat' => '7', 'date' => '2026-11-20'], $mapId);
+        $this->client->followRedirect();
+        self::assertStringContainsString('nicht mehr offen', $this->content());
+        self::assertStringContainsString('Zuletzt abgerechnet', $this->content());
+
+        // Position im Entwurf löschen → Verkauf wieder offen
+        $lid = (int) $conn->fetchOne('SELECT id FROM fres_invoice_line WHERE invoice_id = ? AND account_item_id = ?', [$inv, $mapId]);
+        $this->post('/web/abrechnung/entwurf/' . $inv . '/position/' . $lid . '/loeschen');
+        self::assertNull($conn->fetchOne('SELECT invoice_id FROM fres_account_item WHERE id = ?', [$mapId]));
+
+        // Storno der Käufer-Rechnung: mit Korrektur-Entwurf wandert der Verkauf mit, ohne wird er wieder offen
+        $this->completeSettings();
+        $conn->executeStatement('UPDATE fres_account_billing SET street = ?, zip = ?, city = ? WHERE account_id = ?', ['Weg 2', '67547', 'Worms', $buyer->getId()]);
+        $this->post('/web/abrechnung/entwurf/' . $buyerInv . '/kontrolle', ['kontrolliert' => '1']);
+        $this->post('/web/abrechnung/entwurf/' . $buyerInv . '/abschliessen');
+        $this->post('/web/abrechnung/rechnungen/' . $buyerInv . '/stornieren', ['grund' => 'falscher Kunde', 'neu' => '1']);
+        $fix = (int) $conn->fetchOne("SELECT id FROM fres_invoice WHERE account_id = ? AND status = 'entwurf'", [$buyer->getId()]);
+        $buyerItem = (int) $conn->fetchOne('SELECT id FROM fres_account_item WHERE account_id = ?', [$buyer->getId()]);
+        self::assertSame($fix, (int) $conn->fetchOne('SELECT invoice_id FROM fres_account_item WHERE id = ?', [$buyerItem]));
+        self::assertSame($buyerItem, (int) $conn->fetchOne('SELECT account_item_id FROM fres_invoice_line WHERE invoice_id = ?', [$fix]));
+        $this->post('/web/abrechnung/entwurf/' . $fix . '/loeschen');
+        self::assertNull($conn->fetchOne('SELECT invoice_id FROM fres_account_item WHERE id = ?', [$buyerItem]), 'Entwurf gelöscht → Verkauf offen');
+
+        // Lauf rückgängig → alle Verkäufe wieder offen
+        $runId = (int) $conn->fetchOne('SELECT run_id FROM fres_invoice WHERE id = ?', [$inv]);
+        $this->post('/web/abrechnung/lauf/' . $runId . '/rueckgaengig');
+        self::assertSame(0, (int) $conn->fetchOne('SELECT COUNT(*) FROM fres_account_item WHERE invoice_id IS NOT NULL'));
+    }
+
     /** Lauf komplett abschließen; das Archiv löscht nur unter probe/. */
     public function testCloseRunAndArchiveGuard(): void
     {

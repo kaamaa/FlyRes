@@ -4,6 +4,7 @@ namespace App\Billing;
 
 use App\Entity\Billing\AccountBilling;
 use App\Entity\Billing\BillingRun;
+use App\Entity\Billing\AccountItem;
 use App\Entity\Billing\ClientBilling;
 use App\Entity\Billing\Flight;
 use App\Entity\Billing\Invoice;
@@ -29,13 +30,14 @@ final class InvoiceDrafts
         private readonly FlightLog $log,
         private readonly AuditLogger $audit,
         private readonly InvoiceArchive $archive,
+        private readonly ShopItems $shop,
     ) {
     }
 
     /**
-     * Abrechenbare Flüge bis zum Stichtag je Rechnungskonto.
+     * Abrechenbare Flüge und offene Shop-Verkäufe bis zum Stichtag je Rechnungskonto.
      * @return array<int, array{account: int, name: string, flights: list<Flight>, costs: array, ok: list<Flight>, problems: list<string>,
-     *                          net: float, gross: float, instructorMin: int, landings: int, collective: bool}>
+     *                          items: list<AccountItem>, net: float, gross: float, instructorMin: int, landings: int, collective: bool}>
      */
     public function candidates(int $cid, \DateTimeImmutable $cutoff): array
     {
@@ -43,18 +45,28 @@ final class InvoiceDrafts
             ->where('f.clientid = :c AND f.status = :s AND f.flightDate <= :d AND f.invoiceId IS NULL AND f.isDeleted = false')
             ->setParameter('c', $cid)->setParameter('s', Flight::STATUS_CHECKED)->setParameter('d', $cutoff->format('Y-m-d'))
             ->orderBy('f.flightDate')->addOrderBy('f.takeoffUtc')->getQuery()->getResult();
-        if (!$flights) {
+        $items = $this->shop->billable($cid, $cutoff);
+        if (!$flights && !$items) {
             return [];
         }
-        $costs = $this->cost->forFlights($cid, $flights, FlightLog::typeKinds($this->log->typesById($cid)));
-        $names = $this->accountNames(array_map(static fn (Flight $f) => $f->getBilledAccountId(), $flights));
+        $costs = $flights ? $this->cost->forFlights($cid, $flights, FlightLog::typeKinds($this->log->typesById($cid))) : [];
+        $names = $this->accountNames(array_merge(array_map(static fn (Flight $f) => $f->getBilledAccountId(), $flights), array_keys($items)));
         $collective = $this->collective(array_keys($names));
 
         $out = [];
+        $init = static fn (int $acc) => ['account' => $acc, 'name' => $names[$acc] ?? ('Konto ' . $acc), 'flights' => [], 'ok' => [], 'problems' => [],
+            'items' => [], 'net' => 0.0, 'gross' => 0.0, 'instructorMin' => 0, 'landings' => 0, 'collective' => $collective[$acc] ?? true, 'costs' => []];
+        foreach ($items as $acc => $list) {
+            $out[$acc] ??= $init($acc);
+            foreach ($list as $i) {
+                $out[$acc]['items'][] = $i;
+                $out[$acc]['net'] += (float) $i->getNet();
+                $out[$acc]['gross'] += round((float) $i->getNet() * (1 + (float) $i->getVatRate() / 100), 2);
+            }
+        }
         foreach ($flights as $f) {
             $acc = $f->getBilledAccountId();
-            $out[$acc] ??= ['account' => $acc, 'name' => $names[$acc] ?? ('Konto ' . $acc), 'flights' => [], 'ok' => [], 'problems' => [],
-                'net' => 0.0, 'gross' => 0.0, 'instructorMin' => 0, 'landings' => 0, 'collective' => $collective[$acc] ?? true, 'costs' => []];
+            $out[$acc] ??= $init($acc);
             $c = $costs[$f->getId()];
             $out[$acc]['flights'][] = $f;
             $out[$acc]['costs'][$f->getId()] = $c;
@@ -85,7 +97,7 @@ final class InvoiceDrafts
     public function createRun(int $cid, string $mode, \DateTimeImmutable $cutoff, array $accounts, string $user): array
     {
         $cand = array_intersect_key($this->candidates($cid, $cutoff), array_flip($accounts));
-        $cand = array_filter($cand, static fn ($c) => $c['ok']);
+        $cand = array_filter($cand, static fn ($c) => $c['ok'] || $c['items']);
         if (!$cand) {
             return ['run' => null, 'invoices' => 0, 'flights' => 0];
         }
@@ -106,7 +118,9 @@ final class InvoiceDrafts
                         $groups[$f->getFlightDate()->format('Y-m-d')][] = $f;
                     }
                 }
-                foreach ($groups as $flights) {
+                $groups = $groups ?: ['shop' => []];
+                $last = array_key_last($groups);
+                foreach ($groups as $key => $flights) {
                     $inv = $this->newDraft($cid, $mode, $acc, $run->getId(), $user);
                     $lines = [];
                     foreach ($flights as $f) {
@@ -115,10 +129,18 @@ final class InvoiceDrafts
                             $lines[] = $l;
                         }
                     }
+                    // Shop-Verkäufe auf die (letzte) Rechnung des Kunden
+                    $shop = $key === $last ? $c['items'] : [];
+                    foreach ($shop as $i) {
+                        $lines[] = self::itemLine($i);
+                    }
                     $this->writeLines($inv, $lines);
                     foreach ($flights as $f) {
                         $f->setInvoiceId($inv->getId());
                         $fl++;
+                    }
+                    foreach ($shop as $i) {
+                        $i->setInvoiceId($inv->getId());
                     }
                     $n++;
                 }
@@ -244,6 +266,7 @@ final class InvoiceDrafts
         $conn->executeStatement("UPDATE fres_flight SET status = 'geprueft' WHERE invoice_id IN (?) AND status = 'abgerechnet'", [$ids], $t);
         $conn->executeStatement('UPDATE fres_flight SET invoice_id = NULL WHERE invoice_id IN (?)', [$ids], $t);
         $conn->executeStatement("DELETE FROM fres_ledger_entry WHERE invoice_id IN (?) AND mode = 'probe'", [$ids], $t);
+        $this->shop->release($ids);   // Shop-Verkäufe wieder offen
         $conn->executeStatement('DELETE FROM fres_invoice_line WHERE invoice_id IN (?)', [$ids], $t);
         $conn->executeStatement('UPDATE fres_invoice SET cancelled_by_id = NULL WHERE cancelled_by_id IN (?)', [$ids], $t);
         $conn->executeStatement('DELETE FROM fres_invoice WHERE id IN (?)', [$ids], $t);
@@ -309,6 +332,15 @@ final class InvoiceDrafts
         return $out;
     }
 
+    /** Position aus einem Shop-Verkauf (Artikel bzw. freie Position, mit Verkaufsdatum). */
+    private static function itemLine(AccountItem $i): array
+    {
+        return ['kind' => $i->getArticleId() ? DraftEditor::KIND_ARTICLE : DraftEditor::KIND_FREE, 'text1' => $i->getText1(), 'text2' => $i->getText2(),
+            'qty' => $i->getQuantity(), 'unit' => $i->getUnit(), 'price' => (float) $i->getUnitPrice(), 'discount' => $i->getDiscountPct(),
+            'vat' => (float) $i->getVatRate(), 'net' => (float) $i->getNet(), 'date' => $i->getItemDate(), 'aircraft' => null, 'legacy' => null,
+            'flight' => null, 'article' => $i->getArticleId(), 'item' => $i->getId()];
+    }
+
     /** Schreibt die Positionen eines Entwurfs und rechnet die Summen (MwSt je Satz auf die Netto-Summe). */
     private function writeLines(Invoice $inv, array $lines): void
     {
@@ -319,7 +351,7 @@ final class InvoiceDrafts
                 ->fill($l['kind'], $l['text1'], $l['text2'], (string) $l['qty'], $l['unit'], number_format($l['price'], 5, '.', ''),
                     number_format((float) $l['discount'], 2, '.', ''), number_format($l['vat'], 2, '.', ''), number_format($gross, 2, '.', ''),
                     $l['date'], $l['aircraft'], $l['legacy'], $l['flight']);
-            $line->setRulePrice($l['rule'] ?? null);
+            $line->setRulePrice($l['rule'] ?? null)->setArticleId($l['article'] ?? null)->setAccountItemId($l['item'] ?? null);
             $this->em->persist($line);
             $byVat[(string) $l['vat']] = ($byVat[(string) $l['vat']] ?? 0) + $l['net'];
         }
