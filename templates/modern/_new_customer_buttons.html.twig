@@ -1,0 +1,8 @@
+{# Gleiche Schaltflächen unter Nutzer und Abrechnung → Kunden: neuer Kunde mit Login (Nutzer) bzw. ohne Login (reiner Rechnungskunde). #}
+{% import 'modern/_icons.html.twig' as icon %}
+{% if is_granted('ROLE_SYSTEM_ADMIN') %}
+  <a class="fr-btn" href="{{ path('modern_user_new') }}">{{ icon.ic('plus') }} Neuer Kunde mit Login</a>
+{% endif %}
+{% if is_granted('BILLING') %}
+  <a class="fr-btn" href="{{ path('modern_billing', {tab: 'kunden', neu: 1}) }}">{{ icon.ic('plus') }} Neuer Kunde ohne Login (reiner Rechnungskunde)</a>
+{% endif %}

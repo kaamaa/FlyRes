@@ -901,18 +901,11 @@
         <button type="submit" form="bill_customer" class="fr-btn">{{ acc ? 'Kunde speichern' : 'Kunde anlegen' }}</button>
         <a class="fr-btn" href="{{ path('modern_billing', {tab: tab, q: q ?: null, zugang: filter ?: null}) }}">{{ acc ? 'Zurück zur Liste' : 'Abbrechen' }}</a>
       {% else %}
-        <a class="fr-btn" href="{{ newHref }}">{{ icon.ic('plus') }} Neuer Kunde (ohne Login)</a>
+        {% include 'modern/_new_customer_buttons.html.twig' %}
       {% endif %}
     </div>
     <div class="fr-pbody">
       {% include 'modern/billing/_messages.html.twig' %}
-      {% if not showForm %}
-        <div class="fr-hint" style="margin:0 0 12px;padding:10px 12px;background:var(--fr-blue-l);border-radius:8px;">
-          <b>Wer bucht selbst?</b> Piloten, Schüler und Lehrer legst du unter <a href="{{ path('modern_users') }}">Nutzer</a> an (mit Login) –
-          ihre Rechnungsdaten ergänzt du danach hier über den Stift. <b>„Neuer Kunde (ohne Login)“</b> ist nur für Rechnungsempfänger,
-          die nie selbst buchen, z. B. eine Firma, Eltern oder ein Rundflug-Gast.
-        </div>
-      {% endif %}
       {% if showForm %}
         {# Werte: fehlgeschlagenes Speichern > gespeicherter Stand > Vorgaben #}
         {% set cur = (p and p.customer_number is defined) ? p : {
