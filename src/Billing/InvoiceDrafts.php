@@ -132,6 +132,24 @@ final class InvoiceDrafts
         return $res;
     }
 
+    /**
+     * Legt eine freie Einzelrechnung (z. B. Werkstatt) als leeren Entwurf für ein Konto an – ohne Flüge, ohne Lauf.
+     * Positionen kommen danach im Entwurf dazu. Liefert die ID oder null, wenn es das Konto beim Mandanten nicht gibt.
+     */
+    public function createSingle(int $cid, int $accountId, string $user): ?int
+    {
+        $ok = $this->em->getConnection()->fetchOne(
+            'SELECT id FROM FRes_accounts WHERE id = ? AND clientid = ? AND (is_deleted = 0 OR is_deleted IS NULL)', [$accountId, $cid]);
+        if (!$ok) {
+            return null;
+        }
+        $mode = $this->em->find(ClientBilling::class, $cid)?->getInvoiceMode() ?? ClientBilling::MODE_PROBE;
+        $inv = $this->newDraft($cid, $mode, $accountId, null, $user);
+        $this->audit->log('invoice.single.create', ['invoice' => $inv->getId(), 'account' => $accountId, 'mode' => $mode]);
+
+        return $inv->getId();
+    }
+
     /** Löscht einen Entwurf (beide Betriebsarten); seine Flüge werden wieder frei. */
     public function deleteDraft(int $cid, int $id): bool
     {

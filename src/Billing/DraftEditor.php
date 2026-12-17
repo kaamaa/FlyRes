@@ -22,6 +22,8 @@ final class DraftEditor
 {
     /** Positionsart für frei ergänzte Positionen (wie die freien Positionen im Altsystem). */
     public const KIND_FREE = 'MA';
+    /** Reine Textzeile (ohne Menge und Preis). */
+    public const KIND_TEXT = 'TE';
 
     /** Bekommt Datenbank und Audit-Log. */
     public function __construct(
@@ -59,6 +61,7 @@ final class DraftEditor
             if ($v === null) {
                 continue;
             }
+            unset($v['text']);
             $old = self::values($l);
             if ($old !== $v) {
                 $changes[] = [$l, $old, $v];
@@ -101,8 +104,9 @@ final class DraftEditor
         }
         $pos = count($this->lines($inv)) + 1;
         $line = (new InvoiceLine((int) $inv->getId(), $pos, '0.00'))
-            ->fill(self::KIND_FREE, null, null, null, null, null, null, null, null, $date, null, null, null);
+            ->fill($v['text'] ? self::KIND_TEXT : self::KIND_FREE, null, null, null, null, null, null, null, null, $date, null, null, null);
         $line->edit($v['text1'], $v['text2'], $v['qty'], $v['unit'], $v['price'], $v['discount'], $v['vat'], $user);
+        unset($v['text']);
         $this->em->persist($line);
         $this->em->flush();
         $this->audit->log('invoice.draft.line.add', ['invoice' => $id, 'line' => $line->getId(), 'position' => $pos, 'after' => $v]);
@@ -185,7 +189,9 @@ final class DraftEditor
             if ((float) $l->getNet() == 0.0 && $l->getKind() !== 'TE') {
                 $out[] = ['text' => "{$p}: Betrag 0 €.", 'platz' => null];
             }
-            if ($l->getEditedAt() && !($l->getKind() === 'LD' && $l->getRulePrice() !== null)) {
+            // In freien Einzelrechnungen (ohne Lauf, ohne Flug) ist jede Position von Hand – dort kein Hinweis
+            $free = $inv->getRunId() === null && $l->getFlightId() === null;
+            if ($l->getEditedAt() && !$free && !($l->getKind() === 'LD' && $l->getRulePrice() !== null)) {
                 $out[] = ['text' => sprintf('%s: %s von %s am %s.', $p, $l->getKind() === self::KIND_FREE && $l->getFlightId() === null ? 'von Hand ergänzt' : 'von Hand geändert',
                     preg_replace('/^\d+:/', '', (string) $l->getEditedBy()), $l->getEditedAt()->format('d.m.Y H:i')), 'platz' => null];
             }
@@ -249,6 +255,20 @@ final class DraftEditor
     /** Liest eine Formularzeile; Fehler landen in $errors, dann null. */
     private function read(array $r, string $label, array &$errors): ?array
     {
+        // Textzeile: Menge, Preis und MwSt leer → nur Text, Betrag 0 (im PDF ohne Zahlen, in der E-Rechnung als Hinweis)
+        $blank = static fn (string $k) => trim((string) ($r[$k] ?? '')) === '';
+        if ($blank('qty') && $blank('price') && $blank('vat')) {
+            $in = new FormInput($r);
+            $v = ['text1' => $in->text('text1', "den Text ({$label})", 120), 'text2' => $in->text('text2', "die zweite Zeile ({$label})", 120),
+                'qty' => '0.000', 'unit' => null, 'price' => '0.00000', 'discount' => '0.00', 'vat' => '0.00', 'text' => true];
+            if ($in->errors) {
+                array_push($errors, ...$in->errors);
+
+                return null;
+            }
+
+            return $v;
+        }
         $in = new FormInput($r);
         $v = [
             'text1'    => $in->text('text1', "den Text ({$label})", 120),
@@ -258,6 +278,7 @@ final class DraftEditor
             'price'    => $in->decimal('price', "Einzelpreis ({$label})", 5, '-9999999', '9999999'),
             'discount' => $in->decimal('discount', "Rabatt ({$label})", 2, '0', '100', false) ?? '0.00',
             'vat'      => $in->decimal('vat', "MwSt ({$label})", 2, '0', '100'),
+            'text'     => false,
         ];
         if ($in->errors) {
             array_push($errors, ...$in->errors);

@@ -1,0 +1,67 @@
+{# Abrechnung → Rechnungen → Neue Rechnung: Kunde suchen, freie Einzelrechnung (z. B. Werkstatt) anlegen; offene Einzel-Entwürfe. #}
+{% extends 'modern/layout.html.twig' %}
+{% import 'modern/_pagehead.html.twig' as ph %}
+{% import 'modern/_icons.html.twig' as icon %}
+
+{% block title %}Neue Rechnung – FlyRes{% endblock %}
+{% block pagehead %}{% endblock %}
+
+{% block content %}
+  {{ ph.tabs([{label: 'Rechnungen', icon: 'file', href: path('modern_invoices')},
+              {label: 'Neue Rechnung', icon: 'plus', active: true, href: path('modern_invoice_new')}]|merge(openTabs)) }}
+
+  <style>
+    .nv-mut{color:var(--fr-mut);}
+    .nv-sec{font-weight:700;margin:18px 0 8px;font-size:15px;}
+    .nv-table td{vertical-align:middle;}
+    .nv-table form{margin:0;}
+  </style>
+
+  <div class="fr-panel">
+    <form class="fr-phead" method="get" action="{{ path('modern_invoice_new') }}">
+      <div class="fr-searchwrap">{{ icon.ic('search') }}<input class="fr-search" type="search" name="q" value="{{ q }}" placeholder="Kunde suchen: Name, Kundennummer, Firma, Ort …" autofocus></div>
+    </form>
+    <div class="fr-pactions">
+      <a class="fr-btn" href="{{ path('modern_invoices') }}">{{ icon.ic('chevleft') }} Zur Liste</a>
+    </div>
+    <div class="fr-pbody">
+      {% include 'modern/billing/_messages.html.twig' with {errors: []} %}
+      <p class="nv-mut" style="margin:0 0 12px;">Für Rechnungen ohne Flüge, z. B. Werkstatt, Material oder Sprit. Such dir den Kunden und leg die Rechnung an –
+        danach ergänzt du die Positionen, kontrollierst und schließt ab wie gewohnt. Sie wird beim Abschließen sofort aufs Kundenkonto gebucht.</p>
+
+      {% if q %}
+        {% if found %}
+          <table class="fr-dtable nv-table">
+            <thead><tr><th>Kunde</th><th>Kundennr.</th><th>Firma</th><th>Ort</th><th></th></tr></thead>
+            <tbody>
+            {% for c in found %}
+              <tr><td>{{ c.name }}</td><td class="nv-mut">{{ c.number }}</td><td>{{ c.company }}</td><td>{{ c.city }}</td>
+                <td><form method="post" action="{{ path('modern_invoice_create') }}"><input type="hidden" name="konto" value="{{ c.id }}">
+                  <button class="fr-btn" type="submit">{{ icon.ic('plus') }} Rechnung anlegen</button></form></td></tr>
+            {% endfor %}
+            </tbody>
+          </table>
+          {% if more %}<p class="nv-mut">{{ more }} weitere – bitte genauer suchen.</p>{% endif %}
+        {% else %}
+          <p class="nv-mut">Kein Kunde gefunden. Neue Kunden legst du unter Abrechnung → Stammdaten → Kunden an.</p>
+        {% endif %}
+      {% endif %}
+
+      <div class="nv-sec">Angefangene Einzelrechnungen</div>
+      {% if drafts %}
+        <table class="fr-dtable nv-table fr-sortable">
+          <thead><tr><th>Kunde</th><th class="num">Positionen</th><th class="num">brutto</th><th>angelegt</th></tr></thead>
+          <tbody>
+          {% for d in drafts %}
+            <tr><td><a href="{{ path('modern_invoice_show', {id: d.id}) }}">{{ d.name1 }}</a>{% if d.mode == 'probe' %} <span class="fr-ltag amber">Probe</span>{% endif %}</td>
+              <td class="num">{{ d.positions }}</td><td class="num">{{ d.gross_total|number_format(2, ',', '.') }} €</td>
+              <td>{{ d.created_at|date('d.m.Y H:i') }}</td></tr>
+          {% endfor %}
+          </tbody>
+        </table>
+      {% else %}
+        <p class="nv-mut">Keine.</p>
+      {% endif %}
+    </div>
+  </div>
+{% endblock %}

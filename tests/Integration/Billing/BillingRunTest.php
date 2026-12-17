@@ -403,6 +403,71 @@ final class BillingRunTest extends DatabaseTestCase
         self::assertStringContainsString('Noch keine Rechnungen', $this->content());
     }
 
+    /**
+     * Freie Einzelrechnung (Werkstatt): Kunde suchen, leeren Entwurf anlegen, Positionen mit 19 %, 7 % und reiner Textzeile,
+     * kontrollieren, abschließen; Buchung aufs Konto, Textzeile in der E-Rechnung als Hinweis statt als Position.
+     */
+    public function testSingleInvoice(): void
+    {
+        $conn = $this->em->getConnection();
+        $conn->executeStatement('UPDATE FRes_accounts SET firstname = ?, lastname = ? WHERE id = ?', ['Michael', 'Dürre', $this->pilot->getId()]);
+        $conn->executeStatement('UPDATE fres_account_billing SET street = ?, zip = ?, city = ? WHERE account_id = ?', ['Hauptstr. 1', '67547', 'Worms', $this->pilot->getId()]);
+
+        $this->get('/web/abrechnung/rechnungen');
+        self::assertStringContainsString('Neue Rechnung', $this->content());
+        $this->get('/web/abrechnung/rechnungen/neu?q=' . rawurlencode('michael duerre'));
+        self::assertStringContainsString('Dürre, Michael', $this->content());
+        self::assertStringContainsString('Rechnung anlegen', $this->content());
+
+        // Fremdes Konto geht nicht
+        $other = $this->createUser($this->createTenant('Andere'), 'fremd');
+        $this->post('/web/abrechnung/rechnungen/neu', ['konto' => $other->getId()]);
+        self::assertSame(0, (int) $conn->fetchOne("SELECT COUNT(*) FROM fres_invoice WHERE source = 'flyres'"));
+
+        $this->post('/web/abrechnung/rechnungen/neu', ['konto' => $this->pilot->getId()]);
+        $id = (int) $conn->fetchOne("SELECT id FROM fres_invoice WHERE source = 'flyres'");
+        self::assertSame('/web/abrechnung/rechnungen/' . $id, $this->client->getResponse()->headers->get('Location'));
+        $inv = $conn->fetchAssociative('SELECT * FROM fres_invoice WHERE id = ?', [$id]);
+        self::assertSame(['entwurf', null, 'probe', 'Michael Dürre'], [$inv['status'], $inv['run_id'], $inv['mode'], $inv['name1']]);
+        self::assertSame((int) $this->flight()->getInvoiceId(), 0, 'Flug bleibt frei');
+
+        $add = fn (array $r) => $this->post('/web/abrechnung/entwurf/' . $id . '/position/neu', ['neu' => $r + ['text2' => '', 'date' => '', 'discount' => '0', 'unit' => '']]);
+        $add(['text1' => 'Arbeiten laut Auftrag vom 10.12.', 'qty' => '', 'price' => '', 'vat' => '']);
+        $add(['text1' => 'Arbeitszeit Werkstatt', 'qty' => '2', 'unit' => 'Std.', 'price' => '80,00', 'vat' => '19']);
+        $add(['text1' => 'Kraftstoff', 'qty' => '10', 'unit' => 'l', 'price' => '2', 'vat' => '7']);
+        $lines = array_map('array_values', $conn->fetchAllAssociative('SELECT kind, quantity, net FROM fres_invoice_line WHERE invoice_id = ? ORDER BY position', [$id]));
+        self::assertSame([['TE', '0.000', '0.00'], ['MA', '2.000', '160.00'], ['MA', '10.000', '20.00']], $lines);
+        $inv = $conn->fetchAssociative('SELECT net_total, gross_total FROM fres_invoice WHERE id = ?', [$id]);
+        self::assertSame(['180.00', '211.80'], [$inv['net_total'], $inv['gross_total']], '160 × 1,19 + 20 × 1,07');
+
+        // Ansicht: Textzeile ohne Zahlen, keine „von Hand ergänzt"-Hinweise; Speichern ändert nichts
+        $this->get('/web/abrechnung/rechnungen/' . $id);
+        self::assertStringNotContainsString('von Hand ergänzt', $this->content());
+        $ids = $conn->fetchFirstColumn('SELECT id FROM fres_invoice_line WHERE invoice_id = ? ORDER BY position', [$id]);
+        $this->post('/web/abrechnung/entwurf/' . $id . '/positionen', ['pos' => [
+            $ids[0] => ['text1' => 'Arbeiten laut Auftrag vom 10.12.', 'text2' => '', 'qty' => '', 'unit' => '', 'price' => '', 'discount' => '', 'vat' => ''],
+            $ids[1] => ['text1' => 'Arbeitszeit Werkstatt', 'text2' => '', 'qty' => '2', 'unit' => 'Std.', 'price' => '80,00', 'discount' => '0', 'vat' => '19']]]);
+        $this->client->followRedirect();
+        self::assertStringNotContainsString('fr-msg err', $this->content());
+        self::assertSame('211.80', $conn->fetchOne('SELECT gross_total FROM fres_invoice WHERE id = ?', [$id]));
+
+        // Auf der Seite „Neue Rechnung" als angefangene Einzelrechnung
+        $this->get('/web/abrechnung/rechnungen/neu');
+        self::assertStringContainsString('href="/web/abrechnung/rechnungen/' . $id . '"', $this->content());
+
+        // Abschließen: Buchung aufs Konto, E-Rechnung mit 2 Positionen und der Textzeile als Hinweis
+        $this->completeSettings();
+        $this->post('/web/abrechnung/entwurf/' . $id . '/kontrolle', ['kontrolliert' => '1']);
+        $this->post('/web/abrechnung/entwurf/' . $id . '/abschliessen');
+        $inv = $conn->fetchAssociative('SELECT * FROM fres_invoice WHERE id = ?', [$id]);
+        self::assertSame('abgeschlossen', $inv['status']);
+        self::assertSame(['-211.80', 'probe'], array_values($conn->fetchAssociative('SELECT amount, mode FROM fres_ledger_entry WHERE invoice_id = ?', [$id])));
+        $xml = stream_get_contents(static::getContainer()->get(\App\Billing\InvoiceArchive::class)->readStream($inv['xml_path']));
+        self::assertStringContainsString('Arbeiten laut Auftrag vom 10.12.', $xml);
+        self::assertSame(2, substr_count($xml, '<ram:IncludedSupplyChainTradeLineItem>'));
+        self::assertStringContainsString('<ram:GrandTotalAmount>211.80</ram:GrandTotalAmount>', $xml);
+    }
+
     /** Beleg-Reiter: geöffneter Entwurf bekommt einen Reiter; nach dem Löschen des Entwurfs verschwindet er. */
     public function testInvoiceTabsDropDeletedDraft(): void
     {

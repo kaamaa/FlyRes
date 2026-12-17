@@ -29,6 +29,7 @@
     <div class="fr-pactions">
       <a class="fr-btn" href="{{ path('modern_ledger', listQuery) }}">{{ icon.ic('chevleft') }} Zur Übersicht</a>
       <button class="fr-btn" type="submit" form="lg-pay">{{ icon.ic('plus') }} Zahlung erfassen</button>
+      {% if st.accountId %}<button class="fr-btn" type="submit" form="lg-newinv">{{ icon.ic('file') }} Neue Rechnung</button>{% endif %}
     </div>
     <div class="fr-pbody">
       {% include 'modern/billing/_messages.html.twig' with {errors: []} %}
@@ -39,6 +40,7 @@
         <div class="lg-mut">{% if st.number %}Kundennummer {{ st.number }}{% endif %}{% if not st.accountId %} · Altkunde ohne FlyRes-Konto{% endif %}</div>
       </div>
 
+      {% if st.accountId %}<form id="lg-newinv" method="post" action="{{ path('modern_invoice_create') }}" hidden><input type="hidden" name="konto" value="{{ st.accountId }}"></form>{% endif %}
       <form id="lg-pay" class="lg-pay" method="post" action="{{ path('modern_ledger_pay', listQuery|merge({konto: st.key})) }}">
         <div><label for="lg-d">Datum</label><input id="lg-d" type="date" name="datum" value="{{ today }}" max="{{ today }}" required></div>
         <div><label for="lg-b">Betrag (€)</label><input id="lg-b" type="text" name="betrag" inputmode="decimal" placeholder="0,00" required></div>

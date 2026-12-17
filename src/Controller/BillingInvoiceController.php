@@ -2,7 +2,10 @@
 
 namespace App\Controller;
 
+use App\Billing\Customers;
 use App\Billing\DraftEditor;
+use App\Billing\InvoiceDrafts;
+use App\Billing\Ledger;
 use App\Billing\InvoiceArchive;
 use App\Entity\Billing\Invoice;
 use App\Security\Voter\BillingVoter;
@@ -106,6 +109,50 @@ final class BillingInvoiceController extends AbstractController
         ]);
     }
 
+    /**
+     * „Neue Rechnung": Kunde suchen (wortweise, Umlaute egal) und eine freie Einzelrechnung anlegen; darunter die offenen
+     * Einzel-Entwürfe (ohne Lauf), damit angefangene Rechnungen wiederzufinden sind.
+     */
+    public function newSingle(Request $request, Customers $customers): Response
+    {
+        $this->denyAccessUnlessGranted(BillingVoter::BILLING);
+        $cid = $this->clientid();
+        $q = mb_substr(trim((string) $request->query->get('q', '')), 0, 60);
+        $found = [];
+        if ($q !== '') {
+            foreach ($customers->list($cid) as $c) {
+                $name = trim(($c['lastname'] ?? '') . ($c['firstname'] ? ', ' . $c['firstname'] : ''));
+                if (Ledger::matches($name . ' ' . $c['customerNumber'] . ' ' . $c['company'] . ' ' . $c['city'], $q)) {
+                    $found[] = ['id' => $c['id'], 'name' => $name, 'number' => $c['customerNumber'], 'company' => $c['company'], 'city' => $c['city']];
+                }
+            }
+        }
+        $drafts = $this->conn->fetchAllAssociative(
+            "SELECT i.id, i.name1, i.gross_total, i.created_at, i.mode, (SELECT COUNT(*) FROM fres_invoice_line l WHERE l.invoice_id = i.id) AS positions
+               FROM fres_invoice i WHERE i.clientid = ? AND i.status = ? AND i.source = ? AND i.run_id IS NULL ORDER BY i.created_at DESC",
+            [$cid, Invoice::STATUS_DRAFT, Invoice::SOURCE_FLYRES]);
+
+        return $this->render('modern/billing/invoice_new.html.twig', [
+            'q' => $q, 'found' => array_slice($found, 0, 40), 'more' => max(0, count($found) - 40), 'drafts' => $drafts,
+            'openTabs' => $this->openTabs(null),
+        ]);
+    }
+
+    /** Legt die freie Einzelrechnung für das gewählte Konto an und öffnet den Entwurf. */
+    public function createSingle(Request $request, InvoiceDrafts $drafts): Response
+    {
+        $this->denyAccessUnlessGranted(BillingVoter::BILLING);
+        $id = $drafts->createSingle($this->clientid(), (int) $request->request->get('konto'), $this->getUser()->getUserIdentifier());
+        if (!$id) {
+            $this->addFlash('billing_error', 'Diesen Kunden gibt es nicht.');
+
+            return $this->redirectToRoute('modern_invoice_new');
+        }
+        $this->addFlash('billing', 'Neue Rechnung angelegt. Ergänze jetzt die Positionen – für eine reine Textzeile Menge, Preis und MwSt leer lassen.');
+
+        return $this->redirectToRoute('modern_invoice_show', ['id' => $id]);
+    }
+
     /** Zeigt einen Beleg mit Anschrift, Positionen, Summen und Dateien. */
     public function show(int $id, Request $request): Response
     {
@@ -137,6 +184,9 @@ final class BillingInvoiceController extends AbstractController
             foreach ($lines as &$l) {
                 $l['f'] = ['qty' => self::num($l['quantity'], 0), 'price' => self::num($l['unit_price'], 2), 'discount' => self::num($l['discount_pct'], 0),
                            'vat' => self::num($l['vat_rate'], 0), 'rule' => $l['rule_price'] !== null ? self::num($l['rule_price'], 2) : null];
+                if ($l['kind'] === DraftEditor::KIND_TEXT) {
+                    $l['f'] = ['qty' => '', 'price' => '', 'discount' => '', 'vat' => '', 'rule' => null];   // Textzeile: Zahlen leer lassen
+                }
             }
             unset($l);
         }

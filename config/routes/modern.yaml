@@ -504,6 +504,14 @@ modern_invoice_show:
     methods: GET
     requirements: { id: '\d+' }
 
+modern_invoice_new:
+    path: /web/abrechnung/rechnungen/neu
+    controller: App\Controller\BillingInvoiceController::newSingle
+    methods: GET
+modern_invoice_create:
+    path: /web/abrechnung/rechnungen/neu
+    controller: App\Controller\BillingInvoiceController::createSingle
+    methods: POST
 modern_invoice_file:
     path: /web/abrechnung/rechnungen/{id}/{kind}
     controller: App\Controller\BillingInvoiceController::download

@@ -68,12 +68,21 @@ final class InvoiceXml
           ->addDocumentPaymentTerm('Zahlbar bis ' . $due->format('d.m.Y') . ' ohne Abzug.', $due);
 
         $byVat = [];
-        foreach ($lines as $i => $l) {
+        $pos   = 0;
+        foreach ($lines as $l) {
+            // Reine Textzeilen (ohne Menge und Betrag) sind keine Rechnungsposition – sie gehen als Hinweis in den Beleg
+            if ((float) $l['quantity'] == 0.0 && (float) $l['net'] == 0.0) {
+                $text = trim($l['text1'] . ' ' . $l['text2']);
+                if ($text !== '') {
+                    $b->addDocumentNote($text);
+                }
+                continue;
+            }
             $qty   = (float) $l['quantity'];
             $price = (float) $l['unit_price'];
             $net   = (float) $l['net'];
             $vat   = (float) $l['vat_rate'];
-            $b->addNewPosition((string) ($i + 1))
+            $b->addNewPosition((string) ++$pos)
               ->setDocumentPositionProductDetails(trim($l['text1'] . ' ' . $l['text2']) ?: '-')
               ->setDocumentPositionNetPrice($price)
               ->setDocumentPositionQuantity($qty ?: 1.0, self::UNITS[mb_strtolower(trim((string) $l['unit']))] ?? 'C62')
