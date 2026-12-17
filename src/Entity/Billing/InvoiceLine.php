@@ -140,6 +140,8 @@ class InvoiceLine
     public function getPosition(): int { return $this->position; }
     /** Liefert die Positionsart. */
     public function getKind(): ?string { return $this->kind; }
+    /** Setzt die Art der Position (Artikel, freie Position, Textzeile). */
+    public function setKind(?string $v): static { $this->kind = $v; return $this; }
     /** Liefert Textzeile 1. */
     public function getText1(): ?string { return $this->text1; }
     /** Liefert Textzeile 2. */

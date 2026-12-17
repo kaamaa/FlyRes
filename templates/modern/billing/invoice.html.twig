@@ -4,6 +4,16 @@
 {% import 'modern/_icons.html.twig' as icon %}
 
 {% set label = inv.status == 'entwurf' ? 'Entwurf' : types[inv.doc_type] ~ ' ' ~ inv.number %}
+{# Optionen der Artikelauswahl (gruppiert, mit Bruttopreis und Daten zum Vorbelegen). #}
+{% macro artoptions(articles) %}
+  {%- set lastGroup = '§' -%}
+  {%- for a in articles -%}
+    {%- if a.group != lastGroup %}{% if lastGroup != '§' %}</optgroup>{% endif %}<optgroup label="{{ a.group ?: 'Allgemein' }}">{% set lastGroup = a.group %}{% endif %}
+    <option value="{{ a.id }}" data-text="{{ a.name }}" data-unit="{{ a.unit }}" data-price="{{ a.priceInput }}" data-vat="{{ a.vatInput }}" data-net="{{ a.net|number_format(2, ',', '.') }}">{{ a.name }} – {{ (a.net * (1 + a.vat / 100))|number_format(2, ',', '.') }} € brutto / {{ a.unit }}</option>
+  {%- endfor -%}
+  {%- if lastGroup != '§' %}</optgroup>{% endif -%}
+{% endmacro %}
+
 {% block title %}{{ label }} – FlyRes{% endblock %}
 {% block pagehead %}{% endblock %}
 
@@ -186,7 +196,16 @@
             <td style="min-width:260px;" data-sort="{{ l.text1 }} {{ l.text2 }}">
               <input form="iv-lines" name="{{ n }}[text1]" value="{{ l.text1 }}" maxlength="120" aria-label="Text Position {{ l.position }}">
               <input form="iv-lines" name="{{ n }}[text2]" value="{{ l.text2 }}" maxlength="120" aria-label="zweite Zeile Position {{ l.position }}" style="margin-top:3px;">
-              {% if l.aircraft or l.kind %}<span class="iv-mut" style="font-size:12px;">{{ kinds[l.kind]|default(l.kind) }}{% if l.aircraft %} · {{ l.aircraft }}{% endif %}{% if l.edited_at %} · geändert von {{ l.edited_by|split(':')|last }}{% endif %}</span>{% endif %}
+              {% if l.free %}
+                <input type="hidden" form="iv-lines" name="{{ n }}[article]" value="{{ l.article_id }}" class="js-art">
+                <div class="iv-artinfo js-artbox">
+                  <span class="js-artlab">{% if l.article_id %}Artikel: <b>{{ l.article_name }}</b>{% else %}{{ l.kind == 'TE' or l.kind == 'ET' ? 'Textzeile' : 'Freitext' }}{% endif %}</span>{% if l.edited_at %} · geändert von {{ l.edited_by|split(':')|last }}{% endif %}
+                  {% if control.articles %}<button type="button" class="iv-artx js-artchg">{{ l.article_id ? 'ändern' : 'Artikel zuordnen' }}</button>{% endif %}
+                  <button type="button" class="iv-artx js-artrm" {{ l.article_id ? '' : 'hidden' }}>× Artikel entfernen</button>
+                  {% if control.articles %}<select class="js-artsel" form="iv-lines" aria-label="Artikel für Position {{ l.position }} wählen" hidden style="width:100%;margin-top:3px;">
+                    <option value="">Artikel wählen …</option>{{ _self.artoptions(control.articles) }}</select>{% endif %}
+                </div>
+              {% elseif l.aircraft or l.kind %}<span class="iv-mut" style="font-size:12px;">{{ kinds[l.kind]|default(l.kind) }}{% if l.aircraft %} · {{ l.aircraft }}{% endif %}{% if l.edited_at %} · geändert von {{ l.edited_by|split(':')|last }}{% endif %}</span>{% endif %}
             </td>
             <td class="w-q" data-sort="{{ l.f.qty }}"><input form="iv-lines" class="n" name="{{ n }}[qty]" value="{{ l.f.qty }}" inputmode="decimal"></td>
             <td class="w-u" data-sort="{{ l.unit }}"><input form="iv-lines" name="{{ n }}[unit]" value="{{ l.unit }}" maxlength="10"></td>
@@ -205,12 +224,7 @@
             <td>{% if control.articles %}
                 <select form="iv-lines" name="neu[article]" id="iv-art" aria-label="Artikel aus der Liste wählen" style="width:100%;">
                   <option value="">Artikel aus der Liste wählen …</option>
-                  {% set lastGroup = '§' %}
-                  {% for a in control.articles %}
-                    {% if a.group != lastGroup %}{% if lastGroup != '§' %}</optgroup>{% endif %}<optgroup label="{{ a.group ?: 'Allgemein' }}">{% set lastGroup = a.group %}{% endif %}
-                    <option value="{{ a.id }}" data-text="{{ a.name }}" data-unit="{{ a.unit }}" data-price="{{ a.priceInput }}" data-vat="{{ a.vatInput }}" data-net="{{ a.net|number_format(2, ',', '.') }}">{{ a.name }} – {{ (a.net * (1 + a.vat / 100))|number_format(2, ',', '.') }} € brutto / {{ a.unit }}</option>
-                  {% endfor %}
-                  {% if lastGroup != '§' %}</optgroup>{% endif %}
+                  {{ _self.artoptions(control.articles) }}
                 </select>
                 <div class="iv-or" aria-hidden="true">– oder –</div>{% endif %}
                 <input form="iv-lines" name="neu[text1]" maxlength="120" placeholder="Text selbst eingeben" aria-label="Text neue Position">
@@ -300,6 +314,48 @@
     })();
   </script>
   {% endif %}
+{% if control %}
+  <script>
+    /*
+     * Bestehende freie Positionen: „ändern"/„Artikel zuordnen" klappt die Artikelauswahl auf; ein gewählter Artikel belegt
+     * Text, Einheit, Einzelpreis und MwSt der Zeile neu (Menge leer → 1). „× Artikel entfernen" löst nur die Verknüpfung,
+     * Text und Preis bleiben. Gespeichert wird mit den übrigen Änderungen.
+     */
+    (function () {
+      document.querySelectorAll('.js-artbox').forEach(function (box) {
+        var row = box.closest('tr');
+        var hid = row.querySelector('.js-art'), sel = box.querySelector('.js-artsel'), lab = box.querySelector('.js-artlab');
+        var chg = box.querySelector('.js-artchg'), rm = box.querySelector('.js-artrm');
+        var f = function (n) { return row.querySelector('[name$="[' + n + ']"]'); };
+        var setLabel = function (name) {
+          lab.textContent = '';
+          if (name) { lab.append('Artikel: '); var b = document.createElement('b'); b.textContent = name; lab.append(b); } else { lab.textContent = 'Freitext'; }
+          rm.hidden = !name;
+          if (chg) { chg.textContent = name ? 'ändern' : 'Artikel zuordnen'; }
+        };
+        if (chg) { chg.addEventListener('click', function () { sel.hidden = !sel.hidden; if (!sel.hidden) { sel.focus(); } }); }
+        if (sel) {
+          sel.addEventListener('change', function () {
+            var o = sel.options[sel.selectedIndex];
+            if (!o.value) { return; }
+            hid.value = o.value;
+            f('text1').value = o.dataset.text; f('unit').value = o.dataset.unit; f('price').value = o.dataset.price; f('vat').value = o.dataset.vat;
+            if (!f('qty').value) { f('qty').value = '1'; }
+            setLabel(o.dataset.text);
+            sel.hidden = true; sel.value = '';
+            hid.dispatchEvent(new Event('change'));
+            f('qty').focus(); f('qty').select();
+          });
+        }
+        rm.addEventListener('click', function () {
+          hid.value = '';
+          setLabel(null);
+          hid.dispatchEvent(new Event('change'));
+        });
+      });
+    })();
+  </script>
+{% endif %}
 {% if control %}
   <script>
     /*

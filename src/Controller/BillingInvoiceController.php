@@ -203,7 +203,13 @@ final class BillingInvoiceController extends AbstractController
         $draft = $inv['status'] === Invoice::STATUS_DRAFT && $inv['source'] === Invoice::SOURCE_FLYRES
             ? $this->editor->draft((int) $inv['clientid'], (int) $inv['id']) : null;
         if ($draft) {
+            $ids = array_values(array_unique(array_filter(array_map(static fn ($l) => $l['article_id'] !== null ? (int) $l['article_id'] : null, $lines))));
+            $names = $ids ? $this->conn->fetchAllKeyValue('SELECT id, name FROM fres_article WHERE clientid = ? AND id IN (?)',
+                [$inv['clientid'], $ids], [\Doctrine\DBAL\ParameterType::INTEGER, ArrayParameterType::INTEGER]) : [];
             foreach ($lines as &$l) {
+                // freie Position (kein Flug): Artikel zuordnen/tauschen/entfernen möglich
+                $l['free'] = $l['flight_id'] === null && in_array($l['kind'], [DraftEditor::KIND_ARTICLE, DraftEditor::KIND_FREE, DraftEditor::KIND_TEXT, 'ET', null], true);
+                $l['article_name'] = $l['article_id'] !== null ? ($names[$l['article_id']] ?? 'Artikel ' . $l['article_id']) : null;
                 $l['f'] = ['qty' => self::num($l['quantity'], 0), 'price' => self::num($l['unit_price'], 2), 'discount' => self::num($l['discount_pct'], 0),
                            'vat' => self::num($l['vat_rate'], 0), 'rule' => $l['rule_price'] !== null ? self::num($l['rule_price'], 2) : null];
                 if ($l['kind'] === DraftEditor::KIND_TEXT) {

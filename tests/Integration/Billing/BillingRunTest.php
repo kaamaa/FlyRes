@@ -642,6 +642,25 @@ final class BillingRunTest extends DatabaseTestCase
         $this->post('/web/abrechnung/entwurf/' . $id . '/position/' . $lid . '/loeschen');
         self::assertSame('211.80', $conn->fetchOne('SELECT gross_total FROM fres_invoice WHERE id = ?', [$id]));
 
+        // Bestehende freie Position: Artikel zuordnen, Hinweis „Artikel: …", wieder entfernen; ungültiger Artikel wird abgelehnt
+        $mid = (int) $conn->fetchOne("SELECT id FROM fres_invoice_line WHERE invoice_id = ? AND text1 = 'Kraftstoff'", [$id]);
+        $row = fn (array $x) => ['pos' => [$mid => $x + ['text1' => 'Kraftstoff', 'text2' => '', 'qty' => '10', 'unit' => 'l', 'price' => '2', 'discount' => '0', 'vat' => '7']]];
+        $this->get('/web/abrechnung/rechnungen/' . $id);
+        self::assertStringContainsString('Artikel zuordnen', $this->content());
+        $this->post('/web/abrechnung/entwurf/' . $id . '/positionen', $row(['article' => (string) $oil->getId(), 'text1' => 'Motoröl Sport Plus 4', 'unit' => 'Liter', 'price' => '15']));
+        self::assertSame(['AT', (string) $oil->getId(), '150.00'], array_values(array_map('strval',
+            $conn->fetchAssociative('SELECT kind, article_id, net FROM fres_invoice_line WHERE id = ?', [$mid]))));
+        $this->get('/web/abrechnung/rechnungen/' . $id);
+        self::assertStringContainsString('Artikel: <b>Motoröl Sport Plus 4</b>', $this->content());
+        self::assertStringContainsString('× Artikel entfernen', $this->content());
+        $this->post('/web/abrechnung/entwurf/' . $id . '/positionen', $row(['article' => (string) $old->getId()]));
+        $this->client->followRedirect();
+        self::assertStringContainsString('Diesen Artikel gibt es nicht oder er hat heute keinen gültigen Preis (Position 3)', $this->content());
+        $this->post('/web/abrechnung/entwurf/' . $id . '/positionen', $row(['article' => '', 'text1' => 'Motoröl Sport Plus 4', 'unit' => 'Liter', 'price' => '15']));
+        self::assertSame(['MA', null, 'Motoröl Sport Plus 4'], array_values($conn->fetchAssociative('SELECT kind, article_id, text1 FROM fres_invoice_line WHERE id = ?', [$mid])),
+            'Verknüpfung weg, Text bleibt');
+        $this->post('/web/abrechnung/entwurf/' . $id . '/positionen', $row([]));   // zurück auf den alten Stand
+
         // Ansicht: Textzeile ohne Zahlen, keine „von Hand ergänzt"-Hinweise; Speichern ändert nichts
         $this->get('/web/abrechnung/rechnungen/' . $id);
         self::assertStringNotContainsString('von Hand ergänzt', $this->content());

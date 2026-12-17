@@ -57,33 +57,58 @@ final class DraftEditor
         $lines = $this->lines($inv);
         $errors = [];
         $changes = [];
+        $choices = null;
         foreach ($lines as $l) {
             $r = $rows[$l->getId()] ?? null;
             if (!is_array($r)) {
                 continue;
             }
-            $v = $this->read($r, 'Position ' . $l->getPosition(), $errors);
+            $label = 'Position ' . $l->getPosition();
+            $v = $this->read($r, $label, $errors);
             if ($v === null) {
                 continue;
             }
-            unset($v['text']);
             $old = self::values($l);
-            if ($old !== $v) {
-                $changes[] = [$l, $old, $v];
+            // Freie Positionen (ohne Flug): Artikel zuordnen, tauschen oder entfernen; Art folgt daraus (Artikel/frei/Text)
+            [$article, $kind] = [$l->getArticleId(), $l->getKind()];
+            if (self::isFree($l)) {
+                if (array_key_exists('article', $r)) {
+                    $article = trim((string) $r['article']) === '' ? null : (int) $r['article'];
+                }
+                if ($article !== null && $article !== $l->getArticleId()) {
+                    $choices ??= $this->articleChoices($cid, $inv);
+                    if (!isset($choices[$article])) {
+                        $errors[] = "Diesen Artikel gibt es nicht oder er hat heute keinen gültigen Preis ({$label}).";
+                        continue;
+                    }
+                }
+                $kind = $article !== null ? self::KIND_ARTICLE : ($v['text'] ? self::KIND_TEXT : self::KIND_FREE);
+            }
+            unset($v['text']);
+            if ($old !== $v || $article !== $l->getArticleId() || $kind !== $l->getKind()) {
+                $changes[] = [$l, $old + ['article' => $l->getArticleId()], $v, $article, $kind];
             }
         }
         if ($errors) {
             return ['ok' => false, 'changed' => 0, 'errors' => $errors];
         }
-        foreach ($changes as [$l, $old, $v]) {
+        foreach ($changes as [$l, $old, $v, $article, $kind]) {
             $l->edit($v['text1'], $v['text2'], $v['qty'], $v['unit'], $v['price'], $v['discount'], $v['vat'], $user);
-            $this->audit->log('invoice.draft.line.edit', ['invoice' => $id, 'line' => $l->getId(), 'position' => $l->getPosition(), 'before' => $old, 'after' => $v]);
+            $l->setArticleId($article)->setKind($kind);
+            $this->audit->log('invoice.draft.line.edit', ['invoice' => $id, 'line' => $l->getId(), 'position' => $l->getPosition(), 'before' => $old,
+                'after' => $v + ['article' => $article]]);
         }
         if ($changes) {
             $this->afterChange($inv, $user);
         }
 
         return ['ok' => true, 'changed' => count($changes), 'errors' => []];
+    }
+
+    /** Liefert, ob eine Position frei ist (kein Flug, Art Artikel/frei/Text) – nur dort lässt sich ein Artikel zuordnen. */
+    public static function isFree(InvoiceLine $l): bool
+    {
+        return $l->getFlightId() === null && in_array($l->getKind(), [self::KIND_ARTICLE, self::KIND_FREE, self::KIND_TEXT, 'ET', null], true);
     }
 
     /** Prüft, ob in der Zeile „neue Position" etwas eingetragen ist (Text, Artikel oder Preis) – die Vorbelegungen allein zählen nicht. */
