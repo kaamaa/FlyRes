@@ -82,6 +82,14 @@ final class SchemaForeignKeys
             'fk_invoice_line_item'    => ['account_item_id', 'fres_account_item'],
             'fk_invoice_line_special' => ['special_rate_id', 'fres_special_rate'],
         ],
+        'fres_account_mail'     => [
+            'fk_account_mail_account'  => ['account_id', self::ACCOUNTS],
+            'fk_account_mail_clientid' => ['clientid', self::CLIENT],
+        ],
+        'fres_mail_verification' => [
+            'fk_mail_verification_account'  => ['account_id', self::ACCOUNTS],
+            'fk_mail_verification_clientid' => ['clientid', self::CLIENT],
+        ],
         'fres_special_rate'     => [
             'fk_special_rate_clientid' => ['clientid', self::CLIENT],
             'fk_special_rate_aircraft' => ['aircraft_id', 'FRes_aircraft'],

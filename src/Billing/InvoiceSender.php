@@ -58,17 +58,35 @@ final class InvoiceSender
         if ($inv['account_id'] === null) {
             return ['channel' => 'post', 'to' => null, 'reason' => 'kein Kundenkonto in FlyRes'];
         }
-        $r = $this->em->getConnection()->fetchAssociative('SELECT a.email, b.invoice_by_mail FROM FRes_accounts a
-            LEFT JOIN fres_account_billing b ON b.account_id = a.id WHERE a.id = ?', [$inv['account_id']]);
+        $r = $this->em->getConnection()->fetchAssociative('SELECT a.email, b.invoice_by_mail, m.main_unverified, m.main_invoices, m.email2, m.email2_verified_at, m.email2_invoices
+            FROM FRes_accounts a LEFT JOIN fres_account_billing b ON b.account_id = a.id LEFT JOIN fres_account_mail m ON m.account_id = a.id
+            WHERE a.id = ?', [$inv['account_id']]);
         $mail = trim((string) ($r['email'] ?? ''));
         if (!$r || !(bool) $r['invoice_by_mail']) {
             return ['channel' => 'post', 'to' => $mail ?: null, 'reason' => 'Kunde bekommt die Rechnung auf Papier'];
         }
-        if (!filter_var($mail, FILTER_VALIDATE_EMAIL)) {
-            return ['channel' => 'post', 'to' => null, 'reason' => $mail === '' ? 'keine Mail-Adresse hinterlegt' : 'Mail-Adresse ungültig: ' . $mail];
+        // Empfänger: Hauptadresse (wenn angehakt und bestätigt) und bestätigte zweite Adresse (wenn angehakt)
+        $to = [];
+        $why = 'keine Mail-Adresse hinterlegt';
+        if ($r['main_invoices'] === null || (bool) $r['main_invoices']) {
+            if ($mail !== '' && !filter_var($mail, FILTER_VALIDATE_EMAIL)) {
+                $why = 'Mail-Adresse ungültig: ' . $mail;
+            } elseif ($mail !== '' && (bool) $r['main_unverified']) {
+                $why = 'Mail-Adresse noch nicht bestätigt';
+            } elseif ($mail !== '') {
+                $to[] = $mail;
+            }
+        }
+        if ((bool) $r['email2_invoices'] && $r['email2'] && $r['email2_verified_at']) {
+            $to[] = trim((string) $r['email2']);
+        } elseif ((bool) $r['email2_invoices'] && $r['email2'] && !$to) {
+            $why = 'zweite Mail-Adresse noch nicht bestätigt';
+        }
+        if (!$to) {
+            return ['channel' => 'post', 'to' => null, 'reason' => $why];
         }
 
-        return ['channel' => 'mail', 'to' => $mail, 'reason' => null];
+        return ['channel' => 'mail', 'to' => implode(', ', array_unique($to)), 'reason' => null];
     }
 
     /**
@@ -122,9 +140,13 @@ final class InvoiceSender
         $row = $this->em->getConnection()->fetchAssociative('SELECT * FROM fres_invoice WHERE id = ?', [$id]);
         $rcp = $this->recipient($row);
         $to  = trim((string) ($to ?? $rcp['to'] ?? ''));
-        if (!filter_var($to, FILTER_VALIDATE_EMAIL)) {
-            return ['ok' => false, 'message' => $to === '' ? 'Für diesen Kunden ist keine Mail-Adresse hinterlegt.' : 'Die Mail-Adresse ist ungültig: ' . $to];
+        $toList = array_values(array_filter(array_map('trim', explode(',', $to))));
+        foreach ($toList ?: [''] as $one) {
+            if (!filter_var($one, FILTER_VALIDATE_EMAIL)) {
+                return ['ok' => false, 'message' => $one === '' ? 'Für diesen Kunden ist keine (bestätigte) Mail-Adresse hinterlegt.' : 'Die Mail-Adresse ist ungültig: ' . $one];
+            }
         }
+        $to = implode(', ', $toList);
         if ($inv->isProbe() && !$s->getTestMail()) {
             return ['ok' => false, 'message' => 'Im Probebetrieb gehen Mails nur an die Test-Adresse – bitte in den Einstellungen eintragen.'];
         }
@@ -138,7 +160,7 @@ final class InvoiceSender
             $mail->to($s->getTestMail())->subject('[PROBE] ' . $subject)
                  ->text($note . "\n\n----------\n\n" . $text . "\n")->html(self::html($text, $note));
         } else {
-            $mail->to($to)->subject($subject)->text($text . "\n")->html(self::html($text));
+            $mail->to(...$toList)->subject($subject)->text($text . "\n")->html(self::html($text));
             if ($s->getMailBcc()) {
                 $mail->bcc($s->getMailBcc());
             }

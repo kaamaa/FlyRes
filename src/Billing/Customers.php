@@ -4,6 +4,7 @@ namespace App\Billing;
 
 use App\Entities\SoftDelete;
 use App\Entity\Billing\AccountBilling;
+use App\Entity\Billing\AccountDiscount;
 use App\Entity\Billing\BillingConst;
 use App\Entity\FresAccounts;
 use Doctrine\ORM\EntityManagerInterface;
@@ -17,11 +18,11 @@ final class Customers
 {
     /** Filter der Liste: Schlüssel => Bezeichnung. */
     public const FILTERS = [
-        ''                         => 'Alle Konten',
-        BillingConst::ACCESS_PILOT  => 'Pilot (mit Login)',
-        BillingConst::ACCESS_PORTAL => 'Nur Rechnungsportal',
+        ''                         => 'Alle Kunden',
+        BillingConst::ACCESS_PILOT  => 'Mit Login',
         BillingConst::ACCESS_NONE   => 'Ohne Login',
-        'ohne'                     => 'Ohne Kundendaten',
+        'ohne'                     => 'Rechnungsdaten fehlen',
+        'doppelt'                  => 'Doppelte Mailadressen (klären)',
     ];
 
     /** Bekommt die Datenbank. */
@@ -48,6 +49,12 @@ final class Customers
             ->orderBy('a.lastname')->addOrderBy('a.firstname');
         if ($filter === 'ohne') {
             $qb->andWhere('b.accountId IS NULL');
+        } elseif ($filter === 'doppelt') {
+            $dup = $this->em->getConnection()->fetchFirstColumn(
+                "SELECT LOWER(TRIM(email)) FROM FRes_accounts WHERE clientid = ? AND (is_deleted = 0 OR is_deleted IS NULL)
+                    AND TRIM(COALESCE(email, '')) <> '' GROUP BY LOWER(TRIM(email)) HAVING COUNT(*) > 1", [$clientid]);
+            $qb->andWhere('LOWER(TRIM(a.email)) IN (:dup)')->setParameter('dup', $dup ?: ['-'])
+               ->orderBy('a.email')->addOrderBy('a.lastname');
         } elseif (in_array($filter, BillingConst::ACCESS_TYPES, true)) {
             $qb->andWhere('b.accessType = :at')->setParameter('at', $filter);
         }
@@ -130,5 +137,29 @@ final class Customers
         $a->setGetbookingmails(0);
         $a->setGetlicencemails(0);
         $a->setGeticsattachment(0);
+    }
+
+    /**
+     * Rabatt-Geschichte vor einer Rabattänderung: Der bisherige Rabatt gilt bis gestern (ab dem Ende des letzten früheren
+     * Zeitraums), der neue ab heute. Wurde heute schon geändert, gab es den Zwischenstand an keinem Flugtag – dann kein Eintrag.
+     */
+    public function keepOldDiscount(int $cid, AccountBilling $billing, string $by): void
+    {
+        $yesterday = new \DateTimeImmutable('yesterday');
+        $last = $this->em->getRepository(AccountDiscount::class)->findOneBy(['clientid' => $cid, 'accountId' => $billing->getAccountId()], ['validTo' => 'DESC']);
+        if ($last && $last->getValidTo() >= $yesterday) {
+            return;
+        }
+        $this->em->persist((new AccountDiscount($cid, $billing->getAccountId(), $last?->getValidTo()->modify('+1 day'), $yesterday, $billing->getDiscountPct()))
+            ->setRemark('bis zur Änderung am ' . (new \DateTimeImmutable())->format('d.m.Y'))->touchBy($by));
+    }
+
+    /**
+     * Frühere Rabatte eines Kontos (neueste zuerst).
+     * @return list<AccountDiscount>
+     */
+    public function discountHistory(int $cid, int $accountId): array
+    {
+        return $this->em->getRepository(AccountDiscount::class)->findBy(['clientid' => $cid, 'accountId' => $accountId], ['validTo' => 'DESC']);
     }
 }

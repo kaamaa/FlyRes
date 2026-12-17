@@ -84,11 +84,11 @@ modern_myaccount_invoice:
     requirements: { id: '\d+' }
 modern_mydata:
     path: /web/meine-daten
-    controller: App\Controller\ModernPreviewController::mydata
+    controller: App\Controller\CustomerController::mine
     methods: GET
 modern_mydata_save:
     path: /web/meine-daten/speichern
-    controller: App\Controller\ModernPreviewController::mydataSave
+    controller: App\Controller\CustomerController::mineSave
     methods: POST
 
 modern_licencetypes:
@@ -242,12 +242,12 @@ modern_maildist:
 
 modern_user_new:
     path: /web/nutzer/neu
-    controller: App\Controller\ModernPreviewController::userNew
+    controller: App\Controller\CustomerController::new
     methods: GET
 
 modern_user_save:
     path: /web/nutzer/speichern
-    controller: App\Controller\ModernPreviewController::userSave
+    controller: App\Controller\CustomerController::save
     methods: POST
 
 modern_user_delete:
@@ -262,7 +262,7 @@ modern_user_restore:
 
 modern_user_edit:
     path: /web/nutzer/{id}
-    controller: App\Controller\ModernPreviewController::userEdit
+    controller: App\Controller\CustomerController::edit
     methods: GET
     requirements:
         id: '\d+'
@@ -437,11 +437,6 @@ modern_billing_taxirule_save:
 modern_billing_landingfee_save:
     path: /web/abrechnung/landegebuehr/speichern
     controller: App\Controller\BillingMasterDataController::landingFeeSave
-    methods: POST
-
-modern_billing_customer_save:
-    path: /web/abrechnung/kunde/speichern
-    controller: App\Controller\BillingMasterDataController::customerSave
     methods: POST
 
 modern_billing_article_save:

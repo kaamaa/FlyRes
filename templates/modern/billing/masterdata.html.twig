@@ -879,15 +879,10 @@
 
   {# ================================================================ Kunden #}
   {% elseif tab == 'kunden' %}
-    {% set c = editCustomer %}
-    {% set acc = c ? c[0] : null %}
-    {% set bil = c ? c[1] : null %}
-    {% set showForm = neu or c %}
-    {% set nameEditable = not acc or (bil and bil.accessType == 'keiner') %}
     <div class="fr-phead">
       <form method="get" action="{{ path('modern_billing', {tab: tab}) }}" style="display:flex;gap:10px;align-items:flex-end;">
         <div class="fr-searchwrap">{{ icon.ic('search') }}<input class="fr-search" type="search" name="q" value="{{ q }}" placeholder="Name, Kundennr., Mail, Ort"></div>
-        <label class="fr-fl">Zugang
+        <label class="fr-fl">Zeigen
           <select name="zugang" onchange="this.form.submit()">
             {% for k, l in filters %}<option value="{{ k }}" {{ filter == k ? 'selected' : '' }}>{{ l }}</option>{% endfor %}
           </select>
@@ -897,120 +892,33 @@
       <span class="fr-fl">{{ customerList|length }} {{ customerList|length == 1 ? 'Konto' : 'Konten' }}</span>
     </div>
     <div class="fr-pactions">
-      {% if showForm %}
-        <button type="submit" form="bill_customer" class="fr-btn">{{ acc ? 'Kunde speichern' : 'Kunde anlegen' }}</button>
-        <a class="fr-btn" href="{{ path('modern_billing', {tab: tab, q: q ?: null, zugang: filter ?: null}) }}">{{ acc ? 'Zurück zur Liste' : 'Abbrechen' }}</a>
-      {% else %}
-        {% include 'modern/_new_customer_buttons.html.twig' %}
-      {% endif %}
+      {% include 'modern/_new_customer_buttons.html.twig' with {login: 0} %}
     </div>
     <div class="fr-pbody">
       {% include 'modern/billing/_messages.html.twig' %}
-      {% if showForm %}
-        {# Werte: fehlgeschlagenes Speichern > gespeicherter Stand > Vorgaben #}
-        {% set cur = (p and p.customer_number is defined) ? p : {
-          customer_number: bil ? bil.customerNumber : nextNumber,
-          access_type: bil ? bil.accessType : (acc ? 'pilot' : 'keiner'),
-          firstname: acc ? acc.firstname : '', lastname: acc ? acc.lastname : '', email: acc ? acc.email : '',
-          salutation: bil ? bil.salutation : '', title: bil ? bil.title : '', company: bil ? bil.company : '',
-          street: bil ? bil.street : '', zip: bil ? bil.zip : '', city: bil ? bil.city : '', country: bil ? bil.country : 'DE',
-          birth_date: bil and bil.birthDate ? bil.birthDate|date('Y-m-d') : '', birth_place: bil ? bil.birthPlace : '', vat_id: bil ? bil.vatId : '',
-          price_group_id: bil and bil.priceGroup ? bil.priceGroup.id : 0,
-          discount_pct: bil ? bil.discountPct|number_format(2, ',', '') : '0,00',
-          invoice_by_mail: bil ? bil.invoiceByMail : true, collective_invoice: bil ? bil.collectiveInvoice : true, remark: bil ? bil.remark : ''
-        } %}
-        <form id="bill_customer" class="fr-form wide" method="post" action="{{ path('modern_billing_customer_save') }}" style="margin-bottom:18px;">
-          <input type="hidden" name="account_id" value="{{ acc ? acc.id : 0 }}">
-          {% if acc and not nameEditable %}{% include 'modern/_customer_switch.html.twig' with {accountId: acc.id, active: 'rechnung'} %}{% endif %}
-          <div class="fr-formsec">{{ acc ? 'Kunde bearbeiten' : 'Neuer Kunde ohne Login' }}</div>
-          <div class="fr-card">
-            <div class="fr-f4">
-              <div class="fr-frow"><label>Kundennummer</label><div class="fr-ctrl"><input type="text" name="customer_number" maxlength="20" required value="{{ cur.customer_number|default('') }}"></div></div>
-              {% if acc %}
-                <div class="fr-frow"><label>Zugang</label><div class="fr-ctrl"><select name="access_type">
-                  {% for k, l in accessTypes %}<option value="{{ k }}" {{ cur.access_type|default('pilot') == k ? 'selected' : '' }}>{{ l }}</option>{% endfor %}
-                </select></div></div>
-              {% endif %}
-              {% if nameEditable %}
-                <div class="fr-frow"><label>Vorname</label><div class="fr-ctrl"><input type="text" name="firstname" maxlength="60" value="{{ cur.firstname|default('') }}" placeholder="leer bei Firmen"></div></div>
-                <div class="fr-frow"><label>Nachname bzw. Firma</label><div class="fr-ctrl"><input type="text" name="lastname" maxlength="80" required value="{{ cur.lastname|default('') }}"></div></div>
-              {% else %}
-                <div class="fr-frow" style="grid-column:span 2"><label>Name</label><div class="fr-ctrl" style="padding:9px 0;">{{ acc.firstname }} {{ acc.lastname }} · {{ acc.username }}</div></div>
-              {% endif %}
-            </div>
-            {% if nameEditable %}
-              <div class="fr-f4"><div class="fr-frow" style="grid-column:span 2"><label>Mail (für Rechnungen)</label><div class="fr-ctrl"><input type="email" name="email" maxlength="254" value="{{ cur.email|default('') }}"></div></div></div>
-            {% else %}
-              <small class="fr-hint">Name und Mail sind Teil des Logins – du änderst sie unter <a href="{{ path('modern_user_edit', {id: acc.id}) }}">Nutzer</a>.{% if acc.email %} Rechnungen gehen an {{ acc.email }}.{% endif %}</small>
-            {% endif %}
-            {% if acc %}
-              <small class="fr-hint" style="display:block;margin-top:6px;">„Ohne Login“: Das Konto wird gesperrt, bekommt keine Mails und erscheint nicht mehr in Nutzer- und Mail-Listen. Soll sich ein Kunde ohne Login später anmelden, stell hier „Pilot“ ein und schick ihm unter Nutzer eine Einladung.</small>
-            {% endif %}
-          </div>
-
-          <div class="fr-formsec">Rechnungsanschrift</div>
-          {% if bil and bil.updatedBy and bil.updatedBy starts with 'kunde:' %}
-            <div class="fr-hint" style="margin:-4px 0 8px;">Zuletzt vom Kunden selbst geändert (Meine Daten) am {{ bil.updatedAt|date('d.m.Y H:i') }}.</div>
-          {% endif %}
-          <div class="fr-card">
-            <div class="fr-f4">
-              <div class="fr-frow"><label>Anrede</label><div class="fr-ctrl"><input type="text" name="salutation" maxlength="30" list="cust_salut" value="{{ cur.salutation|default('') }}"></div>
-                <datalist id="cust_salut"><option value="Herr"><option value="Frau"><option value="Firma"><option value="Verein"></datalist></div>
-              <div class="fr-frow"><label>Titel</label><div class="fr-ctrl"><input type="text" name="title" maxlength="40" value="{{ cur.title|default('') }}"></div></div>
-              <div class="fr-frow" style="grid-column:span 2"><label>Firma / Zusatz</label><div class="fr-ctrl"><input type="text" name="company" maxlength="128" value="{{ cur.company|default('') }}"></div></div>
-            </div>
-            <div class="fr-f4">
-              <div class="fr-frow" style="grid-column:span 2"><label>Straße</label><div class="fr-ctrl"><input type="text" name="street" maxlength="100" value="{{ cur.street|default('') }}"></div></div>
-              <div class="fr-frow"><label>PLZ</label><div class="fr-ctrl"><input type="text" name="zip" maxlength="10" value="{{ cur.zip|default('') }}"></div></div>
-              <div class="fr-frow"><label>Ort</label><div class="fr-ctrl"><input type="text" name="city" maxlength="60" value="{{ cur.city|default('') }}"></div></div>
-            </div>
-            <div class="fr-f4">
-              <div class="fr-frow"><label>Land</label><div class="fr-ctrl"><input type="text" name="country" maxlength="2" value="{{ cur.country|default('') }}" placeholder="DE"></div></div>
-              <div class="fr-frow"><label>USt-IdNr.</label><div class="fr-ctrl"><input type="text" name="vat_id" maxlength="20" value="{{ cur.vat_id|default('') }}"></div></div>
-              <div class="fr-frow"><label>Geburtsdatum</label><div class="fr-ctrl"><input type="date" name="birth_date" value="{{ cur.birth_date|default('') }}"></div></div>
-              <div class="fr-frow"><label>Geburtsort</label><div class="fr-ctrl"><input type="text" name="birth_place" maxlength="60" value="{{ cur.birth_place|default('') }}"></div></div>
-            </div>
-          </div>
-
-          <div class="fr-formsec">Abrechnung</div>
-          <div class="fr-card">
-            <div class="fr-f4">
-              <input type="hidden" name="price_group_id" value="{{ cur.price_group_id|default(0) }}">
-              <div class="fr-frow"><label>Rabatt (%)</label><div class="fr-ctrl"><input type="text" name="discount_pct" value="{{ cur.discount_pct|default('0,00') }}"></div></div>
-            </div>
-            {% if discountHistory|default([]) %}
-              <div class="fr-hint" style="margin:-4px 0 10px;">Frühere Rabatte (gelten für Flüge in diesem Zeitraum, danach der Rabatt oben):
-                {% for h in discountHistory %}{{ h.validFrom ? h.validFrom|date('d.m.Y') : 'bis' }}{{ h.validFrom ? '–' : ' ' }}{{ h.validTo|date('d.m.Y') }}: {{ m.num(h.discountPct, 2) }} %{{ not loop.last ? ' · ' : '' }}{% endfor %}
-              </div>
-            {% endif %}
-            <label class="fr-check"><input type="checkbox" name="invoice_by_mail" value="1" {{ cur.invoice_by_mail|default(false) ? 'checked' : '' }}><span>Rechnung per Mail</span></label>
-            <label class="fr-check"><input type="checkbox" name="collective_invoice" value="1" {{ cur.collective_invoice|default(false) ? 'checked' : '' }}><span>Sammelrechnung (alle Flüge eines Zeitraums auf eine Rechnung)</span></label>
-            <div class="fr-frow" style="margin-top:8px;"><label>Bemerkung</label>
-              <textarea name="remark" rows="3" maxlength="2000" style="width:100%;border:1px solid var(--fr-line);border-radius:9px;padding:9px 11px;font:inherit;">{{ cur.remark|default('') }}</textarea></div>
-            {% if bil and bil.legacyCustomerNumber %}<small class="fr-hint">Aus dem Altsystem übernommen (Alt-Kundennr. {{ bil.legacyCustomerNumber }}).</small>{% endif %}
-          </div>
-        </form>
+      {% if filter == 'doppelt' %}
+        <div class="fr-msg">Klärungsliste: Diese Mailadressen stehen bei mehreren Konten. Neue Doppelte lässt FlyRes nicht mehr zu.
+          Trag bei den übrigen Konten eine eigene Adresse ein (die gemeinsame darf dort als zweite Mailadresse stehen) – oder lösche überzählige Konten.</div>
+      {% endif %}
+      {% if customerList %}
+        <table class="fr-dtable">
+          <tr><th>Kundennr.</th><th>Name</th><th>Ort</th><th>Login</th><th class="num">Rabatt</th><th></th></tr>
+          {% for x in customerList %}
+            <tr>
+              <td><b>{{ x.customerNumber ?? '–' }}</b></td>
+              <td>{{ x.firstname }} {{ x.lastname }}{% if x.company and x.company != x.lastname %} <span class="fr-hint">· {{ x.company }}</span>{% endif %}
+                {% if x.email %}<div class="fr-hint">{{ x.email }}</div>{% endif %}</td>
+              <td>{{ x.city ?? '' }}</td>
+              <td>{% if x.accessType is null %}<span class="fr-ltag amber" title="Für dieses Konto gibt es noch keine Kundennummer und Anschrift.">Rechnungsdaten fehlen</span>
+                  {% elseif x.accessType == 'keiner' %}<span class="fr-ltag">kein Login</span>
+                  {% else %}Login{% endif %}</td>
+              <td class="num">{{ x.discountPct and x.discountPct > 0 ? m.num(x.discountPct, 2) ~ ' %' : '' }}</td>
+              <td class="act"><a class="fr-iconbtn" href="{{ path('modern_user_edit', {id: x.id, von: 'kunden'}) }}" title="Kunde bearbeiten">{{ icon.ic('edit') }}</a></td>
+            </tr>
+          {% endfor %}
+        </table>
       {% else %}
-        {% if customerList %}
-          <table class="fr-dtable">
-            <tr><th>Kundennr.</th><th>Name</th><th>Ort</th><th>Zugang</th><th class="num">Rabatt</th><th></th></tr>
-            {% for x in customerList %}
-              <tr>
-                <td><b>{{ x.customerNumber ?? '–' }}</b></td>
-                <td>{{ x.firstname }} {{ x.lastname }}{% if x.company and x.company != x.lastname %} <span class="fr-hint">· {{ x.company }}</span>{% endif %}
-                  {% if x.email %}<div class="fr-hint">{{ x.email }}</div>{% endif %}</td>
-                <td>{{ x.city ?? '' }}</td>
-                <td>{% if x.accessType is null %}<span class="fr-ltag amber" title="Für dieses Konto gibt es noch keine Kundendaten.">keine Kundendaten</span>
-                    {% elseif x.accessType == 'keiner' %}<span class="fr-ltag">ohne Login</span>
-                    {% else %}{{ accessTypes[x.accessType] }}{% endif %}</td>
-                <td class="num">{{ x.discountPct and x.discountPct > 0 ? m.num(x.discountPct, 2) ~ ' %' : '' }}</td>
-                <td class="act"><a class="fr-iconbtn" href="{{ path('modern_billing', {tab: tab, bearbeiten: x.id, q: q ?: null, zugang: filter ?: null}) }}" title="Kundendaten bearbeiten">{{ icon.ic('edit') }}</a></td>
-              </tr>
-            {% endfor %}
-          </table>
-        {% else %}
-          <div class="fr-empty">{{ q or filter ? 'Keine passenden Kunden.' : 'Noch keine Kunden.' }}</div>
-        {% endif %}
+        <div class="fr-empty">{{ q or filter ? 'Keine passenden Kunden.' : 'Noch keine Kunden.' }}</div>
       {% endif %}
     </div>
   {% endif %}

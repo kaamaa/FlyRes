@@ -1329,6 +1329,11 @@ class Bookings
     $mails = array_merge($mails, array($mailOldOwner));
     $mails = array_merge($mails, array($mailNewFI));
     $mails = array_merge($mails, array($mailOldFI));
+    // Bestätigte zweite Adressen der Inhaber mit Häkchen „Buchungsmails“ bekommen eine Kopie
+    if ($mailNewOwner !== '' || $mailOldOwner !== '') {
+      $mails = array_merge($mails, \App\Mail\MailAddresses::bookingCopies($em, [
+        $mailNewOwner !== '' ? $newbooking?->getOwnerUserId() : null, $mailOldOwner !== '' ? $oldbooking?->getOwnerUserId() : null]));
+    }
     // Doppelte Array-Einträge löschen
     $mails = array_unique($mails);
 

@@ -47,6 +47,8 @@ use Twig\Environment;
  */
 class ModernPreviewController extends AbstractController
 {
+    use UserRightsTrait;
+
     use MailParamsTrait;
 
     /** Zeitfenster (DB-Fetch) – wie generalview-Standardansichten + thismonth. */
@@ -1491,154 +1493,6 @@ class ModernPreviewController extends AbstractController
         return $response;
     }
 
-    // ==================================================================
-    //  "Meine Daten" – Selbstbearbeitung des eigenen Profils (ROLE_PILOT),
-    //  aus dem klassischen EditUserController::MyDataAction uebernommen.
-    //  Bewusst OHNE Rollen/Sperre/Nutzername – nur persoenliche Angaben.
-    // ==================================================================
-
-    /** Eigenes Profil anzeigen. */
-    public function mydata(EntityManagerInterface $em, UserInterface $loggedin_user, \App\Security\Voter\BillingVoter $billingVoter): Response
-    {
-        $this->denyAccessUnlessGranted('ROLE_PILOT');
-        $u = Users::GetUserObject($em, $loggedin_user->getClientid(), (int) $loggedin_user->getId());
-        $bil = $this->myBilling($em, $billingVoter, $loggedin_user);
-
-        return $this->renderMyData([
-            'firstname'       => (string) $u->getFirstname(),
-            'lastname'        => (string) $u->getLastname(),
-            'username'        => (string) $u->getUsername(),
-            'email'           => (string) $u->getEmail(),
-            'phone_home'      => (string) $u->getPhoneNumberHome(),
-            'phone_office'    => (string) $u->getPhoneNumberOffice(),
-            'phone_mobile'    => (string) $u->getPhoneNumberMobile(),
-            'getbookingmails' => (int) $u->getGetbookingmails(),
-            'getlicencemails' => (int) $u->getGetlicencemails(),
-            'geticsattachment' => (int) $u->getGeticsattachment(),
-            'isAdmin' => Users::isAdmin($em, $u),
-        ] + self::billingValues($bil), [], null, $bil);
-    }
-
-    /**
-     * Rechnungsdaten des angemeldeten Nutzers für „Meine Daten“ – nur wenn die Abrechnung des Vereins eingeschaltet ist
-     * und es schon Kundendaten gibt (Kundennummer vergibt der Verein).
-     */
-    private function myBilling(EntityManagerInterface $em, \App\Security\Voter\BillingVoter $voter, UserInterface $user): ?\App\Entity\Billing\AccountBilling
-    {
-        if (!$voter->isEnabled((int) $user->getClientid())) {
-            return null;
-        }
-        $b = $em->find(\App\Entity\Billing\AccountBilling::class, (int) $user->getId());
-
-        return $b && $b->getClientid() === (int) $user->getClientid() ? $b : null;
-    }
-
-    /** Formularwerte der selbst änderbaren Rechnungsanschrift (leer ohne Kundendaten). */
-    private static function billingValues(?\App\Entity\Billing\AccountBilling $b): array
-    {
-        return $b ? ['b_salutation' => (string) $b->getSalutation(), 'b_title' => (string) $b->getTitle(), 'b_company' => (string) $b->getCompany(),
-            'b_street' => (string) $b->getStreet(), 'b_zip' => (string) $b->getZip(), 'b_city' => (string) $b->getCity(),
-            'b_country' => (string) ($b->getCountry() ?? 'DE'), 'b_vat_id' => (string) $b->getVatId()] : [];
-    }
-
-    /** Eigenes Profil speichern. */
-    public function mydataSave(Request $request, EntityManagerInterface $em, UserInterface $loggedin_user, UserPasswordHasherInterface $hasher,
-        \App\Security\Voter\BillingVoter $billingVoter, \App\Service\AuditLogger $audit): Response
-    {
-        $this->denyAccessUnlessGranted('ROLE_PILOT');
-        $u = Users::GetUserObject($em, $loggedin_user->getClientid(), (int) $loggedin_user->getId());
-        $bil = $this->myBilling($em, $billingVoter, $loggedin_user);
-
-        $firstname = trim((string) $request->request->get('firstname', ''));
-        $lastname  = trim((string) $request->request->get('lastname', ''));
-        $email     = trim((string) $request->request->get('email', ''));
-        $phoneH    = trim((string) $request->request->get('phone_home', ''));
-        $phoneO    = trim((string) $request->request->get('phone_office', ''));
-        $phoneM    = trim((string) $request->request->get('phone_mobile', ''));
-        $bookmail  = (int) $request->request->get('getbookingmails', 0);
-        $licmail   = (int) $request->request->get('getlicencemails', 0);
-        $icsatt    = (int) $request->request->get('geticsattachment', 0);
-        $pass      = trim((string) $request->request->get('password', ''));
-        $pass2     = trim((string) $request->request->get('password_check', ''));
-
-        $errors = [];
-        if ($firstname === '') { $errors[] = 'Bitte einen Vornamen eingeben.'; }
-        if ($lastname === '')  { $errors[] = 'Bitte einen Nachnamen eingeben.'; }
-        if ($email === '' || !Users::IsMailListValid($email)) { $errors[] = 'Die Mailadresse ist nicht gültig.'; }
-        if ($pass !== '') {
-            if ($pass !== $pass2) { $errors[] = 'Die Passwörter sind nicht identisch.'; }
-            else {
-                array_push($errors, ...\App\Security\PasswordPolicy::validate($pass, [
-                    $u->getUsername(), $firstname, $lastname, $email, $this->clientName($em, (int) $loggedin_user->getClientid()),
-                ]));
-            }
-        }
-
-        $values = [
-            'firstname' => $firstname, 'lastname' => $lastname, 'username' => (string) $u->getUsername(), 'email' => $email,
-            'phone_home' => $phoneH, 'phone_office' => $phoneO, 'phone_mobile' => $phoneM,
-            'getbookingmails' => $bookmail, 'getlicencemails' => $licmail, 'geticsattachment' => $icsatt,
-            'isAdmin' => Users::isAdmin($em, $u),
-        ];
-        // Rechnungsanschrift (nur Anschrift – Kundennummer, Versandart, Rabatt usw. legt der Verein fest)
-        $addr = null;
-        if ($bil) {
-            $in = new \App\Billing\FormInput($request->request->all());
-            $addr = [
-                'salutation' => $in->text('b_salutation', 'Die Anrede', 30), 'title' => $in->text('b_title', 'Der Titel', 40),
-                'company' => $in->text('b_company', 'Die Firma', 128), 'street' => $in->text('b_street', 'Die Straße', 100),
-                'zip' => $in->text('b_zip', 'Die PLZ', 10), 'city' => $in->text('b_city', 'Der Ort', 60),
-                'country' => $in->text('b_country', 'Das Land', 10), 'vatId' => $in->text('b_vat_id', 'Die USt-IdNr.', 20),
-            ];
-            if ($addr['country'] !== null && !preg_match('/^[A-Za-z]{2}$/', $addr['country'])) {
-                $in->errors[] = 'Bitte gib das Land als Kürzel mit zwei Buchstaben an (z. B. DE).';
-            }
-            array_push($errors, ...$in->errors);
-            foreach (['salutation', 'title', 'company', 'street', 'zip', 'city', 'country', 'vat_id'] as $k) {
-                $values['b_' . $k] = trim((string) $request->request->get('b_' . $k, ''));
-            }
-        }
-        if ($errors) {
-            return $this->renderMyData($values, $errors, null, $bil);
-        }
-
-        $u->setFirstname($firstname);
-        $u->setLastname($lastname);
-        $u->setEmail($email);
-        $u->setPhoneNumberHome($phoneH);
-        $u->setPhoneNumberOffice($phoneO);
-        $u->setPhoneNumberMobile($phoneM);
-        $u->setGetbookingmails($bookmail);
-        $u->setGetlicencemails($licmail);
-        $u->setGeticsattachment($icsatt);
-        if ($pass !== '') {
-            $u->setPassword(Users::CreateNewPassword($loggedin_user, $hasher, $pass));
-        }
-        $em->persist($u);
-        if ($bil && $addr) {
-            $old = [$bil->getSalutation(), $bil->getTitle(), $bil->getCompany(), $bil->getStreet(), $bil->getZip(), $bil->getCity(), $bil->getCountry(), $bil->getVatId()];
-            $bil->setSalutation($addr['salutation'])->setTitle($addr['title'])->setCompany($addr['company'])->setStreet($addr['street'])
-                ->setZip($addr['zip'])->setCity($addr['city'])->setCountry($addr['country'] ?? 'DE')->setVatId($addr['vatId']);
-            $new = [$bil->getSalutation(), $bil->getTitle(), $bil->getCompany(), $bil->getStreet(), $bil->getZip(), $bil->getCity(), $bil->getCountry(), $bil->getVatId()];
-            if ($old !== $new) {
-                $bil->touchBy('kunde:' . $u->getUsername());
-                $audit->log('billing.customer.self_update', ['account' => (int) $u->getId()]);
-            }
-        }
-        $em->flush();
-
-        return $this->renderMyData($values, [], 'Deine Daten wurden gespeichert.', $bil);
-    }
-
-    /** Zeigt „Meine Daten“ (mit Rechnungsanschrift, wenn es Kundendaten gibt). */
-    private function renderMyData(array $values, array $errors, ?string $ok, ?\App\Entity\Billing\AccountBilling $bil = null): Response
-    {
-        $response = $this->render('modern/mydata.html.twig', ['v' => $values, 'errors' => $errors, 'ok' => $ok, 'bil' => $bil]);
-        $response->setExpires(new \DateTime());
-
-        return $response;
-    }
-
     /**
      * Pinnwand (Notes) – Karten-Ansicht der aktiven Eintraege. Nutzt die
      * bestehende Datenlogik (Notes::GetAllActiveNotesAsObject). Bearbeiten/
@@ -2239,6 +2093,11 @@ class ModernPreviewController extends AbstractController
         $allUsers = Users::GetAllUsers($em, $clientid);
         $invites  = $links->openInvites(array_map(fn ($u) => (int) $u['id'], $allUsers));
         // Konten mit Rechnungsdaten (nur mit Abrechnungsrecht relevant): ohne → Markierung „Rechnungsdaten fehlen“
+        // Mailstatus: Hauptadresse unbestätigt bzw. neue Adresse wartet auf den Bestätigungslink
+        $unverified = array_flip(array_map('intval', $em->getConnection()->fetchFirstColumn(
+            'SELECT account_id FROM fres_account_mail WHERE clientid = ? AND main_unverified = 1', [$clientid])));
+        $mailPending = array_flip(array_map('intval', $em->getConnection()->fetchFirstColumn(
+            'SELECT account_id FROM fres_mail_verification WHERE clientid = ? AND slot = 1 AND confirmed_at IS NULL AND cancelled_at IS NULL AND expires_at > NOW()', [$clientid])));
         $billed = $this->isGranted('BILLING') ? array_flip(array_map('intval', $em->getConnection()->fetchFirstColumn(
             'SELECT account_id FROM fres_account_billing WHERE clientid = ?', [$clientid]))) : null;
         foreach ($allUsers as $u) {
@@ -2261,6 +2120,7 @@ class ModernPreviewController extends AbstractController
                 'manageable' => $canManageGlobal || !in_array('ROLE_GLOBAL_ADMIN', $roleStrings, true),
                 'inviteOpen' => isset($invites[(int) $u['id']]),
                 'noBilling'  => $billed !== null && !isset($billed[(int) $u['id']]),
+                'mailState'  => isset($unverified[(int) $u['id']]) ? 'unbestätigt' : (isset($mailPending[(int) $u['id']]) ? 'wartet' : null),
             ];
         }
 
@@ -2268,51 +2128,6 @@ class ModernPreviewController extends AbstractController
         $response->setExpires(new \DateTime());
 
         return $response;
-    }
-
-    /** Nutzer-Formular (Neu). */
-    public function userNew(EntityManagerInterface $em, UserInterface $loggedin_user): Response
-    {
-        $this->denyAccessUnlessGranted('ROLE_SYSTEM_ADMIN');
-
-        $values = [
-            'id' => 0, 'firstname' => '', 'lastname' => '', 'username' => '', 'email' => '',
-            'phone_home' => '', 'phone_office' => '', 'phone_mobile' => '',
-            'getbookingmails' => 1, 'getlicencemails' => 1, 'geticsattachment' => 0, 'islocked' => false,
-            'roles' => [], 'isAdmin' => false, 'isFi' => false,
-            'fiallwaysavailable' => 0, 'fiparallelbookings' => false, 'fibookableifonrequest' => false,
-        ];
-
-        return $this->renderUserForm($em, $loggedin_user, $values, []);
-    }
-
-    /** Nutzer-Formular (Bearbeiten). */
-    public function userEdit(int $id, Request $request, EntityManagerInterface $em, UserInterface $loggedin_user, \App\Security\PasswordLinkService $links): Response
-    {
-        $this->denyAccessUnlessGranted('ROLE_SYSTEM_ADMIN');
-
-        $u = Users::GetUserObject($em, $loggedin_user->getClientid(), $id);
-        if (!$u || Users::isDeleted($u)) {
-            throw $this->createNotFoundException('Nutzer nicht gefunden.');
-        }
-        $this->denyUnlessCanManageUser($u);
-
-        $values = $this->userToValues($em, $u);
-        $values['inviteOpen'] = isset($links->openInvites([$id])[$id]);
-
-        // Hinweis nach dem Wiederherstellen (userRestore leitet hierher um)
-        $notice = [];
-        $restored = (string) $request->query->get('wiederhergestellt', '');
-        if ($restored !== '') {
-            $notice[] = Users::isLocked($u)
-                ? 'Das Konto ist wiederhergestellt, aber weiterhin gesperrt. Entferne die Sperre unten, wenn sich der Nutzer wieder anmelden soll.'
-                : 'Das Konto ist wiederhergestellt – die Anmeldung ist wieder möglich.';
-            if ($restored === 'alt') {
-                $notice[] = 'Achtung: Dieses Konto wurde noch nach dem alten Verfahren gelöscht. Seine Lizenzen wurden damals mitgelöscht – bitte prüfe sie und lege sie bei Bedarf neu an. Frühere Buchungen bleiben als historisch gelöscht stehen.';
-            }
-        }
-
-        return $this->renderUserForm($em, $loggedin_user, $values, [], $notice);
     }
 
     /** Geloeschten Nutzer wiederherstellen (Loeschmodell). Bei Login-Konflikt Rueckfrage nach neuem Namen. */
@@ -2365,199 +2180,6 @@ class ModernPreviewController extends AbstractController
         return $this->redirectToRoute('modern_user_edit', ['id' => $id, 'wiederhergestellt' => $wasOld ? 'alt' : '1']);
     }
 
-    /** Nutzer speichern (Neu/Bearbeiten) – bildet EditUserController::SaveAction nach. */
-    public function userSave(Request $request, EntityManagerInterface $em, UserInterface $loggedin_user, UserPasswordHasherInterface $hasher, \App\Service\AuditLogger $audit, \App\Security\PasswordLinkService $links): Response
-    {
-        $this->denyAccessUnlessGranted('ROLE_SYSTEM_ADMIN');
-        $clientid = $loggedin_user->getClientid();
-
-        $id        = (int) $request->request->get('id', 0);
-        $firstname = trim((string) $request->request->get('firstname', ''));
-        $lastname  = trim((string) $request->request->get('lastname', ''));
-        $username  = trim((string) $request->request->get('username', ''));
-        $email     = trim((string) $request->request->get('email', ''));
-        $phoneH    = trim((string) $request->request->get('phone_home', ''));
-        $phoneO    = trim((string) $request->request->get('phone_office', ''));
-        $phoneM    = trim((string) $request->request->get('phone_mobile', ''));
-        $bookmail  = (int) $request->request->get('getbookingmails', 0);
-        $licmail   = (int) $request->request->get('getlicencemails', 0);
-        $icsatt    = (int) $request->request->get('geticsattachment', 0);
-        $islocked  = (bool) $request->request->get('islocked', false);
-        $pass      = trim((string) $request->request->get('password', ''));
-        $pass2     = trim((string) $request->request->get('password_check', ''));
-        // Passwort: "invite" = Link per Mail (Nutzer legt es selbst fest), "set" = direkt vergeben,
-        // "keep" = unveraendert (nur beim Bearbeiten). Ohne Angabe wie frueher: Passwort eingegeben = set.
-        $pwMode    = (string) $request->request->get('pw_mode', $pass !== '' ? 'set' : ($id === 0 ? 'invite' : 'keep'));
-        if (!in_array($pwMode, ['keep', 'invite', 'set'], true) || ($id === 0 && $pwMode === 'keep')) {
-            $pwMode = $id === 0 ? 'invite' : 'keep';
-        }
-        $hasFiSec  = (bool) $request->request->get('fi_section', false);
-        $selRoles  = array_map('intval', (array) $request->request->all('functions'));
-
-        if ($id !== 0) {
-            $u = Users::GetUserObject($em, $clientid, $id);
-            if (!$u || Users::isDeleted($u)) {
-                throw $this->createNotFoundException('Nutzer nicht gefunden.');
-            }
-            $this->denyUnlessCanManageUser($u);
-        } else {
-            $u = new FresAccounts();
-            $u->setClientid($clientid);
-            $u->setStatus(0);
-        }
-
-        // Fuer das Audit: neu vs. Aenderung + bisherige Rollen (Vergleich nach dem Speichern).
-        $isNew = ($id === 0);
-        // Fuer aktive Token-Bereinigung: war der Nutzer VOR dem Speichern gesperrt?
-        $wasLocked = !$isNew && Users::isLocked($u);
-        $oldRoleIds = [];
-        if (!$isNew) {
-            foreach ($u->getFunction() as $f) { $oldRoleIds[] = (int) $f->getId(); }
-            sort($oldRoleIds);
-        }
-
-        // --- Validierung (wie SaveAction) ---
-        $errors = [];
-        if ($firstname === '') { $errors[] = 'Bitte einen Vornamen eingeben.'; }
-        if ($lastname === '')  { $errors[] = 'Bitte einen Nachnamen eingeben.'; }
-        if ($username === '')   { $errors[] = 'Bitte einen Nutzernamen eingeben.'; }
-        if ($id === 0 && $username !== '' && ($existing = Users::GetUserObjectByName($em, $username, $clientid)) !== null) {
-            // Loeschmodell: Login geloeschter Konten bleibt reserviert (wiederherstellbar)
-            $errors[] = Users::isDeleted($existing)
-                ? sprintf('Dieser Nutzername gehört zu einem gelöschten Konto (%s). Du kannst das Konto wiederherstellen oder einen anderen Namen wählen.',
-                          trim($existing->getFirstname() . ' ' . $existing->getLastname()))
-                : 'Diesen Nutzernamen gibt es bereits.';
-        }
-        if ($email === '' || !Users::IsMailListValid($email)) {
-            $errors[] = 'Die Mailadresse ist nicht gültig.';
-        }
-        if ($pwMode === 'set' && $pass === '') {
-            $errors[] = 'Bitte ein Passwort eingeben – oder den Einladungslink wählen, dann legt der Nutzer es selbst fest.';
-        }
-        if ($pwMode === 'invite') {
-            if (!filter_var($email, FILTER_VALIDATE_EMAIL)) {
-                $errors[] = 'Für den Link per Mail braucht der Nutzer genau eine gültige Mailadresse.';
-            }
-            if ($islocked) {
-                $errors[] = 'Ein gesperrtes Konto kann keinen Link bekommen. Entferne die Sperre oder lege das Passwort direkt fest.';
-            }
-        }
-        if ($pwMode === 'set' && $pass !== '') {
-            if ($pass !== $pass2) { $errors[] = 'Die Passwörter sind nicht identisch.'; }
-            else {
-                array_push($errors, ...\App\Security\PasswordPolicy::validate($pass, [
-                    $username, $firstname, $lastname, $email, $this->clientName($em, (int) $clientid),
-                ]));
-            }
-        }
-
-        if ($errors) {
-            $values = [
-                'id' => $id, 'firstname' => $firstname, 'lastname' => $lastname, 'username' => $username, 'email' => $email,
-                'phone_home' => $phoneH, 'phone_office' => $phoneO, 'phone_mobile' => $phoneM,
-                'getbookingmails' => $bookmail, 'getlicencemails' => $licmail, 'geticsattachment' => $icsatt, 'islocked' => $islocked,
-                'roles' => $selRoles,
-                'pw_mode' => $pwMode,
-                'inviteOpen' => $id !== 0 && isset($links->openInvites([$id])[$id]),
-                'isAdmin' => $id !== 0 ? Users::isAdmin($em, $u) : false,
-                'isFi'    => $hasFiSec || ($id !== 0 && Users::isFlightinstructor($em, $u->getId())),
-                'fiallwaysavailable'    => (int) $request->request->get('fiallwaysavailable', 0),
-                'fiparallelbookings'    => (bool) $request->request->get('fiparallelbookings', false),
-                'fibookableifonrequest' => (bool) $request->request->get('fibookableifonrequest', false),
-            ];
-            return $this->renderUserForm($em, $loggedin_user, $values, $errors);
-        }
-
-        // --- Speichern ---
-        $u->setFirstname($firstname);
-        $u->setLastname($lastname);
-        $u->setUsername($username);
-        $u->setEmail($email);
-        $u->setPhoneNumberHome($phoneH);
-        $u->setPhoneNumberOffice($phoneO);
-        $u->setPhoneNumberMobile($phoneM);
-        $u->setGetbookingmails($bookmail);
-        $u->setGetlicencemails($licmail);
-        $u->setGeticsattachment($icsatt);
-        $u->setIslocked($islocked);
-        if ($pwMode === 'set') {
-            $u->setPassword(Users::CreateNewPassword($loggedin_user, $hasher, $pass));
-        } elseif ($isNew) {
-            // Einladung: noch kein Passwort -> keine Anmeldung moeglich, bis der Nutzer es selbst festlegt
-            $u->setPassword('');
-        }
-
-        // Rollen (FRes_user2Functions): nur Funktionen unterhalb der eigenen
-        // Berechtigungsgrenze sind aenderbar; hoehere Rollen bleiben erhalten.
-        $limit = $this->roleLimit();
-        $keep = [];
-        foreach ($u->getFunction() as $f) {
-            if ((int) $f->getPriority() >= $limit) { $keep[(int) $f->getId()] = $f; }
-        }
-        $u->getFunction()->clear();
-        foreach ($keep as $f) { $u->getFunction()->add($f); }
-        if ($selRoles) {
-            $allowed = $em->createQuery('SELECT b FROM App\Entity\FresFunction b WHERE b.id IN (:ids) AND b.priority < :lim')
-                          ->setParameter('ids', $selRoles)->setParameter('lim', $limit)->getResult();
-            foreach ($allowed as $f) {
-                if (!$u->getFunction()->contains($f)) { $u->getFunction()->add($f); }
-            }
-        }
-
-        // FI-Flags nur uebernehmen, wenn der FI-Abschnitt angezeigt wurde
-        if ($hasFiSec) {
-            $u->setFiallwaysavailable((int) $request->request->get('fiallwaysavailable', 0));
-            $u->setFiparallelbookings((bool) $request->request->get('fiparallelbookings', false));
-            $u->setFibookableifonrequest((bool) $request->request->get('fibookableifonrequest', false));
-        }
-
-        $em->persist($u);
-        $em->flush();
-
-        // Beim Uebergang entsperrt -> gesperrt: Bearer-Tokens des Nutzers aktiv entfernen.
-        // Hygiene; der eigentliche Zugriffsstopp erfolgt pro Request im BearerTokenAuthenticator.
-        if (Users::isNewlyLocked($wasLocked, Users::isLocked($u))) {
-            $em->getRepository(\App\Entity\FresApiToken::class)->deleteAllForUser((int) $u->getId());
-        }
-
-        $newRoleIds = [];
-        foreach ($u->getFunction() as $f) { $newRoleIds[] = (int) $f->getId(); }
-        sort($newRoleIds);
-        $audit->log($isNew ? 'user.create' : 'user.update', [
-            'targetUserId' => $u->getId(),
-            'targetName'   => trim($firstname . ' ' . $lastname),
-            'targetLogin'  => $username,
-            'rolesChanged' => $isNew ? true : ($oldRoleIds !== $newRoleIds),
-            'roles'        => $newRoleIds,
-            'password'     => $pwMode,
-        ]);
-
-        $name = trim($firstname . ' ' . $lastname);
-        if ($pwMode === 'invite') {
-            $sent = $links->createAndSend($u, \App\Security\PasswordLinkService::INVITE, $request->getClientIp(), [
-                'invitedBy' => trim($loggedin_user->getFirstname() . ' ' . $loggedin_user->getLastname()),
-            ]);
-            $audit->log('user.invite_sent', ['targetUserId' => $u->getId(), 'targetLogin' => $username, 'sent' => $sent]);
-            $sent
-                ? $this->addFlash('ok', sprintf('%s ist gespeichert. Der Link zum Passwort-Festlegen ist an %s unterwegs (7 Tage gültig).', $name, $email))
-                : $this->addFlash('err', sprintf('%s ist gespeichert, aber die Mail an %s konnte nicht verschickt werden. Versuch es später noch einmal über „Link per Mail schicken".', $name, $email));
-        } elseif ($pwMode === 'set') {
-            $links->invalidateAll($u);   // offene Einladung/Links gelten nicht mehr
-            $this->addFlash('ok', sprintf('%s ist gespeichert, das Passwort ist gesetzt.', $name));
-        } else {
-            $this->addFlash('ok', sprintf('%s ist gespeichert.', $name));
-        }
-
-        // Neuer Kunde mit Login: gleich weiter zu seinen Rechnungsdaten (sofern Abrechnungsrecht)
-        if ($isNew && $this->isGranted('BILLING')) {
-            $this->addFlash('billing', sprintf('Jetzt noch die Rechnungsdaten von %s ergänzen.', $name));
-
-            return $this->redirectToRoute('modern_billing', ['tab' => 'kunden', 'bearbeiten' => $u->getId()]);
-        }
-
-        return $this->redirectToRoute('modern_users');
-    }
-
     /** Nutzer loeschen (Soft-Delete, Buchungen/Lizenzen/Login bleiben – siehe Users::DeleteUser). */
     public function userDelete(Request $request, EntityManagerInterface $em, UserInterface $loggedin_user, \App\Service\AuditLogger $audit): Response
     {
@@ -2579,91 +2201,6 @@ class ModernPreviewController extends AbstractController
         }
 
         return $this->redirectToRoute('modern_users');
-    }
-
-    /**
-     * Rechte-Grenze fuer die Nutzerverwaltung (Prioritaet in FRes_function: Gast 1 ... System-Admin 5,
-     * Global-Admin 6). Rollen und Konten ab dieser Prioritaet darf der Angemeldete nicht aendern.
-     */
-    private function roleLimit(): int
-    {
-        return $this->isGranted('ROLE_GLOBAL_ADMIN') ? 7 : 6;
-    }
-
-    /**
-     * Konten mit hoeheren Rechten als den eigenen (z. B. Global-Admin fuer einen System-Admin) duerfen
-     * weder bearbeitet noch geloescht oder wiederhergestellt werden. Sonst koennte man ihr Passwort
-     * setzen und das Konto uebernehmen.
-     */
-    private function denyUnlessCanManageUser(FresAccounts $target): void
-    {
-        $max = 0;
-        foreach ($target->getFunction() as $f) {
-            $max = max($max, (int) $f->getPriority());
-        }
-        if ($max >= $this->roleLimit()) {
-            throw $this->createAccessDeniedException('Dieses Konto hat höhere Rechte als deins und kann von dir nicht geändert werden.');
-        }
-    }
-
-    /** Name des Mandanten (fuer die Passwortregel: Vereinsname nicht im Passwort). */
-    private function clientName(EntityManagerInterface $em, int $clientid): string
-    {
-        $client = $em->find(\App\Entity\FresClient::class, $clientid);
-
-        return $client ? (string) $client->getName() : '';
-    }
-
-    /** Baut das Vorbelegungs-Array aus einem FresAccounts-Objekt. */
-    private function userToValues(EntityManagerInterface $em, FresAccounts $u): array
-    {
-        $roles = [];
-        foreach ($u->getFunction() as $f) { $roles[] = (int) $f->getId(); }
-
-        return [
-            'id'             => $u->getId(),
-            'firstname'      => (string) $u->getFirstname(),
-            'lastname'       => (string) $u->getLastname(),
-            'username'       => (string) $u->getUsername(),
-            'email'          => (string) $u->getEmail(),
-            'phone_home'     => (string) $u->getPhoneNumberHome(),
-            'phone_office'   => (string) $u->getPhoneNumberOffice(),
-            'phone_mobile'   => (string) $u->getPhoneNumberMobile(),
-            'getbookingmails'=> (int) $u->getGetbookingmails(),
-            'getlicencemails'=> (int) $u->getGetlicencemails(),
-            'geticsattachment'=> (int) $u->getGeticsattachment(),
-            'islocked'       => (bool) $u->getIslocked(),
-            'roles'          => $roles,
-            'isAdmin'        => Users::isAdmin($em, $u),
-            'isFi'           => Users::isFlightinstructor($em, $u->getId()),
-            'fiallwaysavailable'    => (int) $u->getFiallwaysavailable(),
-            'fiparallelbookings'    => (bool) $u->getFiparallelbookings(),
-            'fibookableifonrequest' => (bool) $u->getFibookableifonrequest(),
-        ];
-    }
-
-    private function renderUserForm(EntityManagerInterface $em, UserInterface $loggedin_user, array $values, array $errors, array $notice = []): Response
-    {
-        // Nur Rollen unterhalb der eigenen Berechtigungsgrenze sind vergebbar.
-        $limit = $this->roleLimit();
-        $functions = [];
-        $fq = $em->createQuery('SELECT b FROM App\Entity\FresFunction b WHERE b.priority < :lim ORDER BY b.priority ASC')
-                 ->setParameter('lim', $limit)->getResult();
-        foreach ($fq as $f) {
-            $functions[] = ['id' => (int) $f->getId(), 'name' => $f->getFunction(), 'priority' => (int) $f->getPriority()];
-        }
-
-        $response = $this->render('modern/user_form.html.twig', [
-            'isNew'     => ((int) ($values['id'] ?? 0)) === 0,
-            'functions' => $functions,
-            'fiAvail'   => Users::GetFlightinstructorAvailabilities($em, 0),
-            'v'         => $values,
-            'errors'    => $errors,
-            'notice'    => $notice,
-        ]);
-        $response->setExpires(new \DateTime());
-
-        return $response;
     }
 
     // ====================================================================

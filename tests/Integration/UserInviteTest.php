@@ -139,7 +139,7 @@ final class UserInviteTest extends DatabaseTestCase
         $this->loginAs($admin);
 
         self::assertSame(200, $this->saveUser(['pw_mode' => 'invite', 'email' => 'a@example.com,b@example.com']));
-        self::assertStringContainsString('genau eine gültige Mailadresse', html_entity_decode((string) $this->client->getResponse()->getContent()));
+        self::assertStringContainsString('ist nicht gültig', html_entity_decode((string) $this->client->getResponse()->getContent()));
         self::assertSame(200, $this->saveUser(['pw_mode' => 'invite', 'islocked' => '1']));
         self::assertStringContainsString('gesperrtes Konto', (string) $this->client->getResponse()->getContent());
         self::assertNull($this->user('neupilotin'), 'nicht gespeichert');

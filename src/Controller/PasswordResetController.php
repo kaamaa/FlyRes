@@ -36,6 +36,7 @@ final class PasswordResetController extends AbstractController
         private readonly EntityManagerInterface $em,
         private readonly AuditLogger $audit,
         private readonly PasswordLinkService $links,
+        private readonly \App\Mail\MailAddresses $mails,
         private readonly RateLimiterFactoryInterface $passwordResetUserLimiter,
         private readonly RateLimiterFactoryInterface $passwordResetIpLimiter,
         private readonly string $publicUrl,
@@ -125,6 +126,7 @@ final class PasswordResetController extends AbstractController
                 $link->markUsed();
                 $this->em->flush();
                 $this->links->invalidateAll($user);
+                $this->mails->markMainVerified((int) $user->getId());   // der Link ging an diese Adresse – damit ist sie bestätigt
                 $this->em->getRepository(FresApiToken::class)->deleteAllForUser((int) $user->getId());
                 $session->remove(self::SESSION_KEY);
 

@@ -1,0 +1,14 @@
+{# Bestätigung einer Mailadresse (MailVerifyController): erst Knopf, dann Ergebnis. #}
+{% extends 'login/_card.html.twig' %}
+{% block title %}Mailadresse bestätigen{% endblock %}
+{% block card %}
+  {% if result %}
+    <div class="fr-msg {{ result.ok ? 'ok' : 'err' }}">{{ result.message }}</div>
+    <a class="fr-login-link" href="{{ path('app_login') }}">Zur Anmeldung</a>
+  {% else %}
+    <p class="fr-login-text">Bitte bestätige mit einem Klick, dass diese Mailadresse dir gehört und FlyRes sie verwenden darf.</p>
+    <form method="post" action="{{ path('mail_verify', {token: token}) }}">
+      <button type="submit" class="fr-btn fr-login-btn">Adresse bestätigen</button>
+    </form>
+  {% endif %}
+{% endblock %}

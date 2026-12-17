@@ -546,49 +546,6 @@ final class BillingRunTest extends DatabaseTestCase
         self::assertNotNull($other->getId());
     }
 
-    /**
-     * Kunde mit Login: Nutzerliste markiert fehlende Rechnungsdaten, nach dem Anlegen geht es direkt zu den Rechnungsdaten
-     * (nächste Kundennummer vorbelegt), Umschalter zwischen beiden Teilen; der Kunde ändert seine Anschrift selbst unter
-     * „Meine Daten“ (Versandart nicht), die Änderung ist im Kunden-Formular erkennbar.
-     */
-    public function testCustomerWithLogin(): void
-    {
-        $conn = $this->em->getConnection();
-        $this->get('/web/nutzer');
-        self::assertStringContainsString('Rechnungsdaten fehlen', $this->content(), 'Lehrer hat noch keine Kundendaten');
-        self::assertStringContainsString('Neuer Kunde ohne Login (reiner Rechnungskunde)', $this->content());
-
-        $this->post('/web/nutzer/speichern', ['id' => 0, 'firstname' => 'Neu', 'lastname' => 'Pilotin', 'username' => 'neupilotin',
-            'email' => 'neupilotin@example.com']);
-        $id = (int) $conn->fetchOne("SELECT id FROM FRes_accounts WHERE username = 'neupilotin'");
-        self::assertGreaterThan(0, $id);
-        self::assertSame('/web/abrechnung/stammdaten/kunden?bearbeiten=' . $id, $this->client->getResponse()->headers->get('Location'));
-        $this->client->followRedirect();
-        self::assertStringContainsString('Jetzt noch die Rechnungsdaten von Neu Pilotin ergänzen.', $this->content());
-        self::assertStringContainsString('aria-current="page">Rechnungsdaten', $this->content());
-        self::assertMatchesRegularExpression('#name="customer_number" maxlength="20" required value="[^"]+"#', $this->content(), 'Kundennummer vorbelegt');
-        $this->get('/web/nutzer/' . $this->pilot->getId());
-        self::assertStringContainsString('aria-current="page">Login &amp; Kontakt', $this->content());
-
-        // Kunde ändert seine Anschrift selbst; Versandart bleibt
-        $conn->executeStatement('UPDATE fres_account_billing SET customer_number = ?, invoice_by_mail = 0 WHERE account_id = ?', ['10001', $this->pilot->getId()]);
-        $this->loginAs($this->pilot);
-        $this->get('/web/meine-daten');
-        self::assertStringContainsString('Rechnungsanschrift', $this->content());
-        self::assertStringContainsString('per Post', $this->content());
-        $this->post('/web/meine-daten/speichern', ['firstname' => 'Pilot', 'lastname' => 'Test', 'email' => 'pilot@example.com',
-            'b_street' => 'Neue Str. 5', 'b_zip' => '67547', 'b_city' => 'Worms', 'b_country' => 'de', 'invoice_by_mail' => '1']);
-        self::assertStringContainsString('Deine Daten wurden gespeichert.', $this->content());
-        self::assertSame(['Neue Str. 5', '67547', 'Worms', 'DE', '0'], array_map('strval', array_values($conn->fetchAssociative(
-            'SELECT street, zip, city, country, invoice_by_mail FROM fres_account_billing WHERE account_id = ?', [$this->pilot->getId()]))));
-        $this->post('/web/meine-daten/speichern', ['firstname' => 'Pilot', 'lastname' => 'Test', 'email' => 'pilot@example.com', 'b_country' => 'DEU']);
-        self::assertStringContainsString('zwei Buchstaben', $this->content());
-
-        $this->loginAs($this->admin);
-        $this->get('/web/abrechnung/stammdaten/kunden?bearbeiten=' . $this->pilot->getId());
-        self::assertStringContainsString('Zuletzt vom Kunden selbst geändert', $this->content());
-    }
-
     /** Lauf komplett abschließen; das Archiv löscht nur unter probe/. */
     public function testCloseRunAndArchiveGuard(): void
     {

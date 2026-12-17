@@ -159,7 +159,8 @@ class Users
       $user = Users::GetUserObject($em, $clientid, $userid);
       if ($user)
       {
-        if (Users::UserWantsToReceiveMailsForMailtype($user, $mailcheck))
+        // Unbestätigte Hauptadresse (neues Konto, Link noch nicht angeklickt): noch keine Mails
+        if (Users::UserWantsToReceiveMailsForMailtype($user, $mailcheck) && !\App\Mail\MailAddresses::isMainUnverified($em, (int) $user->getId()))
           return $user->getEmail();
       }  
       return '';

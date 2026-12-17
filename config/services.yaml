@@ -17,6 +17,8 @@ parameters:
     # Oeffentliche Adresse fuer Links in Mails (z. B. "Passwort vergessen"). Bewusst fest und nicht
     # aus der Anfrage, sonst koennte ein gefaelschter Host-Header Links auf fremde Seiten erzeugen.
     # Lokal bei Bedarf per APP_PUBLIC_URL in .env.local ueberschreiben.
+    # Mailadressen: Domain muss Mails annehmen (MX/A); in Tests per MAIL_DOMAIN_CHECK=0 aus (kein Netz).
+    mail_domain_check_default: '1'
     app.public_url_default: 'https://flyres.flugschule-worms.de'
     app.public_url: '%env(default:app.public_url_default:APP_PUBLIC_URL)%'
     # Vertrauenswuerdige Fremd-Origins fuer CORS (Joomla-Einbettung der FlyRes-Subdomain).

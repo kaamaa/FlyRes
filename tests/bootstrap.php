@@ -32,7 +32,7 @@ if ($_SERVER['APP_DEBUG']) {
         && preg_match('/_test$/', $dbName) === 1;
 
     $final = $ok ? $url : $disabled;
-    foreach (['DATABASE_URL' => $final, 'MAILER_DSN' => 'null://null', 'FLYRES_TEST_DB' => $ok ? '1' : '0'] as $k => $v) {
+    foreach (['DATABASE_URL' => $final, 'MAILER_DSN' => 'null://null', 'MAIL_DOMAIN_CHECK' => '0', 'FLYRES_TEST_DB' => $ok ? '1' : '0'] as $k => $v) {
         $_SERVER[$k] = $_ENV[$k] = $v;
         putenv("$k=$v");
     }

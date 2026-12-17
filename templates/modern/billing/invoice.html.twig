@@ -100,7 +100,7 @@
           <div class="iv-sendrow">
             <form method="post" action="{{ path('modern_invoice_send', {id: inv.id}) }}">
               <input type="hidden" name="zurueck" value="beleg">
-              <input type="email" name="an" value="{{ dispatch.to ?? '' }}" placeholder="Mail-Adresse" aria-label="Mail-Adresse für den Versand" maxlength="254">
+              <input type="email" multiple name="an" value="{{ dispatch.to ?? '' }}" placeholder="Mail-Adresse" aria-label="Mail-Adresse für den Versand" maxlength="254">
               <button class="fr-btn" type="submit">{{ icon.ic('mail') }} {{ inv.sent_at ? 'Erneut per Mail senden' : 'Per Mail senden' }}</button>
             </form>
             {% if not inv.sent_at %}

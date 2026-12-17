@@ -7,8 +7,6 @@ use App\Billing\FormInput;
 use App\Billing\LandingFeeCalculator;
 use App\Billing\MasterData;
 use App\Billing\PriceTimeline;
-use App\Entity\Billing\AccountBilling;
-use App\Entity\Billing\AccountDiscount;
 use App\Entity\Billing\AircraftRate;
 use App\Entity\Billing\Article;
 use App\Entity\Billing\ArticlePrice;
@@ -67,6 +65,13 @@ final class BillingMasterDataController extends AbstractController
     public function index(Request $request, string $tab): Response
     {
         $this->denyAccessUnlessGranted($tab === 'einstellungen' ? BillingVoter::BILLING_SETUP : BillingVoter::BILLING);
+        // Kunden bearbeitet man auf der gemeinsamen Kundenseite (CustomerController)
+        if ($tab === 'kunden' && $request->query->get('bearbeiten')) {
+            return $this->redirectToRoute('modern_user_edit', ['id' => (int) $request->query->get('bearbeiten'), 'von' => 'kunden']);
+        }
+        if ($tab === 'kunden' && $request->query->get('neu')) {
+            return $this->redirectToRoute('modern_user_new', ['login' => 0, 'von' => 'kunden']);
+        }
 
         return $this->renderTab($tab, $request->query->all());
     }
@@ -613,116 +618,7 @@ final class BillingMasterDataController extends AbstractController
 
     // ------------------------------------------------------------------ Kunden
 
-    /**
-     * Speichert die Kundendaten eines Kontos oder legt einen neuen Kunden ohne Login an.
-     * Name und Mail sind nur bei Konten ohne Login hier änderbar (sonst in der Nutzerverwaltung).
-     * Wechsel auf "ohne Login" sperrt das Konto und schaltet seine Mails ab.
-     */
-    public function customerSave(Request $request): Response
-    {
-        $this->denyAccessUnlessGranted(BillingVoter::BILLING);
-        $cid  = $this->clientid();
-        $post = $request->request->all();
-        $in   = new FormInput($post);
-        $id   = (int) ($post['account_id'] ?? 0);
-        $found = $id ? $this->customers->find($cid, $id) : null;
-        if ($id && !$found) {
-            throw $this->createNotFoundException('Kunde nicht gefunden.');
-        }
-        [$account, $billing] = $found ?? [null, null];
-        $oldAccess = $billing?->getAccessType();
-        $nameEditable = $account === null || $oldAccess === BillingConst::ACCESS_NONE;
-
-        $number = $in->text('customer_number', 'die Kundennummer', 20, true);
-        $access = $account === null ? BillingConst::ACCESS_NONE : $in->choice('access_type', 'eine Zugangsart', BillingConst::ACCESS_TYPES);
-        $first = $last = $email = null;
-        if ($nameEditable) {
-            $first = $in->text('firstname', 'Der Vorname', 60);
-            $last  = $in->text('lastname', 'den Nachnamen bzw. Firmennamen', 80, true);
-            $email = $in->text('email', 'Die Mail-Adresse', 254);
-            if ($email !== null && !filter_var($email, FILTER_VALIDATE_EMAIL)) {
-                $in->errors[] = 'Die Mail-Adresse ist ungültig.';
-            }
-        }
-        $country = $in->text('country', 'Das Land', 10);
-        if ($country !== null && !preg_match('/^[A-Za-z]{2}$/', $country)) {
-            $in->errors[] = 'Bitte gib das Land als Kürzel mit zwei Buchstaben an (z. B. DE).';
-        }
-        $groupId = (int) ($post['price_group_id'] ?? 0);
-        $group   = $groupId ? $this->data->findPriceGroup($cid, $groupId) : null;
-        if ($groupId && !$group) {
-            $in->errors[] = 'Bitte wähle eine gültige Preisgruppe.';
-        }
-        $values = [
-            'salutation' => $in->text('salutation', 'Die Anrede', 30),
-            'title'      => $in->text('title', 'Der Titel', 40),
-            'company'    => $in->text('company', 'Die Firma', 128),
-            'street'     => $in->text('street', 'Die Straße', 100),
-            'zip'        => $in->text('zip', 'Die PLZ', 10),
-            'city'       => $in->text('city', 'Der Ort', 60),
-            'birthDate'  => $in->date('birth_date', 'das Geburtsdatum', false),
-            'birthPlace' => $in->text('birth_place', 'Der Geburtsort', 60),
-            'vatId'      => $in->text('vat_id', 'Die USt-IdNr.', 20),
-            'discount'   => $in->decimal('discount_pct', 'den Rabatt in Prozent', 2, '0', '100', false) ?? '0.00',
-            'remark'     => $in->text('remark', 'Die Bemerkung', 2000),
-        ];
-        if ($number !== null && $this->customers->numberTaken($cid, $number, $account?->getId())) {
-            $in->errors[] = "Die Kundennummer {$number} ist schon vergeben.";
-        }
-        if ($in->hasErrors()) {
-            return $this->renderTab('kunden', $id ? ['bearbeiten' => $id] : ['neu' => 1], $in->errors, $post);
-        }
-
-        $this->em->wrapInTransaction(function () use (&$account, &$billing, $cid, $number, $access, $oldAccess, $nameEditable, $first, $last, $email, $country, $group, $values, $in): void {
-            if ($account === null) {
-                $account = $this->customers->createAccountWithoutLogin($cid, $number, $first, $last, $email);
-            } elseif ($nameEditable) {
-                $account->setFirstname($first);
-                $account->setLastname($last);
-                $account->setEmail($email);
-            }
-            if ($billing === null) {
-                $billing = new AccountBilling($account->getId(), $cid);
-                $this->em->persist($billing);
-            } elseif ((float) $billing->getDiscountPct() !== (float) $values['discount']) {
-                $this->keepOldDiscount($cid, $billing);
-            }
-            $billing->setCustomerNumber($number)->setAccessType($access)
-                ->setSalutation($values['salutation'])->setTitle($values['title'])->setCompany($values['company'])
-                ->setStreet($values['street'])->setZip($values['zip'])->setCity($values['city'])->setCountry($country)
-                ->setBirthDate($values['birthDate'])->setBirthPlace($values['birthPlace'])->setVatId($values['vatId'])
-                ->setPriceGroup($group)->setDiscountPct($values['discount'])
-                ->setInvoiceByMail($in->flag('invoice_by_mail'))->setCollectiveInvoice($in->flag('collective_invoice'))
-                ->setRemark($values['remark'])->touchBy($this->username());
-            if ($access === BillingConst::ACCESS_NONE && $oldAccess !== BillingConst::ACCESS_NONE) {
-                Customers::applyNoLogin($account);
-            }
-            $this->em->flush();
-        });
-        $this->audit->log('billing.customer.save', [
-            'account' => $account->getId(), 'customer_number' => $number, 'access' => $access, 'old_access' => $oldAccess, 'new' => !$id,
-        ]);
-        $this->addFlash('billing', $id ? "Kunde {$number} gespeichert." : "Kunde {$number} angelegt (ohne Login).");
-
-        return $this->redirectToRoute('modern_billing', ['tab' => 'kunden', 'bearbeiten' => $account->getId()]);
-    }
-
     // ------------------------------------------------------------------ intern
-
-    /**
-     * Rabatt-Geschichte: Der bisherige Rabatt gilt bis gestern (ab dem Ende des letzten früheren Zeitraums), der neue
-     * ab heute. Wurde heute schon geändert, gab es den Zwischenstand an keinem Flugtag – dann kein neuer Eintrag.
-     */
-    private function keepOldDiscount(int $cid, AccountBilling $billing): void
-    {
-        $yesterday = new \DateTimeImmutable('yesterday');
-        $last = $this->em->getRepository(AccountDiscount::class)->findOneBy(['clientid' => $cid, 'accountId' => $billing->getAccountId()], ['validTo' => 'DESC']);
-        if ($last && $last->getValidTo() >= $yesterday) {
-            return;
-        }
-        $this->em->persist((new AccountDiscount($cid, $billing->getAccountId(), $last?->getValidTo()->modify('+1 day'), $yesterday, $billing->getDiscountPct()))
-            ->setRemark('bis zur Änderung am ' . (new \DateTimeImmutable())->format('d.m.Y'))->touchBy($this->username()));
-    }
 
     /**
      * Baut die Daten eines Reiters zusammen und zeigt die Seite.
@@ -922,14 +818,6 @@ final class BillingMasterDataController extends AbstractController
         $vars['filter']   = (string) ($query['zugang'] ?? '');
         $vars['filters']  = Customers::FILTERS;
         $vars['customerList'] = $this->customers->list($cid, $vars['q'], array_key_exists($vars['filter'], Customers::FILTERS) ? $vars['filter'] : '');
-        $vars['editCustomer'] = $vars['editId'] ? $this->customers->find($cid, $vars['editId']) : null;
-        $vars['discountHistory'] = $vars['editId'] ? $this->em->getRepository(AccountDiscount::class)
-            ->findBy(['clientid' => $cid, 'accountId' => $vars['editId']], ['validTo' => 'DESC']) : [];
-        if ($vars['editId'] && !$vars['editCustomer']) {
-            throw $this->createNotFoundException('Kunde nicht gefunden.');
-        }
-        $vars['nextNumber']   = $this->customers->nextCustomerNumber($cid);
-        $vars['accessTypes']  = [BillingConst::ACCESS_PILOT => 'Pilot (mit Login)', BillingConst::ACCESS_PORTAL => 'Nur Rechnungsportal', BillingConst::ACCESS_NONE => 'Ohne Login'];
     }
 
     /** Liefert die Mandanten-ID des angemeldeten Nutzers. */

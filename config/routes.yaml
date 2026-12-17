@@ -41,6 +41,13 @@ password_reset:
     controller: App\Controller\PasswordResetController::reset
     methods: [GET, POST]
 
+# Bestätigung einer neuen/geänderten Mailadresse (ohne Anmeldung, unter /web für den CSRF-Origin-Schutz)
+mail_verify:
+    path:   /web/mail-bestaetigen/{token}
+    controller: App\Controller\MailVerifyController::confirm
+    methods: [GET, POST]
+    requirements: { token: '[A-Za-z0-9_-]{20,100}' }
+
 app_logout:
     path:   /logout
     methods: GET

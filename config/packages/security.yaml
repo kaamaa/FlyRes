@@ -80,6 +80,7 @@ security:
         # werden ausgeliefert. CSRF-Origin-Schutz (CsrfOriginSubscriber) greift weiter.
         # "Passwort vergessen" – ohne Anmeldung erreichbar (Pruefung im PasswordResetController)
         - { path: ^/web/passwort-(vergessen|neu)(/|$), roles: PUBLIC_ACCESS }
+        - { path: ^/web/mail-bestaetigen/, roles: PUBLIC_ACCESS }
         - { path: ^/web/weight-balance, roles: PUBLIC_ACCESS }
         - { path: ^/web/flight-planning, roles: PUBLIC_ACCESS }
         - { path: ^/web/sunrise-sunset, roles: PUBLIC_ACCESS }
