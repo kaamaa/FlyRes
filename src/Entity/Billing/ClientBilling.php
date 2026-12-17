@@ -32,6 +32,10 @@ class ClientBilling
     #[ORM\Column(name: 'test_mail', type: 'string', length: 254, nullable: true)]
     private ?string $testMail = null;
 
+    /** Kunden sehen „Mein Konto" (Kontostand, Kontoauszug, Rechnungen); aus = nur Vorschau für System-Admins. */
+    #[ORM\Column(name: 'customer_portal', type: 'boolean', options: ['default' => 0])]
+    private bool $customerPortal = false;
+
     #[ORM\Column(name: 'sender_name', type: 'string', length: 120, nullable: true)]
     private ?string $senderName = null;
 
@@ -112,6 +116,10 @@ class ClientBilling
     public function getTestMail(): ?string { return $this->testMail; }
     /** Setzt die Test-Adresse für Mails im Probebetrieb. */
     public function setTestMail(?string $v): static { $this->testMail = $v; return $this; }
+    /** Liefert, ob Kunden „Mein Konto" sehen. */
+    public function isCustomerPortal(): bool { return $this->customerPortal; }
+    /** Schaltet „Mein Konto" für Kunden ein oder aus. */
+    public function setCustomerPortal(bool $v): static { $this->customerPortal = $v; return $this; }
 
     /** Liefert die Mandanten-ID. */
     public function getClientid(): int { return $this->clientid; }

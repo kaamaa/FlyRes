@@ -161,6 +161,19 @@ final class Ledger
         return true;
     }
 
+    /** Kontostand eines Kontos (echte, gültige Buchungen): über die Konto-ID, sonst über die Kundennummer (Altkunde). */
+    public function balanceOf(int $cid, ?int $accountId, ?string $customerNumber): float
+    {
+        if ($accountId === null && ($customerNumber === null || $customerNumber === '')) {
+            return 0.0;
+        }
+        $where = $accountId !== null ? 'account_id = ?' : 'account_id IS NULL AND customer_number = ?';
+
+        return round((float) $this->em->getConnection()->fetchOne(
+            "SELECT COALESCE(SUM(amount), 0) FROM fres_ledger_entry WHERE clientid = ? AND {$where} AND mode = 'echt' AND cancelled_at IS NULL",
+            [$cid, $accountId ?? $customerNumber]), 2);
+    }
+
     /** Bucht eine gerade abgeschlossene Rechnung aufs Kundenkonto (−Brutto, Modus der Rechnung). Teil der Abschluss-Transaktion. */
     public function bookInvoice(Invoice $inv, string $user): void
     {

@@ -101,6 +101,9 @@ final class InvoiceCloser
             }
             $today  = new \DateTimeImmutable('today');
             $number = $this->numbers->next($cid, $mode, $today, $s->getNumberFormat() ?: '{yy}{nnnn}');
+            // Kontostand alt/neu wie im Altsystem (Probe: Stand der echten Buchungen, die Probe-Rechnung zählt nicht mit)
+            $before = $this->ledger->balanceOf($cid, $inv->getAccountId(), $inv->getAccountId() ? null : $inv->getLegacyCustomerNumber());
+            $inv->setBalances(number_format($before, 2, '.', ''), number_format($before - (float) $inv->getGrossTotal(), 2, '.', ''));
             $inv->close($number, $today, $today->modify('+' . max(0, $s->getPaymentTermsDays()) . ' days'), $user);
             $inv->touchBy($user);
             $this->ledger->bookInvoice($inv, $user); // Kundenkonto: −Brutto (Probe zählt nicht)
@@ -191,6 +194,11 @@ final class InvoiceCloser
         }
         if ($row['status'] === Invoice::STATUS_DRAFT) {
             $row['invoice_date'] = (new \DateTimeImmutable('today'))->format('Y-m-d');
+            // Kontostand alt/neu, wie er beim Abschließen heute gedruckt würde
+            $before = $this->ledger->balanceOf($cid, $row['account_id'] !== null ? (int) $row['account_id'] : null,
+                $row['account_id'] !== null ? null : $row['legacy_customer_number']);
+            $row['balance_before'] = number_format($before, 2, '.', '');
+            $row['balance_after']  = number_format($before - (float) $row['gross_total'], 2, '.', '');
         }
         $lines = $conn->fetchAllAssociative('SELECT * FROM fres_invoice_line WHERE invoice_id = ? ORDER BY position, id', [$id]);
 

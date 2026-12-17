@@ -113,6 +113,13 @@ class Invoice
     #[ORM\Column(name: 'gross_total', type: 'decimal', precision: 12, scale: 2)]
     private string $grossTotal = '0.00';
 
+    /** Kontostand vor und nach diesem Beleg (beim Abschließen aus dem Kundenkonto, gedruckt wie im Altsystem). */
+    #[ORM\Column(name: 'balance_before', type: 'decimal', precision: 12, scale: 2, nullable: true)]
+    private ?string $balanceBefore = null;
+
+    #[ORM\Column(name: 'balance_after', type: 'decimal', precision: 12, scale: 2, nullable: true)]
+    private ?string $balanceAfter = null;
+
     #[ORM\Column(name: 'cancels_number', type: 'string', length: 20, nullable: true)]
     private ?string $cancelsNumber = null;
 
@@ -197,6 +204,13 @@ class Invoice
     public function getClosedAt(): ?\DateTimeImmutable { return $this->closedAt; }
     /** Liefert, wer abgeschlossen hat. */
     public function getClosedBy(): ?string { return $this->closedBy; }
+
+    /** Liefert den Kontostand vor dem Beleg. */
+    public function getBalanceBefore(): ?string { return $this->balanceBefore; }
+    /** Liefert den Kontostand nach dem Beleg. */
+    public function getBalanceAfter(): ?string { return $this->balanceAfter; }
+    /** Setzt Kontostand alt/neu (nur im Entwurf, d. h. beim Abschließen vor close()). */
+    public function setBalances(?string $before, ?string $after): static { $this->assertDraft(); $this->balanceBefore = $before; $this->balanceAfter = $after; return $this; }
 
     /** Liefert, wann der Entwurf als kontrolliert markiert wurde (null = nicht kontrolliert). */
     public function getCheckedAt(): ?\DateTimeImmutable { return $this->checkedAt; }

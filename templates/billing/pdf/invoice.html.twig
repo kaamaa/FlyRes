@@ -30,6 +30,8 @@
   table.sum tr.first td { padding-top: 4mm; }
   .big { font-size: 12pt !important; font-weight: bold; }
   .info { font-size: 9pt; line-height: 1.15; margin-top: 1mm; page-break-inside: avoid; }
+  .bal { border: 0.25mm solid #000; border-bottom: 0; background: #dedede; width: 59.5mm; padding: 0 0.5mm 0 0; text-align: right; font-size: 9pt; line-height: 1.0; margin-top: 1.5mm; page-break-inside: avoid; }
+  .bal + .foot { margin-top: 0; }
   .foot { border: 0.25mm solid #000; min-height: 8mm; width: 155.3mm; padding: 1mm; font-size: 9pt; margin-top: 1.5mm; page-break-inside: avoid; }
   .sender { position: absolute; left: -4.9mm; top: 9mm; font-size: 7pt; font-weight: bold; }
   .pfoot { position: fixed; bottom: -30mm; left: -12mm; width: 180mm; font-size: 7pt; border-top: 0.2mm solid #000; padding-top: 1mm; }
@@ -99,6 +101,9 @@
     {% if s.bankName or s.iban %}Bank: {{ s.bankName }}{% if s.iban %}, IBAN: {{ s.iban|split('')|batch(4)|map(b => b|join)|join(' ') }}{% endif %}{% if s.bic %}, BIC: {{ s.bic }}{% endif %}<br>{% endif %}
     {% if s.taxNumber %}Steuernummer: {{ s.taxNumber }}{% endif %}{% if s.taxNumber and s.vatId %} / {% endif %}{% if s.vatId %}USt-IdNr.: {{ s.vatId }}{% endif %}
   </div>
+  {% if inv.balance_before is defined and inv.balance_before is not null %}
+  <div class="bal">Kontostand alt: {{ inv.balance_before|number_format(2, ',', '') }}<br>Kontostand neu: {{ inv.balance_after|number_format(2, ',', '') }}</div>
+  {% endif %}
   <div class="foot">{{ (inv.footer_text ?? s.footerText ?? '')|nl2br }}</div>
 </body>
 </html>

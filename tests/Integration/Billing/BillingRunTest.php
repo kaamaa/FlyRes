@@ -340,6 +340,69 @@ final class BillingRunTest extends DatabaseTestCase
         self::assertStringContainsString('-181,48', $this->content());
     }
 
+    /**
+     * Phase D: „Mein Konto" erst nach Freigabe (Admin vorher als Vorschau), zeigt noch nicht Abgerechnetes und Reservierungen
+     * ohne Flug; nach dem echten Abschluss Kontostand alt/neu am Beleg, Rechnung als PDF nur für den eigenen Kunden.
+     */
+    public function testCustomerAccountAndBalancesOnInvoice(): void
+    {
+        $conn = $this->em->getConnection();
+        $cid = $this->tenant->getId();
+        // Gestern reserviert, Flug noch nicht eingetragen
+        $y = new \DateTimeImmutable('yesterday');
+        $conn->insert('FRes_booking', ['clientid' => $cid, 'aircraftID' => $this->plane->getId(), 'itemstart' => $y->format('Y-m-d 10:00:00'),
+            'itemstop' => $y->format('Y-m-d 11:00:00'), 'status' => '0', 'createdDate' => '2026-11-01 08:00:00',
+            'owner_user_id' => $this->pilot->getId(), 'createdByUserID' => $this->pilot->getId()]);
+
+        // Noch nicht freigegeben: Kunde sieht nichts, Admin bekommt die Vorschau
+        $this->loginAs($this->pilot);
+        self::assertSame(404, $this->get('/web/mein-konto'));
+        $this->get('/web/meine-daten');
+        self::assertStringNotContainsString('Mein Konto', $this->content());
+        $this->loginAs($this->admin);
+        self::assertSame(200, $this->get('/web/mein-konto'));
+        self::assertStringContainsString('Vorschau', $this->content());
+
+        // Freigegeben über die Einstellungen
+        $conn->executeStatement('UPDATE fres_client_billing SET customer_portal = 1 WHERE clientid = ?', [$cid]);
+        $this->loginAs($this->pilot);
+        self::assertSame(200, $this->get('/web/mein-konto'));
+        $c = $this->content();
+        self::assertStringNotContainsString('Vorschau', $c);
+        self::assertStringContainsString('172,55 €', $c, 'geprüfter Flug mit Kosten (brutto)');
+        self::assertStringContainsString('-172,55 €', $c, 'danach voraussichtlich');
+        self::assertStringContainsString('der Flug ist noch nicht eingetragen', $c);
+        self::assertStringContainsString('ohne die Reservierungen', $c);
+
+        // Echt abschließen: Kontostand alt 0,00 / neu −172,55 am Beleg und im Konto
+        $this->loginAs($this->admin);
+        $this->completeSettings();
+        $conn->executeStatement("UPDATE fres_client_billing SET invoice_mode = 'echt' WHERE clientid = ?", [$cid]);
+        $conn->executeStatement('UPDATE fres_account_billing SET street = ?, zip = ?, city = ? WHERE account_id = ?', ['Hauptstr. 1', '67547', 'Worms', $this->pilot->getId()]);
+        $this->post('/web/abrechnung/lauf/anlegen', ['stichtag' => '2026-11-30', 'konten' => [$this->pilot->getId()]]);
+        $id = (int) $conn->fetchOne("SELECT id FROM fres_invoice WHERE source = 'flyres'");
+        $this->post('/web/abrechnung/entwurf/' . $id . '/kontrolle', ['kontrolliert' => '1']);
+        $this->post('/web/abrechnung/entwurf/' . $id . '/abschliessen');
+        $inv = $conn->fetchAssociative('SELECT number, status, balance_before, balance_after FROM fres_invoice WHERE id = ?', [$id]);
+        self::assertSame(['abgeschlossen', '0.00', '-172.55'], [$inv['status'], $inv['balance_before'], $inv['balance_after']]);
+
+        $this->loginAs($this->pilot);
+        $this->get('/web/mein-konto');
+        $c = $this->content();
+        self::assertStringContainsString('Rechnung ' . $inv['number'], $c);
+        self::assertStringContainsString('offen – bitte überweisen', $c);
+        self::assertStringContainsString('0 Flüge', $c, 'abgerechneter Flug ist nicht mehr offen');
+        self::assertSame(200, $this->get('/web/mein-konto/rechnung/' . $id));
+        self::assertSame('application/pdf', $this->client->getResponse()->headers->get('Content-Type'));
+
+        // Anderer Kunde: fremde Rechnung gibt es für ihn nicht, sein Konto ist leer
+        $this->loginAs($this->createUser($this->tenant, 'pilot2'));
+        self::assertSame(404, $this->get('/web/mein-konto/rechnung/' . $id));
+        $this->get('/web/mein-konto');
+        self::assertStringNotContainsString($inv['number'], $this->content());
+        self::assertStringContainsString('Noch keine Rechnungen', $this->content());
+    }
+
     /** Briefpapier: falsches Format abgelehnt, A4-Bild gespeichert, angezeigt und entfernt. */
     public function testLetterhead(): void
     {

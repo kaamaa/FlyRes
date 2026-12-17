@@ -73,6 +73,15 @@ modern_licence_delete:
     controller: App\Controller\ModernPreviewController::licenceDelete
     methods: POST
 
+modern_myaccount:
+    path: /web/mein-konto
+    controller: App\Controller\MyAccountController::index
+    methods: GET
+modern_myaccount_invoice:
+    path: /web/mein-konto/rechnung/{id}
+    controller: App\Controller\MyAccountController::invoicePdf
+    methods: GET
+    requirements: { id: '\d+' }
 modern_mydata:
     path: /web/meine-daten
     controller: App\Controller\ModernPreviewController::mydata

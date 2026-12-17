@@ -54,10 +54,22 @@ SQL: `sql/2026-12-kundenkonto.sql` (Tabelle `fres_ledger_entry`). Code: `src/Bil
 - Abgleich je Kunde auf den Cent; Übersicht Kontostände (Guthaben/offen, filter- und sortierbar), Kontoauszug,
   Zahlung erfassen.
 
-## Phase D – Kundensicht
+## Phase D – Kundensicht (lokal umgesetzt 2026-12-17)
 
-„Mein Konto" (Web + iPhone-App): Kontostand, voller Kontoauszug, Rechnungen (PDF), „noch nicht abgerechnet
-(voraussichtlich)". Auf der Rechnung Kontostand vorher/nachher, „durch Guthaben gedeckt" bzw. Zahlbetrag.
+SQL: `sql/2026-12-kundensicht.sql`. Code: `src/Billing/CustomerAccount.php`, `MyAccountController`, Seite `/web/mein-konto`.
+
+- **Nur im Web**, nicht in der iPhone-App (Entscheidung Martin: die App ist nur für Reservierungen).
+- „Mein Konto": Kontostand, noch nicht abgerechnete Flüge (erfasst/geprüft) mit Kosten nach aktuellen Preisen,
+  „danach voraussichtlich", eigene Rechnungen als PDF, Kontoauszug mit laufendem Kontostand. Nur echte, gültige Daten –
+  nie Probe-Buchungen oder Probe-Rechnungen.
+- Reservierungen ohne eingetragenen Flug (ab Vormonat, höchstens 12 Std.) nur als Liste **ohne Betrag**: geflogen wird
+  im Schnitt nur die Hälfte der reservierten Zeit (Prod 2026: 71 von 141 Min.), Mehrtagesreservierungen verzerren zusätzlich.
+- Freigabe über den Schalter „Kundensicht" in den Einstellungen; vorher sehen System-Admins ihr eigenes Konto als Vorschau.
+- Rechnung: „Kontostand alt / neu" wie im Altsystem (graue Box über dem Fußtext; Altsystem druckt sie auf allen
+  Rechnungen). Wird beim Abschließen aus dem Kundenkonto festgehalten (`fres_invoice.balance_before/_after`),
+  in der Entwurfsvorschau mit dem heutigen Stand. Im Probebetrieb zählt nur der echte Stand.
+- Rechnungserstellung und -verbuchung sind nicht an den Monatslauf gebunden: jede Rechnung wird beim Abschließen
+  einzeln gebucht. Freie Einzelrechnung (Werkstatt, Individuelles) kommt als Nächstes (aus Phase B vorgezogen).
 
 ## Phase B – Werft und Shop
 

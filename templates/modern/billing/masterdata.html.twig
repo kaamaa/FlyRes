@@ -81,6 +81,11 @@
             <input type="checkbox" name="enabled" value="1" {{ (p ? p.enabled|default(false) : s.enabled) ? 'checked' : '' }}>
             <span>Abrechnung eingeschaltet. Nur System-Admins sehen die Abrechnungsfunktionen.</span>
           </label>
+          <label class="fr-check" style="margin-top:8px;">
+            <input type="checkbox" name="customer_portal" value="1" {{ (p ? p.customer_portal|default(false) : s.customerPortal) ? 'checked' : '' }}>
+            <span>Kundensicht „Mein Konto“ für alle Nutzer einschalten (Kontostand, Kontoauszug, eigene Rechnungen, noch nicht Abgerechnetes).
+              Solange sie aus ist, sehen nur System-Admins ihr eigenes Konto als Vorschau.</span>
+          </label>
           <div class="fr-f3" style="margin-top:13px;">
             <div class="fr-frow"><label>Zahlungsziel (Tage)</label><div class="fr-ctrl"><input type="number" name="payment_terms_days" min="0" max="365" value="{{ p.payment_terms_days ?? s.paymentTermsDays }}"></div></div>
             <div class="fr-frow"><label>Standard-MwSt (%)</label><div class="fr-ctrl"><input type="text" name="default_vat_rate" value="{{ p.default_vat_rate ?? s.defaultVatRate|number_format(2, ',', '') }}"></div></div>

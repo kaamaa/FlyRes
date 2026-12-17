@@ -1,0 +1,108 @@
+{# „Mein Konto" für Kunden: Kontostand, noch nicht abgerechnet (voraussichtlich), Rechnungen (PDF) und Kontoauszug. #}
+{% extends 'modern/layout.html.twig' %}
+{% import 'modern/_pagehead.html.twig' as ph %}
+{% import 'modern/_icons.html.twig' as icon %}
+
+{% block title %}Mein Konto – FlyRes{% endblock %}
+{% block pagehead %}{% endblock %}
+
+{% macro eur(v) %}{{ v|number_format(2, ',', '.') }} €{% endmacro %}
+
+{% block content %}
+  {% import _self as m %}
+  {{ ph.tabs([{label: 'Mein Konto', icon: 'euro', active: true, href: path('modern_myaccount')}]) }}
+
+  <style>
+    .ma-plus{color:#17733f;} .ma-minus{color:#b42323;} .ma-mut{color:var(--fr-mut);}
+    .ma-cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:12px;margin:0 0 18px;}
+    .ma-card{border:1px solid var(--fr-line);border-radius:10px;padding:12px 14px;}
+    .ma-card span{display:block;font-size:12px;font-weight:700;color:var(--fr-mut);text-transform:uppercase;letter-spacing:.03em;}
+    .ma-card b{display:block;font-size:24px;margin:4px 0 2px;}
+    .ma-card small{color:var(--fr-mut);}
+    .ma-sec{font-weight:700;margin:20px 0 8px;font-size:15px;}
+    .fr-dtable td.num,.fr-dtable th.num{text-align:right;white-space:nowrap;}
+  </style>
+
+  <div class="fr-panel">
+    <div class="fr-pbody">
+      {% if not released %}
+        <div class="fr-msg" style="margin:0 0 14px;"><b>Vorschau.</b> Deine Kunden sehen „Mein Konto“ erst, wenn du die Kundensicht unter
+          Abrechnung → Stammdaten → Einstellungen einschaltest. Hier siehst du dein eigenes Konto so, wie es ein Kunde sehen würde.</div>
+      {% endif %}
+
+      <div class="ma-cards">
+        <div class="ma-card"><span>Kontostand</span>
+          <b class="{{ a.balance > 0.005 ? 'ma-plus' : (a.balance < -0.005 ? 'ma-minus' : '') }}">{{ m.eur(a.balance) }}</b>
+          <small>{{ a.balance > 0.005 ? 'Guthaben' : (a.balance < -0.005 ? 'offen – bitte überweisen' : 'ausgeglichen') }}</small></div>
+        <div class="ma-card"><span>Noch nicht abgerechnet</span>
+          <b>{{ m.eur(a.flightsSum) }}</b>
+          <small>{{ a.flights|length }} {{ a.flights|length == 1 ? 'Flug' : 'Flüge' }}, voraussichtlich, kommt mit der nächsten Rechnung</small></div>
+        <div class="ma-card"><span>Danach voraussichtlich</span>
+          <b class="{{ a.expected > 0.005 ? 'ma-plus' : (a.expected < -0.005 ? 'ma-minus' : '') }}">{{ m.eur(a.expected) }}</b>
+          <small>Kontostand nach der nächsten Rechnung{% if a.bookings %}, ohne die Reservierungen{% endif %}</small></div>
+      </div>
+
+      {% if a.flights or a.bookings %}
+        <div class="ma-sec">Noch nicht abgerechnet</div>
+        <div style="overflow-x:auto;">
+        <table class="fr-dtable">
+          <thead><tr><th>Datum</th><th>Flugzeug</th><th>Strecke</th><th class="num">Minuten</th><th class="num">voraussichtlich</th></tr></thead>
+          <tbody>
+          {% for f in a.flights %}
+            <tr><td>{{ f.date|date('d.m.Y') }}</td><td>{{ f.aircraft }}</td><td>{{ f.route }}</td><td class="num">{{ f.minutes }}</td>
+              <td class="num">{{ m.eur(f.gross) }}{% if f.incomplete %} <span class="ma-mut" title="Ein Preis fehlt noch – der Betrag kann höher werden.">*</span>{% endif %}</td></tr>
+          {% endfor %}
+          {% for b in a.bookings %}
+            <tr><td>{{ b.start|date('d.m.Y') }}</td><td>{{ b.aircraft }}</td><td class="ma-mut" colspan="3">Reservierung – der Flug ist noch nicht eingetragen, die Kosten kommen noch dazu</td></tr>
+          {% endfor %}
+          </tbody>
+        </table>
+        </div>
+        <p class="ma-mut" style="margin:6px 0 0;">Die Beträge sind eine Schätzung nach den aktuellen Preisen – maßgeblich ist immer die Rechnung.
+          Reservierungen ohne eingetragenen Flug sind darin noch nicht enthalten.</p>
+      {% endif %}
+
+      <div class="ma-sec">Rechnungen</div>
+      {% if a.invoices %}
+        <div style="overflow-x:auto;">
+        <table class="fr-dtable">
+          <thead><tr><th>Datum</th><th>Beleg</th><th class="num">Betrag</th><th></th></tr></thead>
+          <tbody>
+          {% for i in a.invoices|slice(0, 24) %}
+            <tr><td>{{ i.invoice_date|date('d.m.Y') }}</td><td>{{ types[i.doc_type]|default('Beleg') }} {{ i.number }}</td><td class="num">{{ m.eur(i.gross_total) }}</td>
+              <td>{% if i.pdf_path %}<a href="{{ path('modern_myaccount_invoice', {id: i.id}) }}" target="_blank" rel="noopener">{{ icon.ic('file') }} PDF</a>{% endif %}</td></tr>
+          {% endfor %}
+          </tbody>
+        </table>
+        </div>
+        {% if a.invoices|length > 24 %}<p class="ma-mut">Ältere Rechnungen bekommst du gern im Büro.</p>{% endif %}
+      {% else %}
+        <p class="ma-mut">Noch keine Rechnungen.</p>
+      {% endif %}
+
+      <div class="ma-sec">Kontoauszug</div>
+      {% if a.entries %}
+        <div style="overflow-x:auto;">
+        <table class="fr-dtable">
+          <thead><tr><th>Datum</th><th>Vorgang</th><th>Beleg</th><th class="num">Betrag</th><th class="num">Kontostand</th></tr></thead>
+          <tbody>
+          {% for e in a.entries|slice(0, 100) %}
+            <tr><td>{{ e.entry_date|date('d.m.Y') }}</td>
+              <td>{{ {rechnung: 'Rechnung', zahlung: 'Zahlung', vortrag: 'Übertrag', korrektur: 'Korrektur'}[e.kind]|default(e.kind) }}{% if e.method %} · {{ {ueberweisung: 'Überweisung', bar: 'bar', lastschrift: 'Lastschrift', karte: 'Karte', sonstige: 'sonstige'}[e.method]|default(e.method) }}{% endif %}
+                {% if e.text %}<br><span class="ma-mut">{{ e.text }}</span>{% endif %}</td>
+              <td>{{ e.reference }}</td>
+              <td class="num {{ e.amount > 0 ? 'ma-plus' : 'ma-minus' }}">{{ m.eur(e.amount) }}</td>
+              <td class="num">{{ m.eur(e.saldo) }}</td></tr>
+          {% endfor %}
+          </tbody>
+        </table>
+        </div>
+        {% if a.entries|length > 100 %}<p class="ma-mut">Gezeigt werden die letzten 100 Buchungen.</p>{% endif %}
+      {% else %}
+        <p class="ma-mut">Auf deinem Konto gibt es noch keine Buchungen.</p>
+      {% endif %}
+
+      <p class="ma-mut" style="margin-top:18px;">Fragen zu deinem Konto? Melde dich gern im Büro – wir helfen dir weiter.</p>
+    </div>
+  </div>
+{% endblock %}

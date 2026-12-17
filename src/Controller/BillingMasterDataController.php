@@ -81,6 +81,7 @@ final class BillingMasterDataController extends AbstractController
 
         $values = [
             'enabled'      => $in->flag('enabled'),
+            'portal'       => $in->flag('customer_portal'),
             'senderName'   => $in->text('sender_name', 'Der Name des Absenders', 120),
             'senderStreet' => $in->text('sender_street', 'Die Straße', 100),
             'senderZip'    => $in->text('sender_zip', 'Die PLZ', 10),
@@ -128,11 +129,11 @@ final class BillingMasterDataController extends AbstractController
           ->setBankName($values['bankName'])->setIban($values['iban'])->setBic($values['bic'])
           ->setPaymentTermsDays($values['terms'])->setNumberFormat($values['format'])
           ->setDefaultVatRate($values['vat'])->setFooterText($values['footer'])->setNoiseClasses($values['noise'])
-          ->setTestMail($values['testMail'])->touchBy($this->username());
+          ->setTestMail($values['testMail'])->setCustomerPortal($values['portal'])->touchBy($this->username());
         $this->em->persist($s);
         $this->em->flush();
         $this->voter->reset();
-        $this->audit->log('billing.settings.save', ['enabled' => $values['enabled'], 'was_enabled' => $wasEnabled]);
+        $this->audit->log('billing.settings.save', ['enabled' => $values['enabled'], 'was_enabled' => $wasEnabled, 'customer_portal' => $values['portal']]);
 
         $this->addFlash('billing', $values['enabled'] && !$wasEnabled
             ? 'Die Abrechnung ist jetzt eingeschaltet. Die weiteren Reiter sind freigegeben.'
