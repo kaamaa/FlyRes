@@ -52,15 +52,74 @@ final class Ledger
                 continue;
             }
             [$name, $number] = $names[$key] ?? [$r['knr'] === null || $r['knr'] === '' ? 'ohne Kundennummer' : 'Altkunde ' . $r['knr'], $r['knr']];
-            if ($search !== '' && !str_contains(mb_strtolower($name . ' ' . $number), mb_strtolower($search))) {
+            if (!self::matches($name . ' ' . $number, $search)) {
                 continue;
             }
             $out[] = ['key' => $key, 'name' => $name, 'number' => $number, 'balance' => $b, 'lastPayment' => $r['last_payment'],
                 'lastInvoice' => $r['last_invoice'], 'probe' => (int) $r['probe']];
         }
-        usort($out, static fn ($a, $b) => strcoll($a['name'], $b['name']));
+        return self::sorted($out, 'name', 'asc');
+    }
 
-        return $out;
+    /** Sortierungen der Kontenübersicht (Spaltenkopf => Feld). */
+    public const SORTS = ['name' => 'name', 'nummer' => 'number', 'betrag' => 'balance', 'zahlung' => 'lastPayment', 'rechnung' => 'lastInvoice'];
+
+    /**
+     * Sortiert die Kontenliste: Namen nach deutschem Alphabet (Umlaute richtig einsortiert), Kundennummern natürlich
+     * (2 vor 10), Beträge und Daten der Größe nach; leere Werte immer ans Ende, bei Gleichstand nach Name.
+     * @param list<array> $rows
+     */
+    public static function sorted(array $rows, string $sort, string $dir): array
+    {
+        $field = self::SORTS[$sort] ?? 'name';
+        $coll = class_exists(\Collator::class) ? new \Collator('de_DE') : null;
+        $byName = static fn ($a, $b) => $coll ? $coll->compare($a['name'], $b['name']) : strcmp(self::fold($a['name']), self::fold($b['name']));
+        usort($rows, static function ($a, $b) use ($field, $dir, $byName) {
+            $x = $a[$field];
+            $y = $b[$field];
+            if (($x === null || $x === '') !== ($y === null || $y === '')) {
+                return ($x === null || $x === '') ? 1 : -1;   // leere immer unten
+            }
+            $c = match ($field) {
+                'name'    => $byName($a, $b),
+                'number'  => strnatcmp((string) $x, (string) $y),
+                'balance' => $x <=> $y,
+                default   => strcmp((string) $x, (string) $y),
+            };
+            $c = $dir === 'desc' ? -$c : $c;
+
+            return $c !== 0 ? $c : $byName($a, $b);
+        });
+
+        return $rows;
+    }
+
+    /**
+     * Suche: jedes Wort muss vorkommen, Reihenfolge egal („Martin Bäuerle" findet „Bäuerle, Martin"),
+     * Groß-/Kleinschreibung und Umlaute egal (ä = ae = a, ß = ss).
+     */
+    public static function matches(string $haystack, string $search): bool
+    {
+        $hay = self::fold($haystack);
+        foreach (preg_split('/\s+/', self::fold($search), -1, PREG_SPLIT_NO_EMPTY) as $word) {
+            if (!str_contains($hay, $word)) {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    /** Vergleichsform: klein, Umlaute und Akzente aufgelöst (ä/ae → a, ß → ss), Satzzeichen als Leerzeichen. */
+    public static function fold(string $s): string
+    {
+        $s = strtr(mb_strtolower($s), ['ä' => 'a', 'ö' => 'o', 'ü' => 'u', 'ß' => 'ss']);
+        if (class_exists(\Normalizer::class)) {
+            $s = preg_replace('/\p{Mn}+/u', '', \Normalizer::normalize($s, \Normalizer::FORM_D));
+        }
+        $s = str_replace(['ae', 'oe', 'ue'], ['a', 'o', 'u'], $s);
+
+        return trim(preg_replace('/[^a-z0-9]+/', ' ', $s));
     }
 
     /**

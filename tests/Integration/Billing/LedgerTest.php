@@ -102,6 +102,28 @@ final class LedgerTest extends DatabaseTestCase
         self::assertStringNotContainsString('Flieger', $this->content());
         self::assertSame(200, $this->get('/web/abrechnung/konten/k999'));
         self::assertStringContainsString('Altkunde ohne FlyRes-Konto', $this->content());
+
+        // Suche wortweise, Reihenfolge und Umlaute egal
+        $this->get('/web/abrechnung/konten?q=' . rawurlencode('Paula Flieger'));
+        self::assertStringContainsString('Flieger, Paula', $this->content());
+        $this->get('/web/abrechnung/konten?q=' . rawurlencode('flïeger päula'));
+        self::assertStringContainsString('Flieger, Paula', $this->content());
+        $this->get('/web/abrechnung/konten?q=' . rawurlencode('Paula Müller'));
+        self::assertStringNotContainsString('Flieger, Paula', $this->content());
+
+        // Sortieren per Spaltenkopf: Kontostand aufsteigend = offen zuerst, absteigend = Guthaben zuerst
+        $this->get('/web/abrechnung/konten?sort=betrag&dir=asc');
+        $c = $this->content();
+        self::assertLessThan(strpos($c, 'Flieger, Paula'), strpos($c, 'Alter Kunde'));
+        $this->get('/web/abrechnung/konten?sort=betrag&dir=desc');
+        $c = $this->content();
+        self::assertLessThan(strpos($c, 'Alter Kunde'), strpos($c, 'Flieger, Paula'));
+
+        // Filter und Sortierung gehen mit zum Kontoauszug und wieder zurück
+        $this->get('/web/abrechnung/konten?filter=offen&q=alter&sort=betrag&dir=desc');
+        self::assertStringContainsString('/web/abrechnung/konten/k999?filter=offen&amp;q=alter&amp;sort=betrag&amp;dir=desc', $this->content());
+        $this->get('/web/abrechnung/konten/k999?filter=offen&q=alter&sort=betrag&dir=desc');
+        self::assertStringContainsString('href="/web/abrechnung/konten?filter=offen&amp;q=alter&amp;sort=betrag&amp;dir=desc"', $this->content());
     }
 
     /** Kontoauszug, Zahlung im Probebetrieb (zählt nicht) und im Echtbetrieb (zählt), Storno mit Grund, Fehler. */
@@ -137,7 +159,8 @@ final class LedgerTest extends DatabaseTestCase
 
         // Echtbetrieb: zählt; Storno ohne Grund geht nicht, mit Grund schon
         $conn->executeStatement("UPDATE fres_client_billing SET invoice_mode = 'echt' WHERE clientid = ?", [$this->tenant->getId()]);
-        $this->post('/web/abrechnung/konten/' . $acc . '/zahlung', ['datum' => '2026-12-01', 'betrag' => '29', 'art' => 'ueberweisung']);
+        $this->post('/web/abrechnung/konten/' . $acc . '/zahlung?filter=guthaben&q=paula', ['datum' => '2026-12-01', 'betrag' => '29', 'art' => 'ueberweisung']);
+        self::assertSame('/web/abrechnung/konten/' . $acc . '?filter=guthaben&q=paula', $this->client->getResponse()->headers->get('Location'), 'Auswahl bleibt nach der Zahlung erhalten');
         $this->get('/web/abrechnung/konten/' . $acc);
         self::assertStringContainsString('200,00 €', $this->content());
         $id = (int) $conn->fetchOne("SELECT id FROM fres_ledger_entry WHERE source = 'flyres'");

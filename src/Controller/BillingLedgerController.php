@@ -24,31 +24,51 @@ final class BillingLedgerController extends AbstractController
     ) {
     }
 
-    /** Kontenübersicht mit Filter (Guthaben/offen/alle) und Suche, Summen oben. */
+    /** Parameter der Kontenübersicht, die beim Kontoauszug mitgeführt werden (zurück zur gleichen Auswahl). */
+    private const LIST_KEYS = ['filter', 'q', 'sort', 'dir'];
+
+    /** Kontenübersicht mit Filter (Guthaben/offen/alle), Suche und Sortierung per Spaltenkopf, Summen oben. */
     public function index(Request $request): Response
     {
         $this->denyAccessUnlessGranted(BillingVoter::BILLING);
         $filter = (string) $request->query->get('filter', '');
         $filter = array_key_exists($filter, Ledger::FILTERS) ? $filter : '';
         $q = mb_substr(trim((string) $request->query->get('q', '')), 0, 60);
-        $sort = $request->query->get('sort') === 'betrag' ? 'betrag' : 'name';
-        $rows = $this->ledger->balances($this->clientid(), $filter, $q);
-        if ($sort === 'betrag') {
-            usort($rows, static fn ($a, $b) => $a['balance'] <=> $b['balance']);
-        }
+        $sort = (string) $request->query->get('sort', 'name');
+        $sort = isset(Ledger::SORTS[$sort]) ? $sort : 'name';
+        $dir = $request->query->get('dir') === 'desc' ? 'desc' : 'asc';
+        $rows = Ledger::sorted($this->ledger->balances($this->clientid(), $filter, $q), $sort, $dir);
         $credit = array_filter($rows, static fn ($r) => $r['balance'] > 0.005);
         $open = array_filter($rows, static fn ($r) => $r['balance'] < -0.005);
 
         return $this->render('modern/billing/ledger.html.twig', [
-            'rows' => $rows, 'filter' => $filter, 'filters' => Ledger::FILTERS, 'q' => $q, 'sort' => $sort,
+            'rows' => $rows, 'filter' => $filter, 'filters' => Ledger::FILTERS, 'q' => $q, 'sort' => $sort, 'dir' => $dir,
+            'listQuery' => self::listQuery($request),
             'credit' => [count($credit), array_sum(array_column($credit, 'balance'))],
             'open' => [count($open), array_sum(array_column($open, 'balance'))],
             'probe' => $this->settings()?->isProbe() ?? true,
         ]);
     }
 
+    /**
+     * Nur die erlaubten Listen-Parameter als einfache Werte – sie hängen an den Links zum Kontoauszug und zurück.
+     * @return array<string, string>
+     */
+    private static function listQuery(Request $request): array
+    {
+        $out = [];
+        foreach (self::LIST_KEYS as $k) {
+            $v = $request->query->all()[$k] ?? null;
+            if (is_scalar($v) && (string) $v !== '') {
+                $out[$k] = mb_substr((string) $v, 0, 60);
+            }
+        }
+
+        return $out;
+    }
+
     /** Kontoauszug eines Kunden mit Formular „Zahlung erfassen". */
-    public function show(string $konto): Response
+    public function show(string $konto, Request $request): Response
     {
         $this->denyAccessUnlessGranted(BillingVoter::BILLING);
         $st = $this->ledger->statement($this->clientid(), $konto);
@@ -58,7 +78,7 @@ final class BillingLedgerController extends AbstractController
 
         return $this->render('modern/billing/ledger_account.html.twig', [
             'st' => $st, 'methods' => LedgerEntry::METHODS, 'probe' => $this->settings()?->isProbe() ?? true,
-            'today' => (new \DateTimeImmutable('today'))->format('Y-m-d'),
+            'today' => (new \DateTimeImmutable('today'))->format('Y-m-d'), 'listQuery' => self::listQuery($request),
         ]);
     }
 
@@ -75,7 +95,7 @@ final class BillingLedgerController extends AbstractController
                 ? 'Zahlung erfasst – Probebetrieb: Sie wird angezeigt, zählt aber nicht zum Kontostand.' : 'Zahlung erfasst.');
         }
 
-        return $this->redirectToRoute('modern_ledger_show', ['konto' => $konto]);
+        return $this->redirectToRoute('modern_ledger_show', ['konto' => $konto] + self::listQuery($request));
     }
 
     /** Storniert eine in FlyRes erfasste Zahlung (Grund Pflicht). */
@@ -85,7 +105,7 @@ final class BillingLedgerController extends AbstractController
         $ok = $this->ledger->cancelPayment($this->clientid(), $id, mb_substr((string) $request->request->get('grund', ''), 0, 255), $this->getUser()->getUserIdentifier());
         $this->addFlash($ok ? 'billing' : 'billing_error', $ok ? 'Zahlung storniert.' : 'Stornieren ging nicht – bitte einen Grund angeben (nur in FlyRes erfasste Zahlungen).');
 
-        return $this->redirectToRoute('modern_ledger_show', ['konto' => $konto]);
+        return $this->redirectToRoute('modern_ledger_show', ['konto' => $konto] + self::listQuery($request));
     }
 
     /** Liefert die Abrechnungs-Einstellungen des Mandanten. */

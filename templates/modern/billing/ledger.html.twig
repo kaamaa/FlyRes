@@ -2,6 +2,15 @@
 {% extends 'modern/layout.html.twig' %}
 {% import 'modern/_pagehead.html.twig' as ph %}
 {% import 'modern/_icons.html.twig' as icon %}
+{% import _self as t %}
+
+{# Spaltenkopf mit Sortier-Link; Kontostand zuerst absteigend nicht nötig – offen (negativ) steht aufsteigend oben. #}
+{% macro th(key, label, sort, dir, listQuery, cls) %}
+  {%- set next = sort == key ? (dir == 'asc' ? 'desc' : 'asc') : (key in ['zahlung', 'rechnung'] ? 'desc' : 'asc') -%}
+  <th class="{{ cls }}" {% if sort == key %}aria-sort="{{ dir == 'asc' ? 'ascending' : 'descending' }}"{% endif %}>
+    <a class="lg-sort {{ sort == key ? 'on' : '' }}" href="{{ path('modern_ledger', listQuery|merge({sort: key, dir: next})) }}" title="Nach {{ label }} sortieren">{{ label }}{% if sort == key %} {{ dir == 'asc' ? '▲' : '▼' }}{% endif %}</a>
+  </th>
+{%- endmacro %}
 
 {% block title %}Konten – FlyRes{% endblock %}
 {% block pagehead %}{% endblock %}
@@ -15,6 +24,7 @@
     .lg-mut{color:var(--fr-mut);}
     .lg-sum{display:flex;gap:28px;flex-wrap:wrap;margin:0 0 14px;}
     .lg-sum div b{font-size:18px;display:block;}
+    .lg-sort{color:inherit;text-decoration:none;} .lg-sort:hover{text-decoration:underline;} .lg-sort.on{color:var(--fr-blue,#155189);}
     .lg-pill{display:inline-block;font-size:11px;font-weight:700;border-radius:20px;padding:2px 8px;background:#fff0c7;color:#7a5d00;}
   </style>
 
@@ -25,13 +35,9 @@
           {% for k, l in filters %}<option value="{{ k }}" {{ filter == k ? 'selected' : '' }}>{{ l }}</option>{% endfor %}
         </select>
       </label>
-      <label class="fr-fl">Sortierung
-        <select name="sort" onchange="this.form.submit()">
-          <option value="name" {{ sort == 'name' ? 'selected' : '' }}>nach Name</option>
-          <option value="betrag" {{ sort == 'betrag' ? 'selected' : '' }}>nach Kontostand (offen zuerst)</option>
-        </select>
-      </label>
-      <div class="fr-searchwrap">{{ icon.ic('search') }}<input class="fr-search" type="search" name="q" value="{{ q }}" placeholder="Name oder Kundennummer …"></div>
+      <input type="hidden" name="sort" value="{{ sort }}"><input type="hidden" name="dir" value="{{ dir }}">
+      <div class="fr-searchwrap">{{ icon.ic('search') }}<input class="fr-search" type="search" name="q" value="{{ q }}" placeholder="Name oder Kundennummer, z. B. Martin Bäuerle …"></div>
+      {% if q %}<a class="fr-btn" href="{{ path('modern_ledger', listQuery|filter((v, k) => k != 'q')) }}">Suche löschen</a>{% endif %}
     </form>
 
     <div class="fr-pbody">
@@ -44,14 +50,15 @@
         Positiv = Guthaben, negativ = offen. Noch nicht abgerechnete Flüge sind nicht enthalten.
         {% if probe %}<br><b>Probebetrieb:</b> Probe-Rechnungen und in FlyRes erfasste Zahlungen werden im Kontoauszug angezeigt, zählen aber nicht.{% endif %}
       </div>
+      {% if q or filter %}<p class="lg-mut" style="margin:0 0 8px;">{{ rows|length }} {{ rows|length == 1 ? 'Konto' : 'Konten' }} gefunden.</p>{% endif %}
       {% if rows %}
       <div style="overflow-x:auto;">
       <table class="fr-dtable lg-table">
-        <thead><tr><th>Kunde</th><th>Kundennr.</th><th class="num">Kontostand</th><th>letzte Zahlung</th><th>letzte Rechnung</th></tr></thead>
+        <thead><tr>{{ t.th('name', 'Kunde', sort, dir, listQuery, '') }}{{ t.th('nummer', 'Kundennr.', sort, dir, listQuery, '') }}{{ t.th('betrag', 'Kontostand', sort, dir, listQuery, 'num') }}{{ t.th('zahlung', 'letzte Zahlung', sort, dir, listQuery, '') }}{{ t.th('rechnung', 'letzte Rechnung', sort, dir, listQuery, '') }}</tr></thead>
         <tbody>
         {% for r in rows %}
           <tr>
-            <td><a href="{{ path('modern_ledger_show', {konto: r.key}) }}">{{ r.name }}</a>
+            <td><a href="{{ path('modern_ledger_show', listQuery|merge({konto: r.key})) }}">{{ r.name }}</a>
               {% if r.key starts with 'k' %} <span class="fr-ltag amber" title="Altkunde ohne FlyRes-Konto">ohne Konto</span>{% endif %}
               {% if r.probe %} <span class="lg-pill" title="hat Probe-Buchungen">Probe</span>{% endif %}</td>
             <td class="lg-mut">{{ r.number }}</td>
