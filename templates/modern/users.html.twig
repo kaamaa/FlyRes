@@ -38,6 +38,13 @@
     </div>
 
     <div class="fr-pbody">
+      {% if is_granted('BILLING') %}
+        <div style="margin:0 0 12px;padding:10px 12px;background:var(--fr-blue-l);border-radius:8px;font-size:13px;color:var(--fr-ink);">
+          <b>Neuer Nutzer</b> = jemand, der sich anmeldet und selbst bucht (Pilot, Schüler, Lehrer). Seine Rechnungsdaten ergänzt du unter
+          Abrechnung → Stammdaten → <a href="{{ path('modern_billing', {tab: 'kunden'}) }}">Kunden</a>.
+          Wer nie selbst bucht und nur Rechnungen bekommt (Firma, Eltern, Gast), wird dort als <b>Kunde ohne Login</b> angelegt.
+        </div>
+      {% endif %}
       <div class="fr-cards" id="u_list">
         {% if showCustomers|default(false) %}
         {% for c in customers %}
