@@ -129,6 +129,8 @@ Gegenbeleg Art **T** mit eigener Nummer, allen Positionen negativ, Verweis auf d
 - **Rabatt wie im Altsystem**: Spalte „Rabatt %" in der Position, Einzelpreis ungekürzt.
 - **Test-Adresse** für Probe-Mails: Martins Adresse (bestätigt), als Einstellung änderbar.
 - **Layout 1:1 wie die Altsystem-Rechnung** (List & Label, Vorbild: aktuelle PDFs im Rechnungsarchiv).
+- **Lehrer- und Flugzeugname wie in FlyRes** (Nachname des Lehrers, Flugzeugname aus den Stammdaten) – Abweichung vom
+  Altsystem („González", „Sportstar") ist so gewollt, kein eigenes Rechnungs-Namensfeld.
 - **E-Rechnung ist Pflichtziel.** Das Altsystem erzeugt heute PDF **plus getrennte XRechnung 3.0 (CII-Syntax,
   Profil EN 16931)** im Ordner OUTBOUND, das PDF selbst enthält kein XML. FlyRes: gleiche XRechnung-XML getrennt
   (wie bisher) **und** zusätzlich im PDF eingebettet (ZUGFeRD/Factur-X, sieht gleich aus).
