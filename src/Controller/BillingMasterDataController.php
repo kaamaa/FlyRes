@@ -100,7 +100,13 @@ final class BillingMasterDataController extends AbstractController
             'footer'       => $in->text('footer_text', 'Der Fußtext', 2000),
             'noise'        => $in->text('noise_classes', 'Die Liste der Lärmklassen', 255),
             'testMail'     => $in->text('test_mail', 'Die Test-Adresse', 254),
+            'mailSubject'  => $in->text('mail_subject', 'Der Betreff der Rechnungs-Mail', 200),
+            'mailText'     => $in->text('mail_text', 'Der Text der Rechnungs-Mail', 5000),
+            'mailBcc'      => $in->text('mail_bcc', 'Die Kopie-Adresse', 254),
         ];
+        if ($values['mailBcc'] !== null && !filter_var($values['mailBcc'], FILTER_VALIDATE_EMAIL)) {
+            $in->errors[] = 'Die Kopie-Adresse für Rechnungs-Mails ist ungültig.';
+        }
         foreach (\App\Entity\Billing\ClientBilling::splitNoiseClasses($values['noise']) as $nc) {
             if (mb_strlen($nc) > 10) {
                 $in->errors[] = "Die Lärmklasse „{$nc}“ ist zu lang (höchstens 10 Zeichen).";
@@ -129,7 +135,8 @@ final class BillingMasterDataController extends AbstractController
           ->setBankName($values['bankName'])->setIban($values['iban'])->setBic($values['bic'])
           ->setPaymentTermsDays($values['terms'])->setNumberFormat($values['format'])
           ->setDefaultVatRate($values['vat'])->setFooterText($values['footer'])->setNoiseClasses($values['noise'])
-          ->setTestMail($values['testMail'])->setCustomerPortal($values['portal'])->touchBy($this->username());
+          ->setTestMail($values['testMail'])->setCustomerPortal($values['portal'])
+          ->setMailTemplate($values['mailSubject'], $values['mailText'], $values['mailBcc'])->touchBy($this->username());
         $this->em->persist($s);
         $this->em->flush();
         $this->voter->reset();
@@ -704,6 +711,8 @@ final class BillingMasterDataController extends AbstractController
             'settings' => $this->data->settings($cid),
             'today'    => $today,
             'hasLetterhead' => $this->letterhead->path($cid) !== null,
+            'mailDefaults' => ['subject' => \App\Billing\InvoiceSender::DEFAULT_SUBJECT, 'text' => \App\Billing\InvoiceSender::DEFAULT_TEXT,
+                'placeholders' => \App\Billing\InvoiceSender::PLACEHOLDERS],
         ];
 
         $groups = $this->data->priceGroups($cid);

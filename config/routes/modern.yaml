@@ -512,6 +512,23 @@ modern_invoice_create:
     path: /web/abrechnung/rechnungen/neu
     controller: App\Controller\BillingInvoiceController::createSingle
     methods: POST
+modern_dispatch:
+    path: /web/abrechnung/versand
+    controller: App\Controller\BillingSendController::index
+    methods: GET
+modern_dispatch_mails:
+    path: /web/abrechnung/versand/mails
+    controller: App\Controller\BillingSendController::sendAll
+    methods: POST
+modern_dispatch_post:
+    path: /web/abrechnung/versand/post
+    controller: App\Controller\BillingSendController::markPosted
+    methods: POST
+modern_invoice_send:
+    path: /web/abrechnung/rechnungen/{id}/senden
+    controller: App\Controller\BillingSendController::sendOne
+    methods: POST
+    requirements: { id: '\d+' }
 modern_invoice_cancel:
     path: /web/abrechnung/rechnungen/{id}/stornieren
     controller: App\Controller\BillingInvoiceController::cancelInvoice

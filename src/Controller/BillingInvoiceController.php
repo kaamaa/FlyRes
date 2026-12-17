@@ -6,6 +6,7 @@ use App\Billing\Customers;
 use App\Billing\DraftEditor;
 use App\Billing\InvoiceCancel;
 use App\Billing\InvoiceDrafts;
+use App\Billing\InvoiceSender;
 use App\Entity\Billing\ClientBilling;
 use App\Billing\Ledger;
 use App\Billing\InvoiceArchive;
@@ -52,6 +53,7 @@ final class BillingInvoiceController extends AbstractController
         private readonly OpenTabs $tabs,
         private readonly InvoiceCancel $cancel,
         private readonly EntityManagerInterface $em,
+        private readonly InvoiceSender $sender,
     ) {
     }
 
@@ -229,6 +231,8 @@ final class BillingInvoiceController extends AbstractController
         return $this->render('modern/billing/invoice.html.twig', [
             'openTabs' => $this->openTabs((string) $inv['id']),
             'cancelBlocker' => $cancelBlocker,
+            'dispatch' => $inv['source'] === Invoice::SOURCE_FLYRES && $inv['status'] === Invoice::STATUS_CLOSED && in_array($inv['doc_type'], InvoiceSender::TYPES, true)
+                ? $this->sender->recipient($inv) : null,
             'control' => $control,
             'inv' => $inv, 'lines' => $lines, 'account' => $account, 'types' => Invoice::TYPES, 'kinds' => \App\Entity\Billing\InvoiceLine::KINDS,
             'cancelledBy' => $cancelledBy, 'cancels' => $cancels, 'vat' => $vat,

@@ -121,7 +121,7 @@ final class BillingRunController extends AbstractController
     {
         $this->denyAccessUnlessGranted(BillingVoter::BILLING);
         $r = $this->closer->close($this->clientid(), $id, $this->getUser()->getUserIdentifier());
-        $this->addFlash($r['ok'] ? 'billing' : 'billing_error', $r['message'] . self::mailNote($r['mail']));
+        $this->addFlash($r['ok'] ? 'billing' : 'billing_error', $r['message']);
 
         return $r['ok'] ? $this->redirectToRoute('modern_invoice_show', ['id' => $id]) : $this->redirectToRoute('modern_billing_run');
     }
@@ -206,8 +206,7 @@ final class BillingRunController extends AbstractController
         $this->denyAccessUnlessGranted(BillingVoter::BILLING);
         $r = $this->closer->closeRun($this->clientid(), $id, $this->getUser()->getUserIdentifier());
         if ($r['closed']) {
-            $this->addFlash('billing', sprintf('%d Belege abgeschlossen%s.', $r['closed'],
-                $this->settings($this->clientid())->isProbe() ? sprintf(', %d Probe-Mails an die Test-Adresse', $r['mails']) : ''));
+            $this->addFlash('billing', sprintf('%d Belege abgeschlossen. Versenden kannst du sie unter Abrechnung → Versand.', $r['closed']));
         }
         if ($r['unchecked']) {
             $this->addFlash('billing_error', sprintf('%d %s noch nicht kontrolliert und bleiben als Entwurf liegen.', $r['unchecked'],
@@ -264,16 +263,6 @@ final class BillingRunController extends AbstractController
         return $r;
     }
 
-    /** Ergänzt die Meldung um den Stand der Probe-Mail. */
-    private static function mailNote(?string $mail): string
-    {
-        return match (true) {
-            $mail === null => '',
-            $mail === 'gesendet' => ' Die Probe-Mail ist an die Test-Adresse unterwegs.',
-            $mail === 'keine Test-Adresse' => ' Keine Probe-Mail: Es ist keine Test-Adresse eingetragen.',
-            default => ' Probe-Mail nicht gesendet (' . $mail . ').',
-        };
-    }
 
     /** Stichtag aus der Eingabe, sonst gestern (Flüge von heute sind meist noch nicht geprüft). */
     private function cutoff(string $in): \DateTimeImmutable

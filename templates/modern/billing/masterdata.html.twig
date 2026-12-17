@@ -108,7 +108,13 @@
           <div class="fr-f2">
             <div class="fr-frow"><label>Test-Adresse für Probe-Mails</label><div class="fr-ctrl"><input type="email" name="test_mail" maxlength="254" value="{{ p.test_mail ?? s.testMail }}"></div>
               <small class="fr-hint">Im Probebetrieb gehen alle Rechnungs-Mails nur hierhin – nie an Kunden. Leer = keine Mails.</small></div>
+            <div class="fr-frow"><label>Kopie jeder Rechnungs-Mail an</label><div class="fr-ctrl"><input type="email" name="mail_bcc" maxlength="254" value="{{ p.mail_bcc ?? s.mailBcc }}"></div>
+              <small class="fr-hint">Optional, unsichtbar für den Kunden (BCC), z. B. fürs Büro. Nur im Echtbetrieb.</small></div>
           </div>
+          <div class="fr-frow"><label>Betreff der Rechnungs-Mail</label><div class="fr-ctrl"><input name="mail_subject" maxlength="200" value="{{ p.mail_subject ?? s.mailSubject }}" placeholder="{{ mailDefaults.subject }}"></div></div>
+          <div class="fr-frow"><label>Text der Rechnungs-Mail</label>
+            <textarea name="mail_text" rows="9" maxlength="5000" placeholder="{{ mailDefaults.text }}" style="width:100%;border:1px solid var(--fr-line);border-radius:9px;padding:9px 11px;font:inherit;">{{ p.mail_text ?? s.mailText }}</textarea>
+            <small class="fr-hint">Leer lassen = der grau angezeigte Standard. Platzhalter: {{ mailDefaults.placeholders }}. Antworten der Kunden gehen an die Mail-Adresse des Absenders.</small></div>
         </div>
 
         <div class="fr-formsec">Absender auf der Rechnung</div>

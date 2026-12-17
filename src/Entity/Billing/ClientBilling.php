@@ -32,6 +32,16 @@ class ClientBilling
     #[ORM\Column(name: 'test_mail', type: 'string', length: 254, nullable: true)]
     private ?string $testMail = null;
 
+    /** Rechnungs-Mail: Betreff und Text mit Platzhaltern (leer = Standard), Kopie-Adresse (BCC). */
+    #[ORM\Column(name: 'mail_subject', type: 'string', length: 200, nullable: true)]
+    private ?string $mailSubject = null;
+
+    #[ORM\Column(name: 'mail_text', type: 'text', nullable: true)]
+    private ?string $mailText = null;
+
+    #[ORM\Column(name: 'mail_bcc', type: 'string', length: 254, nullable: true)]
+    private ?string $mailBcc = null;
+
     /** Kunden sehen „Mein Konto" (Kontostand, Kontoauszug, Rechnungen); aus = nur Vorschau für System-Admins. */
     #[ORM\Column(name: 'customer_portal', type: 'boolean', options: ['default' => 0])]
     private bool $customerPortal = false;
@@ -116,6 +126,19 @@ class ClientBilling
     public function getTestMail(): ?string { return $this->testMail; }
     /** Setzt die Test-Adresse für Mails im Probebetrieb. */
     public function setTestMail(?string $v): static { $this->testMail = $v; return $this; }
+    /** Liefert den Betreff der Rechnungs-Mail (leer = Standard). */
+    public function getMailSubject(): ?string { return $this->mailSubject; }
+    /** Liefert den Text der Rechnungs-Mail (leer = Standard). */
+    public function getMailText(): ?string { return $this->mailText; }
+    /** Liefert die Kopie-Adresse (BCC) für Rechnungs-Mails. */
+    public function getMailBcc(): ?string { return $this->mailBcc; }
+    /** Setzt Betreff, Text und Kopie-Adresse der Rechnungs-Mail. */
+    public function setMailTemplate(?string $subject, ?string $text, ?string $bcc): static
+    {
+        [$this->mailSubject, $this->mailText, $this->mailBcc] = [$subject, $text, $bcc];
+
+        return $this;
+    }
     /** Liefert, ob Kunden „Mein Konto" sehen. */
     public function isCustomerPortal(): bool { return $this->customerPortal; }
     /** Schaltet „Mein Konto" für Kunden ein oder aus. */

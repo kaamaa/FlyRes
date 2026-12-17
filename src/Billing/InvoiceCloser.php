@@ -7,21 +7,18 @@ use App\Entity\Billing\Invoice;
 use App\Service\AuditLogger;
 use Doctrine\ORM\EntityManagerInterface;
 use Psr\Log\LoggerInterface;
-use Symfony\Component\DependencyInjection\Attribute\Autowire;
-use Symfony\Component\Mailer\MailerInterface;
-use Symfony\Component\Mime\Email;
 
 /**
  * Schließt Entwürfe ab (Stufe 3a): Anschrift neu übernehmen, Nummer ziehen (lückenlos, im Probebetrieb „P-…"),
  * Flüge auf „abgerechnet", E-Rechnung (XRechnung) und PDF mit eingebetteter XML erzeugen und ins Rechnungsarchiv
- * legen – alles in einer Transaktion. Danach im Probebetrieb Mail nur an die Test-Adresse. Probe-Dateien liegen
+ * legen – alles in einer Transaktion. Verschickt wird getrennt davon (InvoiceSender). Probe-Dateien liegen
  * unter probe/ und werden beim Zurücksetzen gelöscht; echte Archivdateien nie.
  * Die Rechnung wird aufs Kundenkonto gebucht. Abgeschlossen wird nur, was als „kontrolliert" markiert ist; korrigierte Landegebühren gehen im Echtbetrieb an den Flug.
  * Außerdem: Vorschau eines Entwurfs als PDF (nichts wird gespeichert).
  */
 final class InvoiceCloser
 {
-    /** Bekommt Datenbank, Nummern, PDF, XML, Archiv, Entwürfe (Anschrift), Mailer und Protokolle. */
+    /** Bekommt Datenbank, Nummern, PDF, XML, Archiv, Entwürfe (Anschrift), Konten und Protokolle. */
     public function __construct(
         private readonly EntityManagerInterface $em,
         private readonly InvoiceNumbers $numbers,
@@ -31,10 +28,8 @@ final class InvoiceCloser
         private readonly InvoiceDrafts $drafts,
         private readonly DraftEditor $editor,
         private readonly Ledger $ledger,
-        private readonly MailerInterface $mailer,
         private readonly AuditLogger $audit,
         private readonly LoggerInterface $logger,
-        #[Autowire('%mail_from%')] private readonly string $mailFrom,
     ) {
     }
 
@@ -53,7 +48,7 @@ final class InvoiceCloser
 
     /**
      * Schließt einen Entwurf ab.
-     * @return array{ok: bool, number: ?string, message: string, mail: ?string}
+     * @return array{ok: bool, number: ?string, message: string}
      */
     public function close(int $cid, int $id, string $user): array
     {
@@ -153,17 +148,17 @@ final class InvoiceCloser
         }
         $this->audit->log('invoice.close', ['invoice' => $id, 'number' => $number, 'mode' => $mode]);
 
-        return ['ok' => true, 'number' => $number, 'message' => "Beleg {$number} abgeschlossen.", 'mail' => $this->sendProbeMail($s, $row, $pdf, $xml, $mail)];
+        return ['ok' => true, 'number' => $number, 'message' => "Beleg {$number} abgeschlossen. Versenden kannst du ihn unter Abrechnung → Versand."];
     }
 
     /**
      * Schließt alle kontrollierten Entwürfe eines Laufs ab (jeden in eigener Transaktion); nicht kontrollierte bleiben
      * liegen und werden gezählt.
-     * @return array{closed: int, errors: list<string>, mails: int, unchecked: int}
+     * @return array{closed: int, errors: list<string>, unchecked: int}
      */
     public function closeRun(int $cid, int $runId, string $user): array
     {
-        $res = ['closed' => 0, 'errors' => [], 'mails' => 0, 'unchecked' => 0];
+        $res = ['closed' => 0, 'errors' => [], 'unchecked' => 0];
         $ids = $this->em->getConnection()->fetchAllAssociative(
             "SELECT id, name1, checked_at FROM fres_invoice WHERE clientid = ? AND run_id = ? AND status = 'entwurf' AND source = 'flyres' ORDER BY name1, id", [$cid, $runId]);
         foreach ($ids as $r) {
@@ -174,7 +169,6 @@ final class InvoiceCloser
             $x = $this->close($cid, (int) $r['id'], $user);
             if ($x['ok']) {
                 $res['closed']++;
-                $res['mails'] += $x['mail'] === 'gesendet' ? 1 : 0;
             } else {
                 $res['errors'][] = $r['name1'] . ': ' . $x['message'];
             }
@@ -206,37 +200,9 @@ final class InvoiceCloser
             $row['status'] === Invoice::STATUS_DRAFT ? 'ENTWURF' : ($row['mode'] === ClientBilling::MODE_PROBE ? 'PROBE – keine Rechnung' : null));
     }
 
-    /** Probebetrieb: Mail mit PDF und XML nur an die Test-Adresse. Liefert gesendet / keine Test-Adresse / Fehler / null (Echtbetrieb). */
-    private function sendProbeMail(ClientBilling $s, array $row, string $pdf, string $xml, ?string $customerMail): ?string
-    {
-        if (!$s->isProbe()) {
-            return null;   // Versand an Kunden kommt mit dem Echtbetrieb
-        }
-        if (!$s->getTestMail()) {
-            return 'keine Test-Adresse';
-        }
-        $nr   = (string) $row['number'];
-        $text = "PROBE – diese Rechnung gilt nicht.\n\n"
-            . "Im Echtbetrieb ginge sie an: " . trim($row['name1'] . ' ' . $row['name2']) . ($customerMail ? " <{$customerMail}>" : ' (keine Mail-Adresse hinterlegt)') . "\n"
-            . 'Betrag: ' . number_format((float) $row['gross_total'], 2, ',', '.') . " € brutto\n\n"
-            . "Anhang: PDF (mit eingebetteter E-Rechnung) und XRechnung-XML.\n\nFlyRes";
-        try {
-            $this->mailer->send((new Email())->from($this->mailFrom)->to($s->getTestMail())
-                ->subject("[PROBE] Rechnung {$nr}")->text($text)
-                ->attach($pdf, $row['doc_type'] . $nr . '.pdf', 'application/pdf')
-                ->attach($xml, $row['doc_type'] . $nr . '.xml', 'application/xml'));
-
-            return 'gesendet';
-        } catch (\Throwable $e) {
-            $this->logger->error('Probe-Mail fehlgeschlagen', ['invoice' => $row['id'], 'error' => $e->getMessage()]);
-
-            return 'Fehler: ' . $e->getMessage();
-        }
-    }
-
     /** Ergebnis „nicht abgeschlossen" mit Meldung. */
     private static function fail(string $msg): array
     {
-        return ['ok' => false, 'number' => null, 'message' => $msg, 'mail' => null];
+        return ['ok' => false, 'number' => null, 'message' => $msg];
     }
 }

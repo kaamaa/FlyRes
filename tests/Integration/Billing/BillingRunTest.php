@@ -190,11 +190,7 @@ final class BillingRunTest extends DatabaseTestCase
         $conn->executeStatement('UPDATE fres_account_billing SET street = ?, zip = ?, city = ? WHERE account_id = ?', ['Hauptstr. 1', '67547', 'Worms', $this->pilot->getId()]);
 
         self::assertSame(302, $this->post('/web/abrechnung/entwurf/' . $id . '/abschliessen'));
-        self::assertEmailCount(1);
-        $mail = self::getMailerMessage();
-        self::assertSame('test@example.com', $mail->getTo()[0]->getAddress());
-        self::assertStringStartsWith('[PROBE] Rechnung P-' . date('y') . '0001', $mail->getSubject());
-        self::assertCount(2, $mail->getAttachments());
+        self::assertEmailCount(0);   // Abschließen verschickt nichts – das macht der Versand
 
         $inv = $conn->fetchAssociative('SELECT * FROM fres_invoice WHERE id = ?', [$id]);
         self::assertSame(['P-' . date('y') . '0001', 'abgeschlossen', 'probe', 'Worms'], [$inv['number'], $inv['status'], $inv['mode'], $inv['city']]);
@@ -316,6 +312,76 @@ final class BillingRunTest extends DatabaseTestCase
         self::assertStringNotContainsString('Stornieren …', $this->content());
     }
 
+    /** Versand: Abschließen verschickt nichts; Probe-Mails nur an die Test-Adresse; Papier-Kunden abhaken; einzeln an andere Adresse. */
+    public function testDispatch(): void
+    {
+        $conn = $this->em->getConnection();
+        $this->completeSettings();
+        $conn->executeStatement('UPDATE fres_account_billing SET street = ?, zip = ?, city = ? WHERE account_id = ?', ['Hauptstr. 1', '67547', 'Worms', $this->pilot->getId()]);
+        $this->post('/web/abrechnung/lauf/anlegen', ['stichtag' => '2026-11-30', 'konten' => [$this->pilot->getId()]]);
+        $id = (int) $conn->fetchOne("SELECT id FROM fres_invoice WHERE source = 'flyres'");
+        $this->post('/web/abrechnung/entwurf/' . $id . '/kontrolle', ['kontrolliert' => '1']);
+        $this->post('/web/abrechnung/entwurf/' . $id . '/abschliessen');
+        self::assertEmailCount(0);
+        $number = $conn->fetchOne('SELECT number FROM fres_invoice WHERE id = ?', [$id]);
+
+        // Versandseite: per Mail offen, mit Kundenadresse; Belegansicht nennt den vorgesehenen Weg
+        self::assertSame(200, $this->get('/web/abrechnung/versand'));
+        self::assertStringContainsString('Per Mail – offen (1)', $this->content());
+        self::assertStringContainsString('pilot@example.com', $this->content());
+        self::assertStringContainsString('Probebetrieb:', $this->content());
+        $this->get('/web/abrechnung/rechnungen/' . $id);
+        self::assertStringContainsString('Noch nicht versendet.', $this->content());
+
+        // Probe: Mail geht an die Test-Adresse, mit PDF und XML; Beleg gilt als versendet
+        $this->post('/web/abrechnung/versand/mails');
+        self::assertEmailCount(1);
+        $mail = self::getMailerMessage();
+        self::assertSame(['test@example.com'], array_map(fn ($a) => $a->getAddress(), $mail->getTo()));
+        self::assertSame('[PROBE] Rechnung ' . $number . ' – Testverein e. V.', $mail->getSubject());
+        self::assertStringContainsString('ginge diese Mail an: pilot@example.com', $mail->getTextBody());
+        self::assertStringContainsString('über 172,55 €', $mail->getTextBody());
+        self::assertSame(['R' . $number . '.pdf', 'R' . $number . '.xml'], array_map(fn ($p) => $p->getFilename(), $mail->getAttachments()));
+        self::assertSame(['mail', 'pilot@example.com'], array_values($conn->fetchAssociative('SELECT sent_channel, sent_to FROM fres_invoice WHERE id = ?', [$id])));
+        $this->get('/web/abrechnung/versand');
+        self::assertStringContainsString('Per Mail – offen (0)', $this->content());
+        self::assertStringContainsString('Mail an pilot@example.com', $this->content());
+
+        // Erneut senden an andere Adresse, eigener Betreff und Text mit Platzhaltern
+        $this->em->clear();
+        $s = $this->em->find(ClientBilling::class, $this->tenant->getId());
+        $s->setMailTemplate('Ihre {art} {nummer}', "Hallo {name}, fällig am {faellig}.", 'buero@example.com');
+        $this->em->flush();
+        $this->post('/web/abrechnung/rechnungen/' . $id . '/senden', ['an' => 'kasse@example.com', 'zurueck' => 'beleg']);
+        $mail = self::getMailerMessage();
+        self::assertSame('[PROBE] Ihre Rechnung ' . $number, $mail->getSubject());
+        self::assertSame([], $mail->getBcc(), 'Im Probebetrieb keine Kopie ans Büro');
+        self::assertStringContainsString('Hallo Pilot', $mail->getTextBody());
+        self::assertSame('kasse@example.com', $conn->fetchOne('SELECT sent_to FROM fres_invoice WHERE id = ?', [$id]));
+        // ungültige Adresse
+        $this->post('/web/abrechnung/rechnungen/' . $id . '/senden', ['an' => 'kaputt', 'zurueck' => 'beleg']);
+        $this->client->followRedirect();
+        self::assertStringContainsString('Die Mail-Adresse ist ungültig', $this->content());
+
+        // Papier-Kunde: steht bei „per Post", wird abgehakt
+        $conn->executeStatement('UPDATE fres_invoice SET sent_at = NULL, sent_channel = NULL, sent_to = NULL WHERE id = ?', [$id]);
+        $conn->executeStatement('UPDATE fres_account_billing SET invoice_by_mail = 0 WHERE account_id = ?', [$this->pilot->getId()]);
+        $this->get('/web/abrechnung/versand');
+        self::assertStringContainsString('Per Post – offen (1)', $this->content());
+        self::assertStringContainsString('Kunde bekommt die Rechnung auf Papier', $this->content());
+        $this->post('/web/abrechnung/versand/mails');
+        self::assertEmailCount(0, 'Papier-Belege gehen nicht per Mail');
+        $this->post('/web/abrechnung/versand/post', ['ids' => [$id]]);
+        self::assertSame('post', $conn->fetchOne('SELECT sent_channel FROM fres_invoice WHERE id = ?', [$id]));
+
+        // Fremder Mandant: sein Beleg lässt sich nicht verschicken
+        $this->loginAs($this->createUser($other = $this->createTenant('Andere'), 'fremdadmin', ['ROLE_SYSTEM_ADMIN']));
+        $this->em->persist((new ClientBilling($other->getId()))->setEnabled(true)->setTestMail('x@example.com')->touchBy('test'));
+        $this->em->flush();
+        $this->post('/web/abrechnung/rechnungen/' . $id . '/senden', ['an' => 'a@example.com']);
+        self::assertEmailCount(0);
+    }
+
     /** Lauf komplett abschließen; das Archiv löscht nur unter probe/. */
     public function testCloseRunAndArchiveGuard(): void
     {
@@ -333,7 +399,7 @@ final class BillingRunTest extends DatabaseTestCase
         self::assertStringContainsString('1 von 1 kontrolliert', $this->content());
         $this->post('/web/abrechnung/lauf/' . $run . '/abschliessen');
         $this->client->followRedirect();
-        self::assertStringContainsString('1 Belege abgeschlossen, 1 Probe-Mails an die Test-Adresse', $this->content());
+        self::assertStringContainsString('1 Belege abgeschlossen. Versenden kannst du sie unter Abrechnung → Versand.', $this->content());
 
         $this->expectException(\LogicException::class);
         static::getContainer()->get(\App\Billing\InvoiceArchive::class)->discardProbe($this->tenant->getId() . '/2026/R260001.pdf');
@@ -428,6 +494,19 @@ final class BillingRunTest extends DatabaseTestCase
         self::assertSame(['-181.48', 'echt'], array_values($conn->fetchAssociative('SELECT amount, mode FROM fres_ledger_entry WHERE invoice_id = ?', [$id])));
         $this->get('/web/abrechnung/konten/' . $this->pilot->getId());
         self::assertStringContainsString('-181,48', $this->content());
+
+        // Versand im Echtbetrieb: an den Kunden, Kopie ans Büro, Antworten an den Absender; Probe-Belege bleiben liegen
+        $conn->executeStatement('UPDATE fres_client_billing SET mail_bcc = ? WHERE clientid = ?', ['buero@example.com', $this->tenant->getId()]);
+        $this->post('/web/abrechnung/versand/mails');
+        self::assertEmailCount(1);
+        $mail = self::getMailerMessage();
+        self::assertSame(['pilot@example.com'], array_map(fn ($a) => $a->getAddress(), $mail->getTo()));
+        self::assertSame(['buero@example.com'], array_map(fn ($a) => $a->getAddress(), $mail->getBcc()));
+        self::assertSame(['info@example.com'], array_map(fn ($a) => $a->getAddress(), $mail->getReplyTo()));
+        self::assertSame('Testverein e. V.', $mail->getFrom()[0]->getName());
+        self::assertStringStartsWith('Rechnung ', $mail->getSubject());
+        self::assertStringNotContainsString('PROBE', $mail->getTextBody());
+        self::assertSame('pilot@example.com', $conn->fetchOne('SELECT sent_to FROM fres_invoice WHERE id = ?', [$id]));
     }
 
     /**

@@ -1,0 +1,122 @@
+{# Abrechnung → Versand: offene Belege per Mail verschicken bzw. als per Post versendet abhaken, zuletzt Versendetes. Nur Recht BILLING. #}
+{% extends 'modern/layout.html.twig' %}
+{% import 'modern/_pagehead.html.twig' as ph %}
+{% import 'modern/_icons.html.twig' as icon %}
+
+{% block title %}Versand – FlyRes{% endblock %}
+{% block pagehead %}{% endblock %}
+
+{% block content %}
+  {{ ph.tabs([{label: 'Versand', icon: 'mail', active: true, href: path('modern_dispatch')}]) }}
+
+  <style>
+    .sd-h{font-size:15px;margin:18px 0 8px;} .sd-h:first-child{margin-top:0;}
+    .sd-mut{color:var(--fr-mut);}
+    .sd-err{color:#b42323;font-size:12px;}
+    .sd-table td,.sd-table th{white-space:nowrap;} .sd-table td.wrap{white-space:normal;}
+    .sd-table .r{text-align:right;}
+  </style>
+
+  <div class="fr-panel">
+    <div class="fr-pactions">
+      {% if mail %}
+        <form method="post" action="{{ path('modern_dispatch_mails') }}" style="display:inline;margin:0;">
+          <button class="fr-btn" type="submit">{{ icon.ic('mail') }} Per Mail versenden ({{ mail|filter(r => r.send_error is null)|length }})</button>
+        </form>
+      {% endif %}
+      {% if post %}<button class="fr-btn" type="submit" form="sd-post">{{ icon.ic('check') }} Gewählte als per Post versendet abhaken</button>{% endif %}
+      <a class="fr-btn" href="{{ path('modern_invoices') }}">{{ icon.ic('file') }} Zu den Rechnungen</a>
+    </div>
+
+    <div class="fr-pbody">
+      {% include 'modern/billing/_messages.html.twig' with {errors: []} %}
+      <div class="fr-msg" style="margin:0 0 14px;">
+        {% if settings and settings.probe %}
+          <b>Probebetrieb:</b> Alle Mails gehen nur an die Test-Adresse {{ settings.testMail ?: '(noch keine eingetragen – bitte in den Einstellungen ergänzen)' }}, nie an Kunden.
+        {% else %}
+          Abgeschlossene Belege gehen per Mail an Kunden mit „Rechnung per Mail“ und gültiger Adresse (PDF mit eingebetteter E-Rechnung und XRechnung-XML).
+          {% if settings and settings.mailBcc %}Eine Kopie geht an {{ settings.mailBcc }}.{% endif %}
+        {% endif %}
+        Alle anderen druckst du aus und hakst sie hier als per Post versendet ab. Betreff und Text der Mail stehen in den Einstellungen.
+      </div>
+
+      <h3 class="sd-h">Per Mail – offen ({{ mail|length }})</h3>
+      {% if mail %}
+        <table class="fr-dtable sd-table fr-sortable">
+          <thead><tr><th>Nummer</th><th>Art</th><th>Datum</th><th>Empfänger</th><th>Mail-Adresse</th><th class="r">Brutto</th><th data-nosort></th></tr></thead>
+          <tbody>
+          {% for r in mail %}
+            <tr>
+              <td><a href="{{ path('modern_invoice_show', {id: r.id}) }}"><b>{{ r.number }}</b></a></td>
+              <td>{{ types[r.doc_type] }}</td>
+              <td data-sort="{{ r.invoice_date }}">{{ r.invoice_date|date('d.m.Y') }}</td>
+              <td>{{ r.name1 }}{% if r.name2 %} {{ r.name2 }}{% endif %}</td>
+              <td class="wrap">{{ r.send.to }}{% if r.send_error %}<div class="sd-err">Fehler: {{ r.send_error }} – einzeln erneut senden</div>{% endif %}</td>
+              <td class="r" data-sort="{{ r.gross_total }}">{{ r.gross_total|number_format(2, ',', '.') }} €</td>
+              <td><form method="post" action="{{ path('modern_invoice_send', {id: r.id}) }}" style="margin:0;"><button class="fr-btn" type="submit">{{ r.send_error ? 'Erneut senden' : 'Senden' }}</button></form></td>
+            </tr>
+          {% endfor %}
+          </tbody>
+        </table>
+        {% if mail|length > batch %}<p class="sd-mut">Pro Klick gehen höchstens {{ batch }} Mails raus – danach einfach noch einmal klicken.</p>{% endif %}
+      {% else %}
+        <p class="sd-mut">Keine offenen Mail-Belege.</p>
+      {% endif %}
+
+      <h3 class="sd-h">Per Post – offen ({{ post|length }})</h3>
+      {% if post %}
+        <form id="sd-post" method="post" action="{{ path('modern_dispatch_post') }}"></form>
+        <table class="fr-dtable sd-table fr-sortable">
+          <thead><tr><th data-nosort><input type="checkbox" id="sd-all" aria-label="Alle wählen"></th><th>Nummer</th><th>Art</th><th>Datum</th><th>Empfänger</th><th>Grund</th><th class="r">Brutto</th><th data-nosort>PDF</th></tr></thead>
+          <tbody>
+          {% for r in post %}
+            <tr>
+              <td><input type="checkbox" form="sd-post" name="ids[]" value="{{ r.id }}" aria-label="{{ r.number }} abhaken"></td>
+              <td><a href="{{ path('modern_invoice_show', {id: r.id}) }}"><b>{{ r.number }}</b></a></td>
+              <td>{{ types[r.doc_type] }}</td>
+              <td data-sort="{{ r.invoice_date }}">{{ r.invoice_date|date('d.m.Y') }}</td>
+              <td>{{ r.name1 }}{% if r.name2 %} {{ r.name2 }}{% endif %}</td>
+              <td class="wrap sd-mut">{{ r.send.reason }}</td>
+              <td class="r" data-sort="{{ r.gross_total }}">{{ r.gross_total|number_format(2, ',', '.') }} €</td>
+              <td><a href="{{ path('modern_invoice_file', {id: r.id, kind: 'pdf'}) }}" target="_blank" rel="noopener">PDF öffnen</a></td>
+            </tr>
+          {% endfor %}
+          </tbody>
+        </table>
+      {% else %}
+        <p class="sd-mut">Keine offenen Papier-Belege.</p>
+      {% endif %}
+
+      <h3 class="sd-h">Zuletzt versendet (30 Tage)</h3>
+      {% if sent %}
+        <table class="fr-dtable sd-table fr-sortable">
+          <thead><tr><th>Versendet</th><th>Nummer</th><th>Art</th><th>Empfänger</th><th>Weg</th><th class="r">Brutto</th><th>von</th></tr></thead>
+          <tbody>
+          {% for r in sent %}
+            <tr>
+              <td data-sort="{{ r.sent_at }}">{{ r.sent_at|date('d.m.Y H:i') }}</td>
+              <td><a href="{{ path('modern_invoice_show', {id: r.id}) }}"><b>{{ r.number }}</b></a>{% if r.mode == 'probe' %} <span class="sd-mut">(Probe)</span>{% endif %}</td>
+              <td>{{ types[r.doc_type] }}</td>
+              <td>{{ r.name1 }}{% if r.name2 %} {{ r.name2 }}{% endif %}</td>
+              <td>{{ r.sent_channel == 'mail' ? 'Mail an ' ~ r.sent_to : 'Post' }}</td>
+              <td class="r" data-sort="{{ r.gross_total }}">{{ r.gross_total|number_format(2, ',', '.') }} €</td>
+              <td class="sd-mut">{{ r.sent_by|split(':')|last }}</td>
+            </tr>
+          {% endfor %}
+          </tbody>
+        </table>
+      {% else %}
+        <p class="sd-mut">In den letzten 30 Tagen wurde nichts versendet.</p>
+      {% endif %}
+    </div>
+  </div>
+  {% if post %}
+  <script>
+    /* „Alle wählen" bei den Papier-Belegen. */
+    document.getElementById('sd-all').addEventListener('change', function () {
+      var on = this.checked;
+      document.querySelectorAll('input[form="sd-post"][name="ids[]"]').forEach(function (c) { c.checked = on; });
+    });
+  </script>
+  {% endif %}
+{% endblock %}

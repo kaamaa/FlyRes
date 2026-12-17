@@ -18,6 +18,7 @@ use Doctrine\ORM\Mapping as ORM;
 #[ORM\Index(name: 'idx_invoice_status', columns: ['clientid', 'mode', 'status'])]
 #[ORM\Index(name: 'idx_invoice_run', columns: ['run_id'])]
 #[ORM\Index(name: 'idx_invoice_cancelled_by', columns: ['cancelled_by_id'])]
+#[ORM\Index(name: 'idx_invoice_sent', columns: ['clientid', 'status', 'sent_at'])]
 #[ORM\HasLifecycleCallbacks]
 class Invoice
 {
@@ -153,6 +154,22 @@ class Invoice
     #[ORM\Column(name: 'closed_by', type: 'string', length: 100, nullable: true)]
     private ?string $closedBy = null;
 
+    /** Versand: wann, von wem, an wen und wie (mail/post); letzter Fehler beim Mailversand. */
+    #[ORM\Column(name: 'sent_at', type: 'datetime_immutable', nullable: true)]
+    private ?\DateTimeImmutable $sentAt = null;
+
+    #[ORM\Column(name: 'sent_by', type: 'string', length: 100, nullable: true)]
+    private ?string $sentBy = null;
+
+    #[ORM\Column(name: 'sent_to', type: 'string', length: 254, nullable: true)]
+    private ?string $sentTo = null;
+
+    #[ORM\Column(name: 'sent_channel', type: 'string', length: 10, nullable: true)]
+    private ?string $sentChannel = null;
+
+    #[ORM\Column(name: 'send_error', type: 'string', length: 255, nullable: true)]
+    private ?string $sendError = null;
+
     /** Haken „kontrolliert" (Entwurf): wann und von wem; jede Änderung am Entwurf nimmt ihn wieder weg. */
     #[ORM\Column(name: 'checked_at', type: 'datetime_immutable', nullable: true)]
     private ?\DateTimeImmutable $checkedAt = null;
@@ -249,6 +266,25 @@ class Invoice
 
         return $this;
     }
+
+    /** Vermerkt den Versand (per Mail an eine Adresse oder per Post); löscht einen alten Fehler. */
+    public function markSent(string $channel, ?string $to, string $by): static
+    {
+        [$this->sentAt, $this->sentBy, $this->sentTo, $this->sentChannel, $this->sendError] = [new \DateTimeImmutable(), $by, $to, $channel, null];
+
+        return $this;
+    }
+
+    /** Vermerkt einen fehlgeschlagenen Mailversand. */
+    public function markSendError(string $error): static { $this->sendError = mb_substr($error, 0, 255); return $this; }
+    /** Liefert, wann der Beleg versendet wurde. */
+    public function getSentAt(): ?\DateTimeImmutable { return $this->sentAt; }
+    /** Liefert, an wen der Beleg per Mail ging. */
+    public function getSentTo(): ?string { return $this->sentTo; }
+    /** Liefert den Versandweg (mail/post). */
+    public function getSentChannel(): ?string { return $this->sentChannel; }
+    /** Liefert den letzten Versandfehler. */
+    public function getSendError(): ?string { return $this->sendError; }
 
     /** Belegarten, deren Summe dem Kunden gutgeschrieben wird (Positionen positiv, Summe negativ – wie im Altsystem). */
     public const CREDIT_TYPES = ['T', 'G', 'C'];

@@ -11,6 +11,12 @@
   {{ ph.tabs([{label: 'Rechnungen', icon: 'file', href: path('modern_invoices', listQuery)}]|merge(openTabs)) }}
 
   <style>
+    .iv-send{border:1px solid var(--fr-line);background:#f6f8fb;border-radius:8px;padding:10px 14px;margin:0 0 14px;}
+    .iv-send.ok{background:#eef8f1;border-color:#cfe8d6;}
+    .iv-senderr{color:#b42323;margin-top:4px;}
+    .iv-sendrow{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px;align-items:center;}
+    .iv-sendrow form{display:flex;gap:6px;margin:0;align-items:center;}
+    .iv-sendrow input[type=email]{width:260px;}
     .iv-storno{border:1px solid #e3b6b6;background:#fff7f7;border-radius:8px;padding:12px 14px;margin:0 0 14px;}
     .iv-storno p{margin:6px 0 10px;}
     .iv-or{text-align:center;font-size:11px;color:var(--fr-mut);margin:3px 0;letter-spacing:.3px;}
@@ -80,6 +86,30 @@
         <div class="fr-msg" style="margin:0 0 14px;background:#fff6e0;color:#7a5d00;border:1px solid #f0dca8;"><b>Probebetrieb</b> – dieser Beleg gilt nicht und lässt sich im Abrechnungslauf rückgängig machen.</div>
       {% endif %}
       {% include 'modern/billing/_messages.html.twig' with {errors: []} %}
+      {% if dispatch %}
+        <div class="iv-send{{ inv.sent_at ? ' ok' : '' }}">
+          {% if inv.sent_at %}
+            <b>Versendet</b> am {{ inv.sent_at|date('d.m.Y H:i') }} {{ inv.sent_channel == 'mail' ? 'per Mail an ' ~ inv.sent_to : 'per Post' }}{% if inv.mode == 'probe' and inv.sent_channel == 'mail' %} (Probe: an die Test-Adresse){% endif %}
+            von {{ inv.sent_by|split(':')|last }}.
+          {% else %}
+            <b>Noch nicht versendet.</b> Vorgesehen: {{ dispatch.channel == 'mail' ? 'per Mail an ' ~ dispatch.to : 'per Post (' ~ dispatch.reason ~ ')' }}.
+          {% endif %}
+          {% if inv.send_error %}<div class="iv-senderr">Letzter Mailversand fehlgeschlagen: {{ inv.send_error }}</div>{% endif %}
+          <div class="iv-sendrow">
+            <form method="post" action="{{ path('modern_invoice_send', {id: inv.id}) }}">
+              <input type="hidden" name="zurueck" value="beleg">
+              <input type="email" name="an" value="{{ dispatch.to ?? '' }}" placeholder="Mail-Adresse" aria-label="Mail-Adresse für den Versand" maxlength="254">
+              <button class="fr-btn" type="submit">{{ icon.ic('mail') }} {{ inv.sent_at ? 'Erneut per Mail senden' : 'Per Mail senden' }}</button>
+            </form>
+            {% if not inv.sent_at %}
+              <form method="post" action="{{ path('modern_dispatch_post') }}">
+                <input type="hidden" name="zurueck" value="beleg"><input type="hidden" name="ids[]" value="{{ inv.id }}">
+                <button class="fr-btn" type="submit">{{ icon.ic('check') }} Als per Post versendet abhaken</button>
+              </form>
+            {% endif %}
+          </div>
+        </div>
+      {% endif %}
       {% if cancelBlocker is same as('') %}
         <form class="iv-storno" id="iv-storno" method="post" action="{{ path('modern_invoice_cancel', {id: inv.id}) }}" hidden>
           <b>Rechnung {{ inv.number }} stornieren</b>
