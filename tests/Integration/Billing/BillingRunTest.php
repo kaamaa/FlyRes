@@ -79,6 +79,8 @@ final class BillingRunTest extends DatabaseTestCase
         self::assertStringContainsString('Test, Pilot', $this->content());
         self::assertStringContainsString('172,55 €', $this->content());
         self::assertStringContainsString('Probebetrieb.', $this->content());
+        self::assertMatchesRegularExpression('#class="fr-nav on" href="/web/abrechnung/lauf"#', $this->content(), 'Abrechnungslauf aktiv');
+        self::assertDoesNotMatchRegularExpression('#class="fr-nav on" href="/web/abrechnung/stammdaten#', $this->content(), 'Stammdaten nicht aktiv');
 
         self::assertSame(302, $this->post('/web/abrechnung/lauf/anlegen', ['stichtag' => '2026-11-30', 'konten' => [$this->pilot->getId()]]));
         $this->client->followRedirect();
