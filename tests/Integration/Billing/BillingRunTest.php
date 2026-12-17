@@ -546,6 +546,36 @@ final class BillingRunTest extends DatabaseTestCase
         self::assertNotNull($other->getId());
     }
 
+    /**
+     * Vergleich Altsystem: der vom Altsystem abgerechnete Flug wird mit FlyRes-Preisen nachgerechnet. Das Altsystem gab den
+     * Rabatt auf den ganzen Schulungspreis (Lehrer im Flugzeugpreis), FlyRes nur aufs Flugzeug → +2,50 € mit benannter Ursache.
+     */
+    public function testLegacyComparison(): void
+    {
+        $conn = $this->em->getConnection();
+        $conn->insert('fres_invoice', ['clientid' => $this->tenant->getId(), 'number' => '261234', 'doc_type' => 'R', 'invoice_date' => '2026-11-30',
+            'account_id' => $this->pilot->getId(), 'net_total' => '142.50', 'gross_total' => '169.58', 'source' => 'altsystem', 'status' => 'abgeschlossen',
+            'created_at' => '2026-11-30 00:00:00']);
+        $inv = (int) $conn->lastInsertId();
+        foreach ([['F1', 50, '2.50000', '10.00', '112.50'], ['LD', 3, '10.00000', '0.00', '30.00']] as $i => [$kind, $qty, $price, $disc, $net]) {
+            $conn->insert('fres_invoice_line', ['invoice_id' => $inv, 'position' => $i + 1, 'kind' => $kind, 'quantity' => $qty, 'unit_price' => $price,
+                'discount_pct' => $disc, 'vat_rate' => '19.00', 'net' => $net, 'gross' => $net, 'flight_id' => $this->flight()->getId()]);
+        }
+        self::assertSame(200, $this->get('/web/abrechnung/vergleich?von=2026-11-01&bis=2026-11-30'));
+        $html = html_entity_decode($this->content());
+        self::assertStringContainsString('Rabatt: Altsystem gibt ihn auch auf den Lehreranteil', $html);
+        self::assertStringContainsString('+2,50 €', $html);
+        self::assertStringContainsString('R261234', $html);
+
+        // gleicher Betrag → keine Abweichung (nur anders aufgeteilt)
+        $conn->executeStatement("UPDATE fres_invoice_line SET net = '115.00', discount_pct = '0.00', unit_price = '2.30000' WHERE kind = 'F1' AND invoice_id = ?", [$inv]);
+        $this->get('/web/abrechnung/vergleich?von=2026-11-01&bis=2026-11-30');
+        self::assertStringContainsString('Keine Abweichungen', $this->content());
+
+        $this->loginAs($this->pilot);
+        self::assertSame(403, $this->get('/web/abrechnung/vergleich'));
+    }
+
     /** Lauf komplett abschließen; das Archiv löscht nur unter probe/. */
     public function testCloseRunAndArchiveGuard(): void
     {

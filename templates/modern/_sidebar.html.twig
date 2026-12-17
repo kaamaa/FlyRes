@@ -54,13 +54,14 @@
   {% if is_granted('BILLING_SETUP') %}
   <div class="fr-navsec">Abrechnung</div>
     {% set runRoute = route starts with 'modern_billing_run' or route starts with 'modern_billing_draft' or route starts with 'modern_billing_probe' %}
-    <a class="fr-nav {{ route starts with 'modern_billing' and not runRoute ? 'on' : '' }}" href="{{ path('modern_billing', {tab: is_granted('BILLING') ? 'flugzeuge' : 'einstellungen'}) }}">{{ ui.ic('euro') }} Stammdaten</a>
+    <a class="fr-nav {{ route starts with 'modern_billing' and not runRoute and route != 'modern_billing_compare' ? 'on' : '' }}" href="{{ path('modern_billing', {tab: is_granted('BILLING') ? 'flugzeuge' : 'einstellungen'}) }}">{{ ui.ic('euro') }} Stammdaten</a>
     {% if is_granted('BILLING') %}<a class="fr-nav {{ route starts with 'modern_flightlog' ? 'on' : '' }}" href="{{ path('modern_flightlog') }}">{{ ui.ic('list') }} Flugbuch</a>{% endif %}
     {% if is_granted('BILLING') %}<a class="fr-nav {{ runRoute ? 'on' : '' }}" href="{{ path('modern_billing_run') }}">{{ ui.ic('list') }} Abrechnungslauf</a>{% endif %}
     {% if is_granted('BILLING') %}<a class="fr-nav {{ route starts with 'modern_invoice' ? 'on' : '' }}" href="{{ path('modern_invoices') }}">{{ ui.ic('file') }} Rechnungen</a>{% endif %}
     {% if is_granted('BILLING') %}<a class="fr-nav {{ route starts with 'modern_shop' ? 'on' : '' }}" href="{{ path('modern_shop') }}">{{ ui.ic('list') }} Shop</a>{% endif %}
     {% if is_granted('BILLING') %}<a class="fr-nav {{ route starts with 'modern_dispatch' ? 'on' : '' }}" href="{{ path('modern_dispatch') }}">{{ ui.ic('mail') }} Versand</a>{% endif %}
     {% if is_granted('BILLING') %}<a class="fr-nav {{ route starts with 'modern_ledger' ? 'on' : '' }}" href="{{ path('modern_ledger') }}">{{ ui.ic('euro') }} Konten</a>{% endif %}
+    {% if is_granted('BILLING') %}<a class="fr-nav {{ route == 'modern_billing_compare' ? 'on' : '' }}" href="{{ path('modern_billing_compare') }}">{{ ui.ic('chart') }} Vergleich Altsystem</a>{% endif %}
   {% endif %}
 
   {% if is_granted('ROLE_SYSTEM_ADMIN') %}

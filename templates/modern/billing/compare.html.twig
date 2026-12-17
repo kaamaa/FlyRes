@@ -1,0 +1,86 @@
+{# Abrechnung → Vergleich Altsystem (BillingCompareController): Probelauf vor der Umstellung. Nur Recht BILLING. #}
+{% extends 'modern/layout.html.twig' %}
+{% import 'modern/_pagehead.html.twig' as ph %}
+{% import 'modern/_icons.html.twig' as icon %}
+
+{% block title %}Vergleich Altsystem – FlyRes{% endblock %}
+{% block pagehead %}{% endblock %}
+
+{% block content %}
+  {{ ph.tabs([{label: 'Vergleich Altsystem', icon: 'chart', active: true, href: path('modern_billing_compare')}]) }}
+  <style>
+    .cv-tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:12px;margin-bottom:16px;}
+    .cv-tile{background:#fff;border:1px solid var(--fr-line);border-radius:12px;padding:12px 14px;}
+    .cv-tile b{display:block;font-size:20px;margin-top:4px;}
+    .cv-h{font-size:15px;margin:20px 0 8px;}
+    .cv-mut{color:var(--fr-mut);font-size:12.5px;}
+    .fr-dtable td.num,.fr-dtable th.num{text-align:right;white-space:nowrap;}
+    .cv-plus{color:#b42323;} .cv-minus{color:#17663d;}
+  </style>
+  <div class="fr-panel">
+    <div class="fr-phead">
+      <form method="get" action="{{ path('modern_billing_compare') }}" style="display:flex;gap:10px;align-items:flex-end;flex-wrap:wrap;">
+        <label class="fr-fl">Flüge vom <input type="date" name="von" value="{{ from|date('Y-m-d') }}"></label>
+        <label class="fr-fl">bis <input type="date" name="bis" value="{{ to|date('Y-m-d') }}"></label>
+        {% if cause %}<input type="hidden" name="ursache" value="{{ cause }}">{% endif %}
+        <button class="fr-btn" type="submit">Vergleichen</button>
+      </form>
+    </div>
+    <div class="fr-pbody">
+      <div class="fr-msg" style="margin:0 0 14px;">
+        FlyRes rechnet hier die Flüge nach, die das Altsystem schon abgerechnet hat – mit den <b>heutigen</b> Preisen, Sonderpreisen,
+        Rabatten und Landegebühren aus den Stammdaten, genau wie im Abrechnungslauf. Es wird nichts gespeichert.
+        Schulungsflüge, bei denen nur die Aufteilung anders ist (Altsystem: Lehrer im Flugzeugpreis, FlyRes: eigene Position), zählen als gleich.
+      </div>
+      <div class="cv-tiles">
+        <div class="cv-tile">Flüge verglichen<b>{{ r.n }}</b><span class="cv-mut">{{ r.notCompared }} weitere ohne Altsystem-Rechnung</span></div>
+        <div class="cv-tile">Betrag gleich<b>{{ r.equal }}</b><span class="cv-mut">davon {{ r.split }} nur anders aufgeteilt</span></div>
+        <div class="cv-tile">mit Abweichung<b>{{ r.flights|length }}</b><span class="cv-mut">bei {{ r.customers|length }} Kunden</span></div>
+        <div class="cv-tile">Netto Altsystem / FlyRes<b>{{ r.legacy|number_format(2, ',', '.') }} €</b><span class="cv-mut">FlyRes {{ r.flyres|number_format(2, ',', '.') }} € ({{ (r.flyres - r.legacy) >= 0 ? '+' }}{{ (r.flyres - r.legacy)|number_format(2, ',', '.') }} €)</span></div>
+      </div>
+
+      {% if r.causes %}
+        <h3 class="cv-h">Ursachen</h3>
+        <table class="fr-dtable">
+          <tr><th>Ursache</th><th class="num">Flüge</th><th class="num">Differenz netto</th><th></th></tr>
+          {% for why, c in r.causes %}
+            <tr>
+              <td>{{ why }}</td><td class="num">{{ c.n }}</td>
+              <td class="num {{ c.diff > 0 ? 'cv-plus' : (c.diff < 0 ? 'cv-minus') }}">{{ c.diff > 0 ? '+' }}{{ c.diff|number_format(2, ',', '.') }} €</td>
+              <td class="act"><a href="{{ path('modern_billing_compare', {von: from|date('Y-m-d'), bis: to|date('Y-m-d'), ursache: why}) }}#fluege">Flüge zeigen</a></td>
+            </tr>
+          {% endfor %}
+        </table>
+        <p class="cv-mut">Plus = FlyRes berechnet mehr als das Altsystem, Minus = weniger.</p>
+
+        <h3 class="cv-h">Kunden mit Abweichung</h3>
+        <table class="fr-dtable">
+          <tr><th>Kunde</th><th class="num">Flüge</th><th class="num">abweichend</th><th class="num">Altsystem</th><th class="num">FlyRes</th><th class="num">Differenz</th></tr>
+          {% for x in r.customers %}
+            <tr><td><a href="{{ path('modern_user_edit', {id: x.account, von: 'kunden'}) }}">{{ x.name }}</a></td><td class="num">{{ x.n }}</td><td class="num">{{ x.diffN }}</td>
+              <td class="num">{{ x.legacy|number_format(2, ',', '.') }} €</td><td class="num">{{ x.flyres|number_format(2, ',', '.') }} €</td>
+              <td class="num {{ x.diff > 0 ? 'cv-plus' : (x.diff < 0 ? 'cv-minus') }}">{{ x.diff > 0 ? '+' }}{{ x.diff|number_format(2, ',', '.') }} €</td></tr>
+          {% endfor %}
+        </table>
+
+        <h3 class="cv-h" id="fluege">Flüge mit Abweichung{% if cause %}: {{ cause }} · <a href="{{ path('modern_billing_compare', {von: from|date('Y-m-d'), bis: to|date('Y-m-d')}) }}#fluege">alle zeigen</a>{% endif %}</h3>
+        <table class="fr-dtable">
+          <tr><th>Tag</th><th>Flugzeug</th><th>Kunde / Pilot</th><th>Altsystem-Beleg</th><th class="num">Altsystem</th><th class="num">FlyRes</th><th class="num">Differenz</th><th>Ursache und Rechnung</th></tr>
+          {% for f in flights %}
+            <tr>
+              <td>{{ f.date|date('d.m.Y') }}</td><td>{{ f.aircraft }}<div class="cv-mut">{{ f.route }}</div></td>
+              <td>{{ f.customer }}{% if f.pilot and f.pilot != f.customer %}<div class="cv-mut">Pilot: {{ f.pilot }}</div>{% endif %}</td>
+              <td>{{ f.invoice }}{% if f.legacyNo %}<div class="cv-mut">Flug {{ f.legacyNo }}</div>{% endif %}</td>
+              <td class="num">{{ f.legacy|number_format(2, ',', '.') }} €</td><td class="num">{{ f.flyres|number_format(2, ',', '.') }} €</td>
+              <td class="num {{ f.diff > 0 ? 'cv-plus' : 'cv-minus' }}">{{ f.diff > 0 ? '+' }}{{ f.diff|number_format(2, ',', '.') }} €</td>
+              <td>{% for c in f.causes %}<div><b>{{ c.why }}</b> ({{ c.diff > 0 ? '+' }}{{ c.diff|number_format(2, ',', '.') }} €)</div>{% endfor %}
+                <div class="cv-mut">FlyRes: {{ f.detail }}</div><div class="cv-mut">Altsystem: {{ f.legacyDetail }}</div></td>
+            </tr>
+          {% endfor %}
+        </table>
+      {% else %}
+        <div class="fr-empty">Keine Abweichungen in diesem Zeitraum{{ r.n ? '' : ' – es gibt hier keine vom Altsystem abgerechneten Flüge' }}.</div>
+      {% endif %}
+    </div>
+  </div>
+{% endblock %}

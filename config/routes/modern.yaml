@@ -652,3 +652,8 @@ modern_tab_close:
     path: /web/reiter/schliessen
     controller: App\Controller\OpenTabsController::close
     methods: POST
+
+modern_billing_compare:
+    path: /web/abrechnung/vergleich
+    controller: App\Controller\BillingCompareController::index
+    methods: GET
