@@ -7,6 +7,7 @@ use App\Billing\InvoiceArchive;
 use App\Entity\Billing\Invoice;
 use App\Security\Voter\BillingVoter;
 use App\Service\AuditLogger;
+use App\Service\OpenTabs;
 use Doctrine\DBAL\ArrayParameterType;
 use Doctrine\DBAL\Connection;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
@@ -42,6 +43,7 @@ final class BillingInvoiceController extends AbstractController
         private readonly InvoiceArchive $archive,
         private readonly AuditLogger $audit,
         private readonly DraftEditor $editor,
+        private readonly OpenTabs $tabs,
     ) {
     }
 
@@ -100,6 +102,7 @@ final class BillingInvoiceController extends AbstractController
             'rows' => $rows, 'years' => $years, 'year' => $year, 'type' => $type, 'search' => $search, 'types' => Invoice::TYPES,
             'page' => $page, 'pages' => $pages, 'total' => (int) $total['n'], 'totalGross' => (float) $total['gross'],
             'sort' => $sort, 'dir' => $dir, 'listQuery' => self::listQuery($request->query->all()),
+            'openTabs' => $this->openTabs(null),
         ]);
     }
 
@@ -144,7 +147,13 @@ final class BillingInvoiceController extends AbstractController
             'next' => $this->editor->nextUnchecked((int) $inv['clientid'], (int) $inv['id']),
         ] : null;
 
+        $name = trim((string) ($account ? ($account['lastname'] ?: $account['firstname']) : $inv['name1']));
+        $this->tabs->touch('rechnungen', (string) $inv['id'],
+            ($inv['status'] === Invoice::STATUS_DRAFT ? 'Entwurf' : $inv['number']) . ($name !== '' ? ' · ' . mb_strimwidth($name, 0, 20, '…') : ''),
+            $this->generateUrl('modern_invoice_show', ['id' => $inv['id']]));
+
         return $this->render('modern/billing/invoice.html.twig', [
+            'openTabs' => $this->openTabs((string) $inv['id']),
             'control' => $control,
             'inv' => $inv, 'lines' => $lines, 'account' => $account, 'types' => Invoice::TYPES, 'kinds' => \App\Entity\Billing\InvoiceLine::KINDS,
             'cancelledBy' => $cancelledBy, 'cancels' => $cancels, 'vat' => $vat,
@@ -211,6 +220,21 @@ final class BillingInvoiceController extends AbstractController
     }
 
     /** Lädt einen Beleg des eigenen Mandanten oder meldet „nicht gefunden". */
+    /**
+     * Geöffnete Beleg-Reiter für die Kopfzeile; gelöschte Belege (z. B. Entwürfe) fallen weg.
+     * @return list<array>
+     */
+    private function openTabs(?string $active): array
+    {
+        if ($keys = $this->tabs->keys('rechnungen')) {
+            $this->tabs->keepOnly('rechnungen', $this->conn->fetchFirstColumn('SELECT id FROM fres_invoice WHERE clientid = ? AND id IN (?)',
+                [$this->clientid(), array_map('intval', $keys)], [\Doctrine\DBAL\ParameterType::INTEGER, ArrayParameterType::INTEGER]));
+        }
+
+        return array_map(static fn (array $t) => $t + ['icon' => 'file', 'close' => ['area' => 'rechnungen', 'key' => $t['key']]],
+            $this->tabs->items('rechnungen', $active));
+    }
+
     private function find(int $id): array
     {
         $inv = $this->conn->fetchAssociative('SELECT * FROM fres_invoice WHERE id = ? AND clientid = ?', [$id, $this->clientid()]);

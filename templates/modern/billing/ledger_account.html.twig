@@ -7,8 +7,7 @@
 {% block pagehead %}{% endblock %}
 
 {% block content %}
-  {{ ph.tabs([{label: 'Konten', icon: 'euro', href: path('modern_ledger', listQuery)},
-              {label: st.name, icon: 'user', active: true, href: path('modern_ledger_show', listQuery|merge({konto: st.key}))}]) }}
+  {{ ph.tabs([{label: 'Konten', icon: 'euro', href: path('modern_ledger', listQuery)}]|merge(openTabs)) }}
 
   <style>
     .lg-table td,.lg-table th{vertical-align:top;}

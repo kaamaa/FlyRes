@@ -16,7 +16,7 @@
 {% block pagehead %}{% endblock %}
 
 {% block content %}
-  {{ ph.tabs([{label: 'Rechnungen', icon: 'file', active: true, href: path('modern_invoices')}]) }}
+  {{ ph.tabs([{label: 'Rechnungen', icon: 'file', active: true, href: path('modern_invoices')}]|merge(openTabs)) }}
 
   <style>
     .iv-table td,.iv-table th{white-space:nowrap;}

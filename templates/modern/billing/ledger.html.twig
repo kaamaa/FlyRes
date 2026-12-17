@@ -16,7 +16,7 @@
 {% block pagehead %}{% endblock %}
 
 {% block content %}
-  {{ ph.tabs([{label: 'Konten', icon: 'euro', active: true, href: path('modern_ledger')}]) }}
+  {{ ph.tabs([{label: 'Konten', icon: 'euro', active: true, href: path('modern_ledger')}]|merge(openTabs)) }}
 
   <style>
     .lg-table td,.lg-table th{white-space:nowrap;}

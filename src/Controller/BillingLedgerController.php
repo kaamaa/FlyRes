@@ -6,6 +6,7 @@ use App\Billing\Ledger;
 use App\Entity\Billing\ClientBilling;
 use App\Entity\Billing\LedgerEntry;
 use App\Security\Voter\BillingVoter;
+use App\Service\OpenTabs;
 use Doctrine\ORM\EntityManagerInterface;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
 use Symfony\Component\HttpFoundation\Request;
@@ -21,10 +22,21 @@ final class BillingLedgerController extends AbstractController
     public function __construct(
         private readonly Ledger $ledger,
         private readonly EntityManagerInterface $em,
+        private readonly OpenTabs $tabs,
     ) {
     }
 
     use RemembersListQuery;
+
+    /**
+     * Geöffnete Konto-Reiter für die Kopfzeile.
+     * @return list<array>
+     */
+    private function openTabs(?string $active): array
+    {
+        return array_map(static fn (array $t) => $t + ['icon' => 'user', 'close' => ['area' => 'konten', 'key' => $t['key']]],
+            $this->tabs->items('konten', $active));
+    }
 
     /** Parameter der Kontenübersicht, die beim Kontoauszug mitgeführt werden (zurück zur gleichen Auswahl). */
     private const LIST_KEYS = ['filter', 'q', 'sort', 'dir'];
@@ -48,7 +60,7 @@ final class BillingLedgerController extends AbstractController
 
         return $this->render('modern/billing/ledger.html.twig', [
             'rows' => $rows, 'filter' => $filter, 'filters' => Ledger::FILTERS, 'q' => $q, 'sort' => $sort, 'dir' => $dir,
-            'listQuery' => self::listQuery($request),
+            'listQuery' => self::listQuery($request), 'openTabs' => $this->openTabs(null),
             'credit' => [count($credit), array_sum(array_column($credit, 'balance'))],
             'open' => [count($open), array_sum(array_column($open, 'balance'))],
             'probe' => $this->settings()?->isProbe() ?? true,
@@ -81,7 +93,10 @@ final class BillingLedgerController extends AbstractController
             throw $this->createNotFoundException('Konto nicht gefunden.');
         }
 
+        $this->tabs->touch('konten', $st['key'], mb_strimwidth($st['name'], 0, 24, '…'), $this->generateUrl('modern_ledger_show', ['konto' => $st['key']]));
+
         return $this->render('modern/billing/ledger_account.html.twig', [
+            'openTabs' => $this->openTabs($st['key']),
             'st' => $st, 'methods' => LedgerEntry::METHODS, 'probe' => $this->settings()?->isProbe() ?? true,
             'today' => (new \DateTimeImmutable('today'))->format('Y-m-d'), 'listQuery' => self::listQuery($request),
         ]);

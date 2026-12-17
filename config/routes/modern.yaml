@@ -589,3 +589,8 @@ modern_billing_letterhead_image:
     path: /web/abrechnung/briefpapier/bild
     controller: App\Controller\BillingRunController::letterheadImage
     methods: GET
+
+modern_tab_close:
+    path: /web/reiter/schliessen
+    controller: App\Controller\OpenTabsController::close
+    methods: POST

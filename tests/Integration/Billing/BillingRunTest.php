@@ -102,7 +102,7 @@ final class BillingRunTest extends DatabaseTestCase
         self::assertSame(200, $this->get('/web/abrechnung/rechnungen/' . $inv['id']));
         self::assertStringContainsString('Entwurf aus FlyRes', $this->content());
         $this->get('/web/abrechnung/rechnungen');
-        self::assertStringNotContainsString('/web/abrechnung/rechnungen/' . $inv['id'] . '"', $this->content(), 'Entwürfe nicht im Belegarchiv');
+        self::assertStringNotContainsString('<td><a href="/web/abrechnung/rechnungen/' . $inv['id'] . '"', $this->content(), 'Entwürfe nicht in der Liste des Belegarchivs (nur als geöffneter Reiter)');
 
         self::assertSame(302, $this->post('/web/abrechnung/lauf/' . $inv['run_id'] . '/rueckgaengig'));
         self::assertSame(0, (int) $conn->fetchOne("SELECT COUNT(*) FROM fres_invoice WHERE source = 'flyres'"));
@@ -401,6 +401,24 @@ final class BillingRunTest extends DatabaseTestCase
         $this->get('/web/mein-konto');
         self::assertStringNotContainsString($inv['number'], $this->content());
         self::assertStringContainsString('Noch keine Rechnungen', $this->content());
+    }
+
+    /** Beleg-Reiter: geöffneter Entwurf bekommt einen Reiter; nach dem Löschen des Entwurfs verschwindet er. */
+    public function testInvoiceTabsDropDeletedDraft(): void
+    {
+        $conn = $this->em->getConnection();
+        $this->post('/web/abrechnung/lauf/anlegen', ['stichtag' => '2026-11-30', 'konten' => [$this->pilot->getId()]]);
+        $id = (int) $conn->fetchOne("SELECT id FROM fres_invoice WHERE source = 'flyres'");
+        $old = (int) $conn->fetchOne("SELECT id FROM fres_invoice WHERE number = '260001'");
+        $this->get('/web/abrechnung/rechnungen/' . $old);
+        $this->get('/web/abrechnung/rechnungen/' . $id);
+        self::assertStringContainsString('<a class="fr-tablink" href="/web/abrechnung/rechnungen/' . $id . '"', $this->content());
+        self::assertStringContainsString('<a class="fr-tablink" href="/web/abrechnung/rechnungen/' . $old . '"', $this->content());
+        self::assertStringContainsString('Entwurf', $this->content());
+        $this->post('/web/abrechnung/entwurf/' . $id . '/loeschen');
+        $this->get('/web/abrechnung/rechnungen/' . $old);
+        self::assertStringNotContainsString('href="/web/abrechnung/rechnungen/' . $id . '"', $this->content());
+        self::assertStringContainsString('<a class="fr-tablink" href="/web/abrechnung/rechnungen/' . $old . '"', $this->content());
     }
 
     /** Briefpapier: falsches Format abgelehnt, A4-Bild gespeichert, angezeigt und entfernt. */

@@ -8,8 +8,7 @@
 {% block pagehead %}{% endblock %}
 
 {% block content %}
-  {{ ph.tabs([{label: 'Rechnungen', icon: 'file', href: path('modern_invoices', listQuery)},
-              {label: label, icon: 'file', active: true, href: path('modern_invoice_show', {id: inv.id})}]) }}
+  {{ ph.tabs([{label: 'Rechnungen', icon: 'file', href: path('modern_invoices', listQuery)}]|merge(openTabs)) }}
 
   <style>
     .iv-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:14px 28px;margin-bottom:18px;}

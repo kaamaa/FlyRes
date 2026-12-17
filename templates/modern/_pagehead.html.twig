@@ -6,7 +6,8 @@
    und im content ph.tabs([...]) plus ein div.fr-panel mit .fr-phead/.fr-pbody
    rendern. Jeder Reiter ist ein Objekt mit label und optional icon, href,
    active (bool), badge. Ein Reiter ohne href wird als nicht-klickbarer
-   Solo-Reiter (Seitentitel) dargestellt.
+   Solo-Reiter (Seitentitel) dargestellt. Mit close: {area, key} bekommt der
+   Reiter ein × (geöffnete Kunden/Belege, siehe App\Service\OpenTabs).
 #}
 {% macro tabs(items) %}
   {# Makros haben eine isolierte Scope – Icon-Makro hier drin importieren. #}
@@ -14,7 +15,19 @@
   <div class="fr-tabrow">
     {% for t in items %}
       {% set cls = 'fr-tab' ~ (t.active|default(false) ? ' on' : '') %}
-      {% if t.href is defined and t.href %}
+      {% if t.close is defined and t.close %}
+        <span class="{{ cls }} fr-tabx">
+          <a class="fr-tablink" href="{{ t.href }}" title="{{ t.label }}">
+            {%- if t.icon is defined and t.icon %}{{ icon.ic(t.icon) }}{% endif -%}
+            <span>{{ t.label }}</span>
+          </a>
+          <form method="post" action="{{ path('modern_tab_close') }}" class="fr-tabclose">
+            <input type="hidden" name="bereich" value="{{ t.close.area }}"><input type="hidden" name="key" value="{{ t.close.key }}">
+            <input type="hidden" name="zurueck" value="{{ app.request.requestUri }}"><input type="hidden" name="aktiv" value="{{ t.active|default(false) ? 1 : 0 }}">
+            <button type="submit" title="Reiter schließen" aria-label="Reiter {{ t.label }} schließen">×</button>
+          </form>
+        </span>
+      {% elseif t.href is defined and t.href %}
         <a class="{{ cls }}" href="{{ t.href }}">
           {%- if t.icon is defined and t.icon %}{{ icon.ic(t.icon) }}{% endif -%}
           <span>{{ t.label }}</span>

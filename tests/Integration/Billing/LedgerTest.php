@@ -127,10 +127,10 @@ final class LedgerTest extends DatabaseTestCase
 
         // Sortieren per Spaltenkopf: Kontostand aufsteigend = offen zuerst, absteigend = Guthaben zuerst
         $this->get('/web/abrechnung/konten?sort=betrag&dir=asc');
-        $c = $this->content();
+        $c = strstr($this->content(), '<tbody>');   // nur die Tabelle (oben stehen geöffnete Konten als Reiter)
         self::assertLessThan(strpos($c, 'Flieger, Paula'), strpos($c, 'Alter Kunde'));
         $this->get('/web/abrechnung/konten?sort=betrag&dir=desc');
-        $c = $this->content();
+        $c = strstr($this->content(), '<tbody>');
         self::assertLessThan(strpos($c, 'Alter Kunde'), strpos($c, 'Flieger, Paula'));
 
         // Filter und Sortierung gehen mit zum Kontoauszug und wieder zurück
@@ -200,6 +200,55 @@ final class LedgerTest extends DatabaseTestCase
         $old = (int) $conn->fetchOne("SELECT id FROM fres_ledger_entry WHERE reference = 'K26001'");
         $this->post('/web/abrechnung/konten/' . $acc . '/zahlung/' . $old . '/storno', ['grund' => 'test']);
         self::assertNull($conn->fetchOne('SELECT cancelled_at FROM fres_ledger_entry WHERE id = ?', [$old]));
+    }
+
+    /**
+     * Geöffnete Reiter: jedes angesehene Konto bekommt einen, höchstens 6 (der am längsten nicht angesehene fällt weg),
+     * Reihenfolge bleibt; × schließt, beim gerade offenen geht es zur Liste.
+     */
+    public function testOpenTabs(): void
+    {
+        $this->import(true);
+        $conn = $this->em->getConnection();
+        $cid = $this->tenant->getId();
+        $ids = [];
+        foreach (range(1, 7) as $n) {
+            $u = $this->createUser($this->tenant, 'kunde' . $n);
+            $conn->executeStatement('UPDATE FRes_accounts SET lastname = ?, firstname = ? WHERE id = ?', ['Kunde' . $n, 'Karl', $u->getId()]);
+            $conn->insert('fres_ledger_entry', ['clientid' => $cid, 'account_id' => $u->getId(), 'entry_date' => '2026-01-01', 'kind' => 'zahlung',
+                'amount' => '5.00', 'mode' => 'echt', 'source' => 'altsystem', 'legacy_key' => 'tab-' . $n, 'created_at' => '2026-12-17 10:00:00']);
+            $ids[$n] = $u->getId();
+        }
+        $tabs = function (): array {
+            preg_match_all('#<a class="fr-tablink" href="/web/abrechnung/konten/(\w+)"#', $this->content(), $m);
+
+            return $m[1];
+        };
+
+        foreach ([1, 2, 3, 4, 5, 6] as $n) {
+            $this->get('/web/abrechnung/konten/' . $ids[$n]);
+        }
+        $this->get('/web/abrechnung/konten/' . $ids[1]);   // Kunde 1 nochmal ansehen → nicht mehr der älteste
+        $this->get('/web/abrechnung/konten/' . $ids[7]);   // siebter: Kunde 2 (am längsten nicht angesehen) fällt weg
+        self::assertSame(array_map('strval', [$ids[1], $ids[3], $ids[4], $ids[5], $ids[6], $ids[7]]), $tabs());
+        self::assertStringContainsString('Kunde7, Karl', $this->content());
+
+        // Liste zeigt dieselben Reiter
+        $this->get('/web/abrechnung/konten?filter=');
+        self::assertCount(6, $tabs());
+
+        // × an einem anderen Reiter: zurück zur Seite; am gerade offenen: zur Liste
+        $this->post('/web/reiter/schliessen', ['bereich' => 'konten', 'key' => (string) $ids[3], 'zurueck' => '/web/abrechnung/konten/' . $ids[7], 'aktiv' => '0']);
+        self::assertSame('/web/abrechnung/konten/' . $ids[7], $this->client->getResponse()->headers->get('Location'));
+        $this->post('/web/reiter/schliessen', ['bereich' => 'konten', 'key' => (string) $ids[7], 'zurueck' => '/web/abrechnung/konten/' . $ids[7], 'aktiv' => '1']);
+        self::assertSame('/web/abrechnung/konten', $this->client->getResponse()->headers->get('Location'));
+        $this->get('/web/abrechnung/konten?filter=');
+        self::assertSame(array_map('strval', [$ids[1], $ids[4], $ids[5], $ids[6]]), $tabs());
+
+        // Fremde Rücksprung-Adressen werden nicht befolgt, unbekannter Bereich → 404
+        $this->post('/web/reiter/schliessen', ['bereich' => 'konten', 'key' => (string) $ids[1], 'zurueck' => 'https://boese.example/x']);
+        self::assertSame('/web/abrechnung/konten', $this->client->getResponse()->headers->get('Location'));
+        self::assertSame(404, $this->post('/web/reiter/schliessen', ['bereich' => 'gibtsnicht', 'key' => '1']));
     }
 
     /** Fremder Mandant sieht das Konto nicht; ohne Admin-Recht kein Zugang. */
