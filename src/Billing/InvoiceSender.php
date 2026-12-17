@@ -30,7 +30,7 @@ final class InvoiceSender
 
     /** Standard-Text der Rechnungs-Mail. */
     public const DEFAULT_TEXT = "Guten Tag {name},\n\nanbei erhalten Sie Ihre {art} {nummer} vom {datum} über {betrag} €.\n\n"
-        . "Die Rechnung liegt als PDF bei. Die zusätzliche XML-Datei ist die elektronische Rechnung (XRechnung) für die Buchhaltung –\n"
+        . "Die Rechnung liegt als PDF bei. Die zusätzliche XML-Datei ist die elektronische Rechnung (XRechnung) für die Buchhaltung – "
         . "Sie brauchen sie nur, wenn Sie Rechnungen elektronisch verarbeiten.\n\n"
         . "Bei Fragen antworten Sie einfach auf diese Mail.\n\nViele Grüße\n{absender}";
 
@@ -134,10 +134,11 @@ final class InvoiceSender
         $text    = $this->fill($s->getMailText() ?: self::DEFAULT_TEXT, $row, $s);
         $mail = (new Email())->from(new Address($this->mailFrom, (string) ($s->getSenderName() ?: 'FlyRes')));
         if ($inv->isProbe()) {
+            $note = "PROBE – dieser Beleg gilt nicht. Im Echtbetrieb ginge diese Mail an: {$to}";
             $mail->to($s->getTestMail())->subject('[PROBE] ' . $subject)
-                 ->text("PROBE – dieser Beleg gilt nicht. Im Echtbetrieb ginge diese Mail an: {$to}\n\n----------\n\n" . $text);
+                 ->text($note . "\n\n----------\n\n" . $text . "\n")->html(self::html($text, $note));
         } else {
-            $mail->to($to)->subject($subject)->text($text);
+            $mail->to($to)->subject($subject)->text($text . "\n")->html(self::html($text));
             if ($s->getMailBcc()) {
                 $mail->bcc($s->getMailBcc());
             }
@@ -188,6 +189,21 @@ final class InvoiceSender
         }
 
         return $n;
+    }
+
+    /**
+     * HTML-Fassung des Mailtexts: Leerzeilen trennen Absätze, einfache Zeilenumbrüche bleiben erhalten. Saubere Absätze sorgen
+     * dafür, dass Mailprogramme (z. B. Apple Mail) die Anhänge unter dem Text statt neben der letzten Zeile zeigen.
+     */
+    private static function html(string $text, ?string $note = null): string
+    {
+        $esc = static fn (string $t) => nl2br(htmlspecialchars(trim($t), ENT_QUOTES | ENT_HTML5, 'UTF-8'), false);
+        $paras = array_filter(preg_split('/\R\s*\R/u', trim($text)), static fn ($p) => trim($p) !== '');
+        $body = implode("\n", array_map(static fn ($p) => '<p style="margin:0 0 1em;">' . $esc($p) . '</p>', $paras));
+        $box = $note === null ? '' : '<p style="margin:0 0 1.5em;padding:8px 12px;background:#fff6e0;border:1px solid #f0dca8;color:#7a5d00;">' . $esc($note) . "</p>\n";
+
+        return '<!DOCTYPE html><html><head><meta charset="utf-8"></head><body style="font-family:-apple-system,Segoe UI,Helvetica,Arial,sans-serif;font-size:14px;line-height:1.45;color:#222;">'
+            . "\n" . $box . $body . "\n</body></html>\n";
     }
 
     /** Setzt die Platzhalter in Betreff bzw. Text ein. */

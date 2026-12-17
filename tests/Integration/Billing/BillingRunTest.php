@@ -341,6 +341,11 @@ final class BillingRunTest extends DatabaseTestCase
         self::assertSame('[PROBE] Rechnung ' . $number . ' – Testverein e. V.', $mail->getSubject());
         self::assertStringContainsString('ginge diese Mail an: pilot@example.com', $mail->getTextBody());
         self::assertStringContainsString('über 172,55 €', $mail->getTextBody());
+        $html = $mail->getHtmlBody();
+        self::assertStringContainsString('<p style="margin:0 0 1em;">Guten Tag Pilot', $html);
+        self::assertStringContainsString('Viele Grüße<br>' . "\n" . 'Testverein e. V.</p>', $html, 'Gruß und Absender in einem Absatz');
+        self::assertStringContainsString('ginge diese Mail an: pilot@example.com', $html);
+        self::assertStringNotContainsString("Buchhaltung –\n", $mail->getTextBody(), 'kein harter Umbruch im Satz');
         self::assertSame(['R' . $number . '.pdf', 'R' . $number . '.xml'], array_map(fn ($p) => $p->getFilename(), $mail->getAttachments()));
         self::assertSame(['mail', 'pilot@example.com'], array_values($conn->fetchAssociative('SELECT sent_channel, sent_to FROM fres_invoice WHERE id = ?', [$id])));
         $this->get('/web/abrechnung/versand');
@@ -350,13 +355,14 @@ final class BillingRunTest extends DatabaseTestCase
         // Erneut senden an andere Adresse, eigener Betreff und Text mit Platzhaltern
         $this->em->clear();
         $s = $this->em->find(ClientBilling::class, $this->tenant->getId());
-        $s->setMailTemplate('Ihre {art} {nummer}', "Hallo {name}, fällig am {faellig}.", 'buero@example.com');
+        $s->setMailTemplate('Ihre {art} {nummer}', "Hallo {name}, fällig am {faellig}. <b>Danke</b>", 'buero@example.com');
         $this->em->flush();
         $this->post('/web/abrechnung/rechnungen/' . $id . '/senden', ['an' => 'kasse@example.com', 'zurueck' => 'beleg']);
         $mail = self::getMailerMessage();
         self::assertSame('[PROBE] Ihre Rechnung ' . $number, $mail->getSubject());
         self::assertSame([], $mail->getBcc(), 'Im Probebetrieb keine Kopie ans Büro');
         self::assertStringContainsString('Hallo Pilot', $mail->getTextBody());
+        self::assertStringContainsString('&lt;b&gt;Danke&lt;/b&gt;', $mail->getHtmlBody(), 'Text aus den Einstellungen wird maskiert');
         self::assertSame('kasse@example.com', $conn->fetchOne('SELECT sent_to FROM fres_invoice WHERE id = ?', [$id]));
         // ungültige Adresse
         $this->post('/web/abrechnung/rechnungen/' . $id . '/senden', ['an' => 'kaputt', 'zurueck' => 'beleg']);
