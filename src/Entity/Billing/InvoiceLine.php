@@ -11,6 +11,7 @@ use Doctrine\ORM\Mapping as ORM;
 #[ORM\Table(name: 'fres_invoice_line')]
 #[ORM\Index(name: 'idx_invoice_line_invoice', columns: ['invoice_id'])]
 #[ORM\Index(name: 'idx_invoice_line_flight', columns: ['flight_id'])]
+#[ORM\Index(name: 'idx_invoice_line_article', columns: ['article_id'])]
 class InvoiceLine
 {
     /** Positionsarten des Altsystems => Bezeichnung. */
@@ -69,6 +70,9 @@ class InvoiceLine
     #[ORM\Column(name: 'flight_id', type: 'integer', nullable: true)]
     private ?int $flightId = null;
 
+    #[ORM\Column(name: 'article_id', type: 'integer', nullable: true)]
+    private ?int $articleId = null;
+
     /** Legt eine Position mit Nettobetrag an. */
     public function __construct(int $invoiceId, int $position, string $net)
     {
@@ -120,6 +124,10 @@ class InvoiceLine
     public function getAircraft(): ?string { return $this->aircraft; }
     /** Liefert die Flugnummer im Altsystem. */
     public function getLegacyFlightNo(): ?int { return $this->legacyFlightNo; }
+    /** Liefert den Artikel. */
+    public function getArticleId(): ?int { return $this->articleId; }
+    /** Setzt den Artikel. */
+    public function setArticleId(?int $v): static { $this->articleId = $v; return $this; }
     /** Liefert den Flug in FlyRes. */
     public function getFlightId(): ?int { return $this->flightId; }
 }

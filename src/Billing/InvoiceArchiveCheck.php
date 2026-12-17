@@ -6,7 +6,8 @@ use Doctrine\DBAL\Connection;
 
 /**
  * Tägliche Archivprüfung (läuft nach dem Datenbank-Backup): Gibt es zu jedem Beleg in der Datenbank seine
- * Dateien, und stimmen Größe und Prüfsumme? Dazu Dateien im Archiv, die keinem Beleg gehören.
+ * Dateien, und stimmen Größe und Prüfsumme? Dazu Dateien im Archiv, die keinem Beleg gehören. Nur echte Belege –
+ * Probe-Belege (Probebetrieb, Ordner probe/) zählen nicht.
  */
 final class InvoiceArchiveCheck
 {
@@ -25,7 +26,7 @@ final class InvoiceArchiveCheck
     {
         $rows = $this->conn->fetchAllAssociative(
             'SELECT clientid, number, pdf_path, pdf_sha256, pdf_bytes, xml_path, xml_sha256, xml_bytes FROM fres_invoice
-              WHERE pdf_path IS NOT NULL OR xml_path IS NOT NULL ORDER BY clientid, number');
+              WHERE mode = \'echt\' AND (pdf_path IS NOT NULL OR xml_path IS NOT NULL) ORDER BY clientid, number');
         $files = 0;
         $bytes = 0;
         $problems = [];
@@ -44,7 +45,9 @@ final class InvoiceArchiveCheck
                 }
             }
         }
-        $unknown = array_values(array_diff(array_keys($this->archive->listFiles()), array_keys($known)));
+        // Probe-Dateien (Ordner probe/) gehören nicht zum Archiv: sie werden beim Rückgängigmachen gelöscht
+        $unknown = array_values(array_filter(array_diff(array_keys($this->archive->listFiles()), array_keys($known)),
+            static fn (string $p) => !str_starts_with($p, 'probe/')));
 
         return ['files' => $files, 'bytes' => $bytes, 'problems' => $problems, 'unknown' => $unknown];
     }

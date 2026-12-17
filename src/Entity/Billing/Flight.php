@@ -25,6 +25,7 @@ use Doctrine\ORM\Mapping as ORM;
 #[ORM\Index(name: 'idx_flight_type', columns: ['flight_type_id'])]
 #[ORM\Index(name: 'idx_flight_pilot', columns: ['pilot_account_id'])]
 #[ORM\Index(name: 'idx_flight_invoice_account', columns: ['invoice_account_id'])]
+#[ORM\Index(name: 'idx_flight_invoice', columns: ['invoice_id'])]
 #[ORM\Index(name: 'idx_flight_instructor', columns: ['instructor_account_id'])]
 #[ORM\Index(name: 'idx_flight_landing_fee_rule', columns: ['landing_fee_rule_id'])]
 #[ORM\UniqueConstraint(name: 'uniq_flight_legacy', columns: ['clientid', 'legacy_flight_no'])]
@@ -149,6 +150,9 @@ class Flight
 
     #[ORM\Column(name: 'legacy_invoice_no', type: 'string', length: 12, nullable: true)]
     private ?string $legacyInvoiceNo = null;
+
+    #[ORM\Column(name: 'invoice_id', type: 'integer', nullable: true)]
+    private ?int $invoiceId = null;
 
     #[ORM\Column(name: 'remark', type: 'string', length: 255, nullable: true)]
     private ?string $remark = null;
@@ -302,6 +306,10 @@ class Flight
     public function getSource(): string { return $this->source; }
     /** Setzt die Herkunft. */
     public function setSource(string $v): static { $this->source = $v; return $this; }
+    /** Liefert den Entwurf bzw. die Rechnung, zu der der Flug gehört. */
+    public function getInvoiceId(): ?int { return $this->invoiceId; }
+    /** Setzt den Entwurf bzw. die Rechnung, zu der der Flug gehört. */
+    public function setInvoiceId(?int $v): static { $this->invoiceId = $v; return $this; }
     /** Liefert die Flugnummer im Altsystem. */
     public function getLegacyFlightNo(): ?int { return $this->legacyFlightNo; }
     /** Setzt die Flugnummer im Altsystem. */

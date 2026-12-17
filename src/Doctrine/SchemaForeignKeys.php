@@ -70,12 +70,21 @@ final class SchemaForeignKeys
             'fk_instructor_rate_account'  => ['instructor_account_id', self::ACCOUNTS],
         ],
         'fres_invoice'          => [
-            'fk_invoice_clientid' => ['clientid', self::CLIENT],
-            'fk_invoice_account'  => ['account_id', self::ACCOUNTS],
+            'fk_invoice_clientid'     => ['clientid', self::CLIENT],
+            'fk_invoice_account'      => ['account_id', self::ACCOUNTS],
+            'fk_invoice_run'          => ['run_id', 'fres_billing_run'],
+            'fk_invoice_cancelled_by' => ['cancelled_by_id', 'fres_invoice'],
         ],
         'fres_invoice_line'     => [
             'fk_invoice_line_invoice' => ['invoice_id', 'fres_invoice'],
             'fk_invoice_line_flight'  => ['flight_id', 'fres_flight'],
+            'fk_invoice_line_article' => ['article_id', 'fres_article'],
+        ],
+        'fres_billing_run'      => [
+            'fk_billing_run_clientid' => ['clientid', self::CLIENT],
+        ],
+        'fres_invoice_counter'  => [
+            'fk_invoice_counter_clientid' => ['clientid', self::CLIENT],
         ],
         'fres_account_discount' => [
             'fk_account_discount_clientid' => ['clientid', self::CLIENT],
@@ -104,6 +113,7 @@ final class SchemaForeignKeys
             'fk_flight_type'             => ['flight_type_id', 'fres_flight_type'],
             'fk_flight_pilot'            => ['pilot_account_id', self::ACCOUNTS],
             'fk_flight_invoice_account'  => ['invoice_account_id', self::ACCOUNTS],
+            'fk_flight_invoice'          => ['invoice_id', 'fres_invoice'],
             'fk_flight_instructor'       => ['instructor_account_id', self::ACCOUNTS],
             'fk_flight_landing_fee_rule' => ['landing_fee_rule_id', 'fres_landing_fee_rule'],
         ],

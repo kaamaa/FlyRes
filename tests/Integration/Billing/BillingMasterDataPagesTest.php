@@ -67,11 +67,14 @@ final class BillingMasterDataPagesTest extends DatabaseTestCase
     {
         self::assertSame(302, $this->post('/web/abrechnung/einstellungen/speichern', [
             'enabled' => '1', 'sender_name' => 'Testverein e. V.', 'iban' => 'DE12 3456 7890 1234 5678 90',
-            'payment_terms_days' => '14', 'number_format' => '{yy}{nnnn}', 'default_vat_rate' => '19,00',
+            'payment_terms_days' => '14', 'number_format' => '{yy}{nnnn}', 'default_vat_rate' => '19,00', 'test_mail' => 'test@example.com',
         ]));
         $s = $this->em->find(ClientBilling::class, $this->tenant->getId());
         self::assertTrue($s->isEnabled());
         self::assertSame('DE12345678901234567890', $s->getIban());
+        self::assertSame(['test@example.com', 'probe', true], [$s->getTestMail(), $s->getInvoiceMode(), $s->isProbe()], 'Start im Probebetrieb');
+        $this->get('/web/abrechnung/stammdaten/einstellungen');
+        self::assertStringContainsString('Probebetrieb.', $this->content());
 
         foreach (['einstellungen', 'preisgruppen', 'flugarten', 'flugzeuge', 'lehrer', 'rollzeit', 'landegebuehren', 'artikel'] as $tab) {
             self::assertSame(200, $this->get('/web/abrechnung/stammdaten/' . $tab), $tab);
@@ -83,8 +86,9 @@ final class BillingMasterDataPagesTest extends DatabaseTestCase
     public function testSettingsValidation(): void
     {
         self::assertSame(200, $this->post('/web/abrechnung/einstellungen/speichern', [
-            'enabled' => '1', 'iban' => 'kaputt', 'payment_terms_days' => '14', 'number_format' => '{yy}', 'default_vat_rate' => '19',
+            'enabled' => '1', 'iban' => 'kaputt', 'payment_terms_days' => '14', 'number_format' => '{yy}', 'default_vat_rate' => '19', 'test_mail' => 'kein-mail',
         ]));
+        self::assertStringContainsString('Test-Adresse für den Probebetrieb ist ungültig', $this->content());
         self::assertStringContainsString('IBAN sieht nicht gültig aus', $this->content());
         self::assertStringContainsString('braucht einen Zähler', $this->content());
         self::assertStringContainsString('value="kaputt"', $this->content());

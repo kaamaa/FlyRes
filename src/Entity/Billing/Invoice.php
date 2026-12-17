@@ -15,6 +15,9 @@ use Doctrine\ORM\Mapping as ORM;
 #[ORM\Index(name: 'idx_invoice_account', columns: ['clientid', 'account_id', 'invoice_date'])]
 #[ORM\Index(name: 'idx_invoice_date', columns: ['clientid', 'invoice_date'])]
 #[ORM\Index(name: 'idx_invoice_account_id', columns: ['account_id'])]
+#[ORM\Index(name: 'idx_invoice_status', columns: ['clientid', 'mode', 'status'])]
+#[ORM\Index(name: 'idx_invoice_run', columns: ['run_id'])]
+#[ORM\Index(name: 'idx_invoice_cancelled_by', columns: ['cancelled_by_id'])]
 #[ORM\HasLifecycleCallbacks]
 class Invoice
 {
@@ -27,6 +30,11 @@ class Invoice
     ];
 
     public const SOURCE_LEGACY = 'altsystem';
+    public const SOURCE_FLYRES = 'flyres';
+
+    /** Status: Entwurf (frei änderbar, ohne Nummer) bzw. abgeschlossen (Nummer, unveränderbar). */
+    public const STATUS_DRAFT  = 'entwurf';
+    public const STATUS_CLOSED = 'abgeschlossen';
 
     #[ORM\Id]
     #[ORM\GeneratedValue(strategy: 'IDENTITY')]
@@ -36,14 +44,26 @@ class Invoice
     #[ORM\Column(name: 'clientid', type: 'integer')]
     private int $clientid;
 
-    #[ORM\Column(name: 'number', type: 'string', length: 20)]
-    private string $number;
+    #[ORM\Column(name: 'number', type: 'string', length: 20, nullable: true)]
+    private ?string $number;
 
     #[ORM\Column(name: 'doc_type', type: 'string', length: 1, options: ['fixed' => true])]
     private string $docType;
 
+    #[ORM\Column(name: 'status', type: 'string', length: 14, options: ['default' => 'abgeschlossen'])]
+    private string $status = self::STATUS_CLOSED;
+
+    #[ORM\Column(name: 'mode', type: 'string', length: 5, options: ['default' => 'echt'])]
+    private string $mode = ClientBilling::MODE_REAL;
+
+    #[ORM\Column(name: 'run_id', type: 'integer', nullable: true)]
+    private ?int $runId = null;
+
     #[ORM\Column(name: 'invoice_date', type: 'date_immutable')]
     private \DateTimeImmutable $invoiceDate;
+
+    #[ORM\Column(name: 'due_date', type: 'date_immutable', nullable: true)]
+    private ?\DateTimeImmutable $dueDate = null;
 
     #[ORM\Column(name: 'account_id', type: 'integer', nullable: true)]
     private ?int $accountId = null;
@@ -56,6 +76,12 @@ class Invoice
 
     #[ORM\Column(name: 'subject', type: 'string', length: 255, nullable: true)]
     private ?string $subject = null;
+
+    #[ORM\Column(name: 'header_text', type: 'text', length: 65535, nullable: true)]
+    private ?string $headerText = null;
+
+    #[ORM\Column(name: 'footer_text', type: 'text', length: 65535, nullable: true)]
+    private ?string $footerText = null;
 
     #[ORM\Column(name: 'salutation', type: 'string', length: 30, nullable: true)]
     private ?string $salutation = null;
@@ -90,6 +116,9 @@ class Invoice
     #[ORM\Column(name: 'cancels_number', type: 'string', length: 20, nullable: true)]
     private ?string $cancelsNumber = null;
 
+    #[ORM\Column(name: 'cancelled_by_id', type: 'integer', nullable: true)]
+    private ?int $cancelledById = null;
+
     #[ORM\Column(name: 'source', type: 'string', length: 12, options: ['default' => 'altsystem'])]
     private string $source = self::SOURCE_LEGACY;
 
@@ -111,8 +140,14 @@ class Invoice
     #[ORM\Column(name: 'xml_bytes', type: 'integer', nullable: true)]
     private ?int $xmlBytes = null;
 
-    /** Legt einen Beleg mit Nummer, Art und Datum an. */
-    public function __construct(int $clientid, string $number, string $docType, \DateTimeImmutable $invoiceDate)
+    #[ORM\Column(name: 'closed_at', type: 'datetime_immutable', nullable: true)]
+    private ?\DateTimeImmutable $closedAt = null;
+
+    #[ORM\Column(name: 'closed_by', type: 'string', length: 100, nullable: true)]
+    private ?string $closedBy = null;
+
+    /** Legt einen Beleg mit Nummer (bei Entwürfen leer), Art und Datum an. */
+    public function __construct(int $clientid, ?string $number, string $docType, \DateTimeImmutable $invoiceDate)
     {
         if (!isset(self::TYPES[$docType])) {
             throw new \InvalidArgumentException("Unbekannte Belegart: {$docType}");
@@ -127,8 +162,64 @@ class Invoice
     public function getId(): ?int { return $this->id; }
     /** Liefert die Mandanten-ID. */
     public function getClientid(): int { return $this->clientid; }
-    /** Liefert die Belegnummer. */
-    public function getNumber(): string { return $this->number; }
+    /** Liefert die Belegnummer (leer bei Entwürfen). */
+    public function getNumber(): ?string { return $this->number; }
+    /** Liefert den Status (entwurf/abgeschlossen). */
+    public function getStatus(): string { return $this->status; }
+    /** Liefert, ob der Beleg noch ein Entwurf ist. */
+    public function isDraft(): bool { return $this->status === self::STATUS_DRAFT; }
+    /** Liefert den Modus (probe/echt). */
+    public function getMode(): string { return $this->mode; }
+    /** Liefert, ob es ein Probe-Beleg ist. */
+    public function isProbe(): bool { return $this->mode === ClientBilling::MODE_PROBE; }
+    /** Liefert den Abrechnungslauf. */
+    public function getRunId(): ?int { return $this->runId; }
+    /** Liefert die Fälligkeit. */
+    public function getDueDate(): ?\DateTimeImmutable { return $this->dueDate; }
+    /** Liefert den Kopftext. */
+    public function getHeaderText(): ?string { return $this->headerText; }
+    /** Liefert den Fußtext. */
+    public function getFooterText(): ?string { return $this->footerText; }
+    /** Setzt Kopf- und Fußtext (nur im Entwurf). */
+    public function setTexts(?string $header, ?string $footer): static { $this->assertDraft(); $this->headerText = $header; $this->footerText = $footer; return $this; }
+    /** Liefert den Storno-Beleg, der diesen aufhebt. */
+    public function getCancelledById(): ?int { return $this->cancelledById; }
+    /** Vermerkt den Storno-Beleg. */
+    public function setCancelledById(?int $v): static { $this->cancelledById = $v; return $this; }
+    /** Liefert den Zeitpunkt des Abschlusses. */
+    public function getClosedAt(): ?\DateTimeImmutable { return $this->closedAt; }
+    /** Liefert, wer abgeschlossen hat. */
+    public function getClosedBy(): ?string { return $this->closedBy; }
+
+    /** Legt einen FlyRes-Entwurf an (ohne Nummer, Herkunft flyres, Modus probe/echt). */
+    public static function draft(int $clientid, string $docType, string $mode, \DateTimeImmutable $date, ?int $runId = null): self
+    {
+        $i = new self($clientid, null, $docType, $date);
+        $i->status = self::STATUS_DRAFT;
+        $i->mode   = $mode === ClientBilling::MODE_REAL ? ClientBilling::MODE_REAL : ClientBilling::MODE_PROBE;
+        $i->source = self::SOURCE_FLYRES;
+        $i->runId  = $runId;
+
+        return $i;
+    }
+
+    /** Schließt den Entwurf ab: Nummer, Datum, Fälligkeit; danach unveränderbar. */
+    public function close(string $number, \DateTimeImmutable $date, ?\DateTimeImmutable $due, string $by): static
+    {
+        $this->assertDraft();
+        [$this->number, $this->invoiceDate, $this->dueDate, $this->status, $this->closedAt, $this->closedBy]
+            = [$number, $date, $due, self::STATUS_CLOSED, new \DateTimeImmutable(), $by];
+
+        return $this;
+    }
+
+    /** Verhindert Änderungen an abgeschlossenen Belegen. */
+    public function assertDraft(): void
+    {
+        if ($this->status !== self::STATUS_DRAFT) {
+            throw new \LogicException('Abgeschlossene Belege sind unveränderbar.');
+        }
+    }
     /** Liefert die Belegart (Kennbuchstabe). */
     public function getDocType(): string { return $this->docType; }
     /** Liefert die Bezeichnung der Belegart. */

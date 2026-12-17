@@ -13,6 +13,10 @@ use Doctrine\ORM\Mapping as ORM;
 #[ORM\HasLifecycleCallbacks]
 class ClientBilling
 {
+    /** Betriebsart der Rechnungsstellung: Probebetrieb (Testrechnungen, rückgängig machbar) bzw. Echtbetrieb. */
+    public const MODE_PROBE = 'probe';
+    public const MODE_REAL  = 'echt';
+
     use BillingAuditTrait;
 
     #[ORM\Id]
@@ -21,6 +25,12 @@ class ClientBilling
 
     #[ORM\Column(name: 'enabled', type: 'boolean', options: ['default' => 0])]
     private bool $enabled = false;
+
+    #[ORM\Column(name: 'invoice_mode', type: 'string', length: 5, options: ['default' => 'probe'])]
+    private string $invoiceMode = self::MODE_PROBE;
+
+    #[ORM\Column(name: 'test_mail', type: 'string', length: 254, nullable: true)]
+    private ?string $testMail = null;
 
     #[ORM\Column(name: 'sender_name', type: 'string', length: 120, nullable: true)]
     private ?string $senderName = null;
@@ -80,6 +90,25 @@ class ClientBilling
     {
         $this->clientid = $clientid;
     }
+
+    /** Liefert die Betriebsart der Rechnungsstellung (probe/echt). */
+    public function getInvoiceMode(): string { return $this->invoiceMode; }
+    /** Liefert, ob Rechnungen im Probebetrieb entstehen. */
+    public function isProbe(): bool { return $this->invoiceMode !== self::MODE_REAL; }
+    /** Setzt die Betriebsart (nur probe/echt). */
+    public function setInvoiceMode(string $v): static
+    {
+        if (!in_array($v, [self::MODE_PROBE, self::MODE_REAL], true)) {
+            throw new \InvalidArgumentException("Unbekannte Betriebsart: {$v}");
+        }
+        $this->invoiceMode = $v;
+
+        return $this;
+    }
+    /** Liefert die Test-Adresse für Mails im Probebetrieb. */
+    public function getTestMail(): ?string { return $this->testMail; }
+    /** Setzt die Test-Adresse für Mails im Probebetrieb. */
+    public function setTestMail(?string $v): static { $this->testMail = $v; return $this; }
 
     /** Liefert die Mandanten-ID. */
     public function getClientid(): int { return $this->clientid; }

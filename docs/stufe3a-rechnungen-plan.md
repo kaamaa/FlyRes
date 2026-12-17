@@ -123,9 +123,9 @@ Gegenbeleg Art **T** mit eigener Nummer, allen Positionen negativ, Verweis auf d
 
 ## 7. Entscheidungen (Martin 2026-12-17)
 
-- **Lehrer immer als eigene Position** – auch bei Soloflügen in der Ausbildung (siehe 7.1, Rückfrage offen).
+- **Lehrer immer als eigene Position** – auch bei Soloflügen in der Ausbildung, **genau gleich benannt** wie bei Flügen mit Lehrer an Bord (kein eigener Text wie „Betreuung“), siehe 7.1.
 - **Rabatt wie im Altsystem**: Spalte „Rabatt %" in der Position, Einzelpreis ungekürzt.
-- **Test-Adresse** für Probe-Mails: Martins Adresse (Schreibweise bestätigen lassen).
+- **Test-Adresse** für Probe-Mails: Martins Adresse (bestätigt), als Einstellung änderbar.
 - **Layout 1:1 wie die Altsystem-Rechnung** (List & Label, Vorbild: aktuelle PDFs im Rechnungsarchiv).
 - **E-Rechnung ist Pflichtziel.** Das Altsystem erzeugt heute PDF **plus getrennte XRechnung 3.0 (CII-Syntax,
   Profil EN 16931)** im Ordner OUTBOUND, das PDF selbst enthält kein XML. FlyRes: gleiche XRechnung-XML getrennt
@@ -142,5 +142,5 @@ Gegenbeleg Art **T** mit eigener Nummer, allen Positionen negativ, Verweis auf d
 Gilt so für alle Flugzeuge: Der **Schulpreis** enthält den Lehrer (Charter + 45 € brutto/Std.), der
 Charterpreis nicht. **Solo-Schulflüge zahlten den vollen Schulpreis**, also auch den Lehrer-Anteil
 (Überwachung am Boden). FlyRes stellt das heute schon so dar: Flugzeug zum Charterpreis + eigene Lehrer-Position
-(Flugart S ist „mit Lehrer" eingestellt) – Summe wie im Altsystem. Rückfrage an Martin: Lehrer-Position bei
-Soloflügen so behalten (Text z. B. „Lehrer (Soloflug-Betreuung)") oder entfällt sie künftig?
+(Flugart S ist „mit Lehrer" eingestellt) – Summe wie im Altsystem. **Entschieden:** bleibt so, gleiche Lehrer-Position
+mit gleichem Text wie bei Flügen mit Lehrer an Bord.

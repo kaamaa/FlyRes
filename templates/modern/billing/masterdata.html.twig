@@ -89,6 +89,23 @@
           </div>
         </div>
 
+        <div class="fr-formsec">Rechnungsstellung</div>
+        <div class="fr-card">
+          {% if s.probe %}
+            <div class="fr-msg" style="background:#fff6e0;color:#7a5d00;border:1px solid #f0dca8;margin:0 0 12px;">
+              <b>Probebetrieb.</b> Rechnungen, die du jetzt erstellst, gelten nicht: Sie bekommen Nummern mit „P-“, das PDF trägt
+              „PROBE – keine Rechnung“, Mails gehen nur an die Test-Adresse, und du kannst alles wieder rückgängig machen.
+              Der Echtbetrieb wird erst bei der Umstellung vom Altsystem eingeschaltet.
+            </div>
+          {% else %}
+            <div class="fr-msg" style="margin:0 0 12px;"><b>Echtbetrieb.</b> Abgeschlossene Rechnungen sind gültig und unveränderbar; Korrektur nur per Storno.</div>
+          {% endif %}
+          <div class="fr-f2">
+            <div class="fr-frow"><label>Test-Adresse für Probe-Mails</label><div class="fr-ctrl"><input type="email" name="test_mail" maxlength="254" value="{{ p.test_mail ?? s.testMail }}"></div>
+              <small class="fr-hint">Im Probebetrieb gehen alle Rechnungs-Mails nur hierhin – nie an Kunden. Leer = keine Mails.</small></div>
+          </div>
+        </div>
+
         <div class="fr-formsec">Absender auf der Rechnung</div>
         <div class="fr-card">
           <div class="fr-f2">

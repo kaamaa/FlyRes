@@ -95,6 +95,7 @@ final class BillingMasterDataController extends AbstractController
             'vat'          => $in->decimal('default_vat_rate', 'den Standard-MwSt-Satz', 2, '0', '99'),
             'footer'       => $in->text('footer_text', 'Der Fußtext', 2000),
             'noise'        => $in->text('noise_classes', 'Die Liste der Lärmklassen', 255),
+            'testMail'     => $in->text('test_mail', 'Die Test-Adresse', 254),
         ];
         foreach (\App\Entity\Billing\ClientBilling::splitNoiseClasses($values['noise']) as $nc) {
             if (mb_strlen($nc) > 10) {
@@ -106,6 +107,9 @@ final class BillingMasterDataController extends AbstractController
         }
         if ($values['format'] !== null && !str_contains($values['format'], '{n')) {
             $in->errors[] = 'Das Format der Rechnungsnummer braucht einen Zähler, z. B. {yy}{nnnn}.';
+        }
+        if ($values['testMail'] !== null && !filter_var($values['testMail'], FILTER_VALIDATE_EMAIL)) {
+            $in->errors[] = 'Die Test-Adresse für den Probebetrieb ist ungültig.';
         }
         if ($values['senderEmail'] !== null && !filter_var($values['senderEmail'], FILTER_VALIDATE_EMAIL)) {
             $in->errors[] = 'Die Mail-Adresse des Absenders ist ungültig.';
@@ -121,7 +125,7 @@ final class BillingMasterDataController extends AbstractController
           ->setBankName($values['bankName'])->setIban($values['iban'])->setBic($values['bic'])
           ->setPaymentTermsDays($values['terms'])->setNumberFormat($values['format'])
           ->setDefaultVatRate($values['vat'])->setFooterText($values['footer'])->setNoiseClasses($values['noise'])
-          ->touchBy($this->username());
+          ->setTestMail($values['testMail'])->touchBy($this->username());
         $this->em->persist($s);
         $this->em->flush();
         $this->voter->reset();
