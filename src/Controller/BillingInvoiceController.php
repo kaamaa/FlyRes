@@ -57,7 +57,7 @@ final class BillingInvoiceController extends AbstractController
         $dir    = $request->query->get('dir') === 'asc' ? 'asc' : ($request->query->get('dir') === 'desc' ? 'desc' : ($sort === 'datum' ? 'desc' : 'asc'));
         $order  = implode(', ', array_map(static fn ($c) => $c . ' ' . strtoupper($dir), self::SORTS[$sort])) . ', i.id ' . strtoupper($dir);
 
-        $where  = ['i.clientid = ?'];
+        $where  = ['i.clientid = ?', "i.status = 'abgeschlossen'"];   // Entwürfe stehen im Abrechnungslauf
         $params = [$cid];
         if (ctype_digit($year)) {
             $where[]  = 'i.invoice_date BETWEEN ? AND ?';
@@ -78,7 +78,7 @@ final class BillingInvoiceController extends AbstractController
         $pages = max(1, (int) ceil($total['n'] / self::PER_PAGE));
         $page  = min($page, $pages);
         $rows  = $this->conn->fetchAllAssociative(
-            'SELECT i.id, i.number, i.doc_type, i.invoice_date, i.name1, i.name2, i.city, i.net_total, i.gross_total, i.account_id,
+            'SELECT i.id, i.number, i.doc_type, i.mode, i.invoice_date, i.name1, i.name2, i.city, i.net_total, i.gross_total, i.account_id,
                     i.legacy_customer_number, i.pdf_path IS NOT NULL AS has_pdf, i.xml_path IS NOT NULL AS has_xml,
                     a.firstname, a.lastname' . $from
             . ' ORDER BY ' . $order . ' LIMIT ' . self::PER_PAGE . ' OFFSET ' . (($page - 1) * self::PER_PAGE), $params);

@@ -54,6 +54,7 @@
   <div class="fr-navsec">Abrechnung</div>
     <a class="fr-nav {{ route starts with 'modern_billing' ? 'on' : '' }}" href="{{ path('modern_billing', {tab: is_granted('BILLING') ? 'flugzeuge' : 'einstellungen'}) }}">{{ ui.ic('euro') }} Stammdaten</a>
     {% if is_granted('BILLING') %}<a class="fr-nav {{ route starts with 'modern_flightlog' ? 'on' : '' }}" href="{{ path('modern_flightlog') }}">{{ ui.ic('list') }} Flugbuch</a>{% endif %}
+    {% if is_granted('BILLING') %}<a class="fr-nav {{ route starts with 'modern_billing_run' or route starts with 'modern_billing_draft' or route starts with 'modern_billing_probe' ? 'on' : '' }}" href="{{ path('modern_billing_run') }}">{{ ui.ic('list') }} Abrechnungslauf</a>{% endif %}
     {% if is_granted('BILLING') %}<a class="fr-nav {{ route starts with 'modern_invoice' ? 'on' : '' }}" href="{{ path('modern_invoices') }}">{{ ui.ic('file') }} Rechnungen</a>{% endif %}
   {% endif %}
 

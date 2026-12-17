@@ -1,0 +1,351 @@
+<?php
+
+namespace App\Billing;
+
+use App\Entity\Billing\AccountBilling;
+use App\Entity\Billing\BillingRun;
+use App\Entity\Billing\ClientBilling;
+use App\Entity\Billing\Flight;
+use App\Entity\Billing\Invoice;
+use App\Entity\Billing\InvoiceLine;
+use App\Entity\FresAccounts;
+use App\Service\AuditLogger;
+use Doctrine\ORM\EntityManagerInterface;
+
+/**
+ * Abrechnungslauf und Entwürfe (Stufe 3a, docs/stufe3a-rechnungen-plan.md):
+ *  - candidates(): geprüfte, noch keinem Beleg zugeordnete Flüge bis zum Stichtag, je Rechnungskonto mit Kosten;
+ *  - createRun(): Entwürfe je Kunde (Sammelrechnung) bzw. je Flugtag; Positionen wie im Altsystem
+ *    (Flug …, Fluglehrer: …, Landungen in …), Rabatt als Spalte in der Flugzeug-Position;
+ *  - deleteDraft(), undoRun(), resetProbe(): alles zurück, Flüge wieder frei.
+ * Probe-Funktionen erreichen nur FlyRes-Belege im Modus „probe" (Abfrage-Bedingung), nie Altbelege oder echte.
+ */
+final class InvoiceDrafts
+{
+    /** Bekommt Datenbank, Kostenrechnung, Flugbuch (Flugarten) und Audit-Log. */
+    public function __construct(
+        private readonly EntityManagerInterface $em,
+        private readonly FlightCost $cost,
+        private readonly FlightLog $log,
+        private readonly AuditLogger $audit,
+    ) {
+    }
+
+    /**
+     * Abrechenbare Flüge bis zum Stichtag je Rechnungskonto.
+     * @return array<int, array{account: int, name: string, flights: list<Flight>, costs: array, ok: list<Flight>, problems: list<string>,
+     *                          net: float, gross: float, instructorMin: int, landings: int, collective: bool}>
+     */
+    public function candidates(int $cid, \DateTimeImmutable $cutoff): array
+    {
+        $flights = $this->em->createQueryBuilder()->select('f')->from(Flight::class, 'f')
+            ->where('f.clientid = :c AND f.status = :s AND f.flightDate <= :d AND f.invoiceId IS NULL AND f.isDeleted = false')
+            ->setParameter('c', $cid)->setParameter('s', Flight::STATUS_CHECKED)->setParameter('d', $cutoff->format('Y-m-d'))
+            ->orderBy('f.flightDate')->addOrderBy('f.takeoffUtc')->getQuery()->getResult();
+        if (!$flights) {
+            return [];
+        }
+        $costs = $this->cost->forFlights($cid, $flights, FlightLog::typeKinds($this->log->typesById($cid)));
+        $names = $this->accountNames(array_map(static fn (Flight $f) => $f->getBilledAccountId(), $flights));
+        $collective = $this->collective(array_keys($names));
+
+        $out = [];
+        foreach ($flights as $f) {
+            $acc = $f->getBilledAccountId();
+            $out[$acc] ??= ['account' => $acc, 'name' => $names[$acc] ?? ('Konto ' . $acc), 'flights' => [], 'ok' => [], 'problems' => [],
+                'net' => 0.0, 'gross' => 0.0, 'instructorMin' => 0, 'landings' => 0, 'collective' => $collective[$acc] ?? true, 'costs' => []];
+            $c = $costs[$f->getId()];
+            $out[$acc]['flights'][] = $f;
+            $out[$acc]['costs'][$f->getId()] = $c;
+            $problems = $c['missing'];
+            if ($f->getLandingFeeState() === Flight::FEE_PENDING) {
+                $problems[] = 'Landegebühr ausstehend';
+            }
+            if ($problems) {
+                $out[$acc]['problems'][] = $f->getFlightDate()->format('d.m.') . ': ' . implode(', ', $problems);
+                continue;
+            }
+            $out[$acc]['ok'][] = $f;
+            $out[$acc]['net'] += $c['net'];
+            $out[$acc]['gross'] += $c['gross'];
+            $out[$acc]['instructorMin'] += $f->getInstructorMinutes();
+            $out[$acc]['landings'] += $f->getLandings();
+        }
+        uasort($out, static fn ($a, $b) => strcoll($a['name'], $b['name']));
+
+        return $out;
+    }
+
+    /**
+     * Erzeugt einen Lauf mit Entwürfen für die gewählten Konten (nur Flüge ohne Hinweis).
+     * @param list<int> $accounts
+     * @return array{run: ?int, invoices: int, flights: int}
+     */
+    public function createRun(int $cid, string $mode, \DateTimeImmutable $cutoff, array $accounts, string $user): array
+    {
+        $cand = array_intersect_key($this->candidates($cid, $cutoff), array_flip($accounts));
+        $cand = array_filter($cand, static fn ($c) => $c['ok']);
+        if (!$cand) {
+            return ['run' => null, 'invoices' => 0, 'flights' => 0];
+        }
+        $conn = $this->em->getConnection();
+        $res = $conn->transactional(function () use ($cid, $mode, $cutoff, $cand, $user) {
+            $run = (new BillingRun($cid, $mode, $cutoff))->touchBy($user);
+            $this->em->persist($run);
+            $this->em->flush();
+            $vat = (string) ($this->em->find(ClientBilling::class, $cid)?->getDefaultVatRate() ?? '19.00');
+            $texts = $this->lineTexts($cid, array_merge(...array_map(static fn ($c) => $c['ok'], array_values($cand))));
+            $n = 0;
+            $fl = 0;
+            foreach ($cand as $acc => $c) {
+                $groups = $c['collective'] ? ['all' => $c['ok']] : [];
+                if (!$c['collective']) {
+                    foreach ($c['ok'] as $f) {
+                        $groups[$f->getFlightDate()->format('Y-m-d')][] = $f;
+                    }
+                }
+                foreach ($groups as $flights) {
+                    $inv = $this->newDraft($cid, $mode, $acc, $run->getId(), $user);
+                    $lines = [];
+                    foreach ($flights as $f) {
+                        foreach ($this->flightLines($f, $c['costs'][$f->getId()], $texts, $vat) as $l) {
+                            $lines[] = $l;
+                        }
+                    }
+                    $this->writeLines($inv, $lines);
+                    foreach ($flights as $f) {
+                        $f->setInvoiceId($inv->getId());
+                        $fl++;
+                    }
+                    $n++;
+                }
+            }
+            $this->em->flush();
+
+            return ['run' => $run->getId(), 'invoices' => $n, 'flights' => $fl];
+        });
+        $this->audit->log('invoice.run.create', ['run' => $res['run'], 'mode' => $mode, 'cutoff' => $cutoff->format('Y-m-d'), 'invoices' => $res['invoices'], 'flights' => $res['flights']]);
+
+        return $res;
+    }
+
+    /** Löscht einen Entwurf (beide Betriebsarten); seine Flüge werden wieder frei. */
+    public function deleteDraft(int $cid, int $id): bool
+    {
+        $inv = $this->em->getRepository(Invoice::class)->findOneBy(['id' => $id, 'clientid' => $cid, 'status' => Invoice::STATUS_DRAFT, 'source' => Invoice::SOURCE_FLYRES]);
+        if (!$inv) {
+            return false;
+        }
+        $this->em->getConnection()->transactional(fn () => $this->remove($cid, [$id], false));
+        $this->audit->log('invoice.draft.delete', ['invoice' => $id]);
+
+        return true;
+    }
+
+    /**
+     * Macht einen Lauf rückgängig: Entwürfe weg; abgeschlossene Probe-Belege weg und ihre Flüge wieder „geprüft".
+     * Enthält der Lauf echte abgeschlossene Rechnungen, wird nichts getan (die gehen nur per Storno).
+     * @return array{ok: bool, invoices: int, message: string}
+     */
+    public function undoRun(int $cid, int $runId): array
+    {
+        $conn = $this->em->getConnection();
+        $real = (int) $conn->fetchOne("SELECT COUNT(*) FROM fres_invoice WHERE clientid = ? AND run_id = ? AND status = 'abgeschlossen' AND mode = 'echt'", [$cid, $runId]);
+        if ($real > 0) {
+            return ['ok' => false, 'invoices' => 0, 'message' => 'Der Lauf enthält gültige Rechnungen – die lassen sich nur einzeln stornieren.'];
+        }
+        $ids = array_map('intval', $conn->fetchFirstColumn(
+            "SELECT id FROM fres_invoice WHERE clientid = ? AND run_id = ? AND source = 'flyres' AND (status = 'entwurf' OR mode = 'probe')", [$cid, $runId]));
+        $conn->transactional(function () use ($cid, $ids, $runId, $conn) {
+            $this->remove($cid, $ids, true);
+            $conn->executeStatement('DELETE FROM fres_billing_run WHERE id = ? AND clientid = ? AND NOT EXISTS (SELECT 1 FROM fres_invoice WHERE run_id = ?)', [$runId, $cid, $runId]);
+        });
+        $this->audit->log('invoice.run.undo', ['run' => $runId, 'invoices' => count($ids)]);
+
+        return ['ok' => true, 'invoices' => count($ids), 'message' => count($ids) . ' Belege des Laufs entfernt, ihre Flüge sind wieder offen.'];
+    }
+
+    /**
+     * Setzt den Probebetrieb komplett zurück: alle Probe-Belege und Probe-Entwürfe weg, Flüge wieder „geprüft",
+     * Probe-Läufe und Probe-Zähler gelöscht. Echte Belege und Altbelege bleiben unberührt.
+     * @return int Anzahl entfernter Belege
+     */
+    public function resetProbe(int $cid): int
+    {
+        $conn = $this->em->getConnection();
+        $ids = array_map('intval', $conn->fetchFirstColumn("SELECT id FROM fres_invoice WHERE clientid = ? AND source = 'flyres' AND mode = 'probe'", [$cid]));
+        $conn->transactional(function () use ($cid, $ids, $conn) {
+            $this->remove($cid, $ids, true);
+            $conn->executeStatement("DELETE FROM fres_billing_run WHERE clientid = ? AND mode = 'probe'
+                AND NOT EXISTS (SELECT 1 FROM fres_invoice i WHERE i.run_id = fres_billing_run.id)", [$cid]);
+            $conn->executeStatement("DELETE FROM fres_invoice_counter WHERE clientid = ? AND mode = 'probe'", [$cid]);
+        });
+        $this->audit->log('invoice.probe.reset', ['invoices' => count($ids)]);
+
+        return count($ids);
+    }
+
+    /**
+     * Entfernt Belege samt Positionen; Flüge werden frei (und abgerechnete Probe-Flüge wieder „geprüft").
+     * Sicherheitsnetz: nur FlyRes-Belege, die Entwurf oder Probe sind – alles andere bleibt unangetastet.
+     * @param list<int> $ids
+     */
+    private function remove(int $cid, array $ids, bool $includeClosedProbe): void
+    {
+        if (!$ids) {
+            return;
+        }
+        $conn = $this->em->getConnection();
+        $cond = $includeClosedProbe ? "(status = 'entwurf' OR mode = 'probe')" : "status = 'entwurf'";
+        $ids = array_map('intval', $conn->fetchFirstColumn("SELECT id FROM fres_invoice WHERE clientid = ? AND source = 'flyres' AND {$cond} AND id IN (?)",
+            [$cid, $ids], [\Doctrine\DBAL\ParameterType::INTEGER, \Doctrine\DBAL\ArrayParameterType::INTEGER]));
+        if (!$ids) {
+            return;
+        }
+        $t = [\Doctrine\DBAL\ArrayParameterType::INTEGER];
+        $conn->executeStatement("UPDATE fres_flight SET status = 'geprueft' WHERE invoice_id IN (?) AND status = 'abgerechnet'", [$ids], $t);
+        $conn->executeStatement('UPDATE fres_flight SET invoice_id = NULL WHERE invoice_id IN (?)', [$ids], $t);
+        $conn->executeStatement('DELETE FROM fres_invoice_line WHERE invoice_id IN (?)', [$ids], $t);
+        $conn->executeStatement('UPDATE fres_invoice SET cancelled_by_id = NULL WHERE cancelled_by_id IN (?)', [$ids], $t);
+        $conn->executeStatement('DELETE FROM fres_invoice WHERE id IN (?)', [$ids], $t);
+        $this->em->clear();
+    }
+
+    /** Legt einen leeren Entwurf für ein Konto an (Anschrift vorläufig aus den Stammdaten, beim Abschluss neu kopiert). */
+    private function newDraft(int $cid, string $mode, int $acc, ?int $runId, string $user): Invoice
+    {
+        $inv = Invoice::draft($cid, 'R', $mode, new \DateTimeImmutable('today'), $runId)->setAccountId($acc);
+        $this->applyAddress($inv, $acc);
+        $inv->touchBy($user);
+        $this->em->persist($inv);
+        $this->em->flush();
+
+        return $inv;
+    }
+
+    /** Übernimmt Name und Anschrift des Kontos in den Beleg. */
+    public function applyAddress(Invoice $inv, int $acc): void
+    {
+        $a = $this->em->find(FresAccounts::class, $acc);
+        $b = $this->em->find(AccountBilling::class, $acc);
+        $person = trim(($a?->getFirstname() ?? '') . ' ' . ($a?->getLastname() ?? ''));
+        $company = $b?->getCompany();
+        $inv->setAddress($b?->getSalutation(), $company ?: $person, $company ? $person : null, null,
+            $b?->getStreet(), $b?->getZip(), $b?->getCity(), $b?->getCountry());
+        $inv->setLegacyCustomerNumber($b?->getCustomerNumber());
+    }
+
+    /**
+     * Positionen eines Flugs wie im Altsystem: Flugzeit (mit Rabatt-Spalte), Fluglehrer, Landungen.
+     * @return list<array<string, mixed>>
+     */
+    private function flightLines(Flight $f, array $c, array $texts, string $defaultVat): array
+    {
+        $date = $f->getFlightDate();
+        $common = ['date' => $date, 'aircraft' => $texts['plane'][$f->getAircraftId()]['kennung'] ?? null, 'legacy' => $f->getLegacyFlightNo(), 'flight' => $f->getId()];
+        $out = [];
+        if ($c['aircraft']) {
+            $a = $c['aircraft'];
+            $p = $texts['plane'][$f->getAircraftId()] ?? ['short' => '?', 'name' => ''];
+            $out[] = $common + ['kind' => 'F1', 'unit' => 'Min.', 'qty' => $a['minutes'], 'price' => $a['perMin'], 'vat' => $a['vat'],
+                'discount' => $c['discount']['pct'] ?? 0, 'net' => round($a['net'] + ($c['discount']['net'] ?? 0), 2),
+                'text1' => sprintf('Flug %s(%s) von %s (%s) nach', $p['short'], $p['name'], $f->getDepIcao(), $f->getTakeoffUtc()->format('H:i')),
+                'text2' => sprintf('%s (%s)  am %s', $f->getArrIcao(), $f->getLandingUtc()->format('H:i'), $date->format('d.m.Y'))];
+        }
+        if ($c['instructor']) {
+            $i = $c['instructor'];
+            $out[] = $common + ['kind' => 'FT', 'unit' => 'Min.', 'qty' => $i['minutes'], 'price' => $i['perMin'], 'vat' => $i['vat'], 'discount' => 0,
+                'net' => $i['net'], 'text1' => 'Fluglehrer: ' . ($texts['person'][$f->getInstructorAccountId() ?? 0] ?? ''), 'text2' => null];
+        }
+        if ($c['fee'] && $c['fee']['net'] != 0.0) {
+            $qty = max(1, $f->getLandings());
+            $out[] = $common + ['kind' => 'LD', 'unit' => 'Ldg.', 'qty' => $qty, 'price' => round($c['fee']['net'] / $qty, 5), 'vat' => $c['fee']['vat'],
+                'discount' => 0, 'net' => $c['fee']['net'], 'text1' => 'Landungen in ' . ($texts['airfield'][$f->getArrIcao()] ?? $f->getArrIcao()), 'text2' => null];
+        }
+
+        return $out;
+    }
+
+    /** Schreibt die Positionen eines Entwurfs und rechnet die Summen (MwSt je Satz auf die Netto-Summe). */
+    private function writeLines(Invoice $inv, array $lines): void
+    {
+        $byVat = [];
+        foreach ($lines as $pos => $l) {
+            $gross = round($l['net'] * (1 + $l['vat'] / 100), 2);
+            $line = (new InvoiceLine((int) $inv->getId(), $pos + 1, number_format($l['net'], 2, '.', '')))
+                ->fill($l['kind'], $l['text1'], $l['text2'], (string) $l['qty'], $l['unit'], number_format($l['price'], 5, '.', ''),
+                    number_format((float) $l['discount'], 2, '.', ''), number_format($l['vat'], 2, '.', ''), number_format($gross, 2, '.', ''),
+                    $l['date'], $l['aircraft'], $l['legacy'], $l['flight']);
+            $this->em->persist($line);
+            $byVat[(string) $l['vat']] = ($byVat[(string) $l['vat']] ?? 0) + $l['net'];
+        }
+        [$net, $gross] = self::totals($byVat);
+        $inv->setTotals(number_format($net, 2, '.', ''), number_format($gross, 2, '.', ''));
+        $this->em->flush();
+    }
+
+    /**
+     * Summen aus Netto je MwSt-Satz: netto = Summe, brutto = Summe je Satz gerundet (wie in der E-Rechnung).
+     * @param array<string, float> $netByVat
+     * @return array{0: float, 1: float}
+     */
+    public static function totals(array $netByVat): array
+    {
+        $net = 0.0;
+        $gross = 0.0;
+        foreach ($netByVat as $rate => $n) {
+            $n = round($n, 2);
+            $net += $n;
+            $gross += $n + round($n * (float) $rate / 100, 2);
+        }
+
+        return [round($net, 2), round($gross, 2)];
+    }
+
+    /** Texte für die Positionen: Kennung kurz und Muster je Flugzeug, Nachname je Lehrer, Platzname je ICAO. */
+    private function lineTexts(int $cid, array $flights): array
+    {
+        $conn = $this->em->getConnection();
+        $plane = [];
+        foreach ($conn->fetchAllAssociative('SELECT id, kennung, aircraft FROM FRes_aircraft WHERE clientid = ?', [$cid]) as $r) {
+            $plane[(int) $r['id']] = ['kennung' => $r['kennung'], 'short' => preg_replace('/^D-/', '', (string) $r['kennung']), 'name' => (string) $r['aircraft']];
+        }
+        $ids = array_values(array_unique(array_filter(array_map(static fn (Flight $f) => $f->getInstructorAccountId(), $flights))));
+        $person = [];
+        if ($ids) {
+            foreach ($conn->fetchAllAssociative('SELECT id, lastname FROM FRes_accounts WHERE id IN (?)', [$ids], [\Doctrine\DBAL\ArrayParameterType::INTEGER]) as $r) {
+                $person[(int) $r['id']] = (string) $r['lastname'];
+            }
+        }
+        $airfield = [];
+        foreach ($conn->fetchAllAssociative('SELECT kennung, airfield FROM FRes_airfield') as $r) {
+            $airfield[strtoupper((string) $r['kennung'])] = (string) $r['airfield'];
+        }
+
+        return ['plane' => $plane, 'person' => $person, 'airfield' => $airfield];
+    }
+
+    /** Anzeigenamen „Nachname, Vorname" je Konto. */
+    private function accountNames(array $ids): array
+    {
+        $ids = array_values(array_unique($ids));
+        $out = [];
+        foreach ($this->em->getConnection()->fetchAllAssociative('SELECT id, firstname, lastname FROM FRes_accounts WHERE id IN (?)', [$ids],
+            [\Doctrine\DBAL\ArrayParameterType::INTEGER]) as $r) {
+            $out[(int) $r['id']] = trim($r['lastname'] . ', ' . $r['firstname'], ', ');
+        }
+
+        return $out;
+    }
+
+    /** Einstellung „Sammelrechnung" je Konto (ohne Stammdaten: ja). */
+    private function collective(array $ids): array
+    {
+        $out = [];
+        foreach ($ids as $id) {
+            $out[$id] = $this->em->find(AccountBilling::class, $id)?->isCollectiveInvoice() ?? true;
+        }
+
+        return $out;
+    }
+}

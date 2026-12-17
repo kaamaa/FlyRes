@@ -48,7 +48,7 @@
 
     <div class="fr-pbody">
       <div class="fr-msg" style="margin:0 0 14px;">
-        Hier findest du alle Belege aus dem Altsystem: {{ total|number_format(0, ',', '.') }} Treffer, zusammen
+        Hier findest du alle abgeschlossenen Belege – aus dem Altsystem und aus FlyRes (Probe-Belege sind markiert und gelten nicht): {{ total|number_format(0, ',', '.') }} Treffer, zusammen
         {{ totalGross|number_format(2, ',', '.') }} € brutto. Ab 2024 gibt es das Original-PDF, ältere Belege zeigt FlyRes aus den
         gespeicherten Daten. Kunden sehen ihre Rechnungen noch nicht – das schalten wir später frei.
       </div>
@@ -63,7 +63,7 @@
         <tbody>
         {% for r in rows %}
           <tr>
-            <td><a href="{{ path('modern_invoice_show', listQuery|merge({id: r.id})) }}"><b>{{ r.number }}</b></a></td>
+            <td><a href="{{ path('modern_invoice_show', listQuery|merge({id: r.id})) }}"><b>{{ r.number }}</b></a>{% if r.mode == 'probe' %} <span class="iv-pill T" title="Probebetrieb – gilt nicht">Probe</span>{% endif %}</td>
             <td><span class="iv-pill {{ r.doc_type }}">{{ types[r.doc_type] }}</span></td>
             <td>{{ r.invoice_date|date('d.m.Y') }}</td>
             <td>{{ r.name1 }}{% if r.name2 %} <span class="iv-mut">· {{ r.name2 }}</span>{% endif %}{% if r.city %} <span class="iv-mut">· {{ r.city }}</span>{% endif %}</td>

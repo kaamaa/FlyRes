@@ -115,8 +115,10 @@ Gegenbeleg Art **T** mit eigener Nummer, allen Positionen negativ, Verweis auf d
 
 ## 6. Umsetzung in Schritten (je einzeln hochladbar)
 
-1. Einstellungen Probebetrieb + Datenbank (SQL) + Nummernvergabe.
-2. Abrechnungslauf + Entwürfe (ohne PDF) + Rückgängig.
+1. Einstellungen Probebetrieb + Datenbank (SQL) + Nummernvergabe. — **lokal fertig** (2026-12-17)
+2. Abrechnungslauf + Entwürfe (ohne PDF) + Rückgängig. — **lokal fertig** (2026-12-17): Seite Abrechnung → Abrechnungslauf,
+   Entwürfe je Kunde (Sammelrechnung) bzw. je Flugtag, Positionen F1/FT/LD mit Texten wie im Altsystem, Rabatt-Spalte in F1;
+   Entwurf löschen, Lauf rückgängig, Probebetrieb zurücksetzen. Flüge im Entwurf bleiben „geprüft“ und gesperrt.
 3. Abschließen mit PDF/ZUGFeRD, Archiv, Mail an Test-Adresse.
 4. Einzelrechnung + Artikel-Positionen.
 5. Storno (für später Echtbetrieb), Feinschliff, Validator-Prüfung.

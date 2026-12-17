@@ -477,3 +477,31 @@ modern_invoice_file:
     controller: App\Controller\BillingInvoiceController::download
     methods: GET
     requirements: { id: '\d+', kind: 'pdf|xml' }
+
+# Abrechnung → Abrechnungslauf (Stufe 3a, Probebetrieb; src/Controller/BillingRunController.php)
+modern_billing_run:
+    path: /web/abrechnung/lauf
+    controller: App\Controller\BillingRunController::index
+    methods: GET
+
+modern_billing_run_create:
+    path: /web/abrechnung/lauf/anlegen
+    controller: App\Controller\BillingRunController::create
+    methods: POST
+
+modern_billing_run_undo:
+    path: /web/abrechnung/lauf/{id}/rueckgaengig
+    controller: App\Controller\BillingRunController::undo
+    methods: POST
+    requirements: { id: '\d+' }
+
+modern_billing_draft_delete:
+    path: /web/abrechnung/entwurf/{id}/loeschen
+    controller: App\Controller\BillingRunController::deleteDraft
+    methods: POST
+    requirements: { id: '\d+' }
+
+modern_billing_probe_reset:
+    path: /web/abrechnung/probe/zuruecksetzen
+    controller: App\Controller\BillingRunController::resetProbe
+    methods: POST

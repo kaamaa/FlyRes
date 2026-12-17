@@ -326,12 +326,15 @@ final class FlightLog
         return $res;
     }
 
-    /** Prüfung aufheben: setzt die geprüften (noch nicht abgerechneten) Flüge des Monats zurück auf „erfasst". */
+    /**
+     * Prüfung aufheben: setzt die geprüften (noch nicht abgerechneten) Flüge des Monats zurück auf „erfasst".
+     * Flüge in einem Rechnungsentwurf bleiben geprüft – erst den Entwurf löschen.
+     */
     public function reopenMonth(int $cid, FresAircraft $plane, \DateTimeImmutable $month, string $username): int
     {
         $n = 0;
         foreach ($this->monthFlights($cid, (int) $plane->getId(), $month) as $f) {
-            if ($f->getStatus() === Flight::STATUS_CHECKED) {
+            if ($f->getStatus() === Flight::STATUS_CHECKED && $f->getInvoiceId() === null) {
                 $f->setStatus(Flight::STATUS_CAPTURED)->touchBy($username);
                 $n++;
             }

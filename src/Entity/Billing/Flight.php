@@ -294,8 +294,8 @@ class Flight
 
         return $this;
     }
-    /** Liefert, ob der Flug noch geändert werden darf. */
-    public function isEditable(): bool { return $this->status !== self::STATUS_BILLED && !$this->isDeleted(); }
+    /** Liefert, ob der Flug noch geändert werden darf (nicht abgerechnet, in keinem Rechnungsentwurf, nicht gelöscht). */
+    public function isEditable(): bool { return $this->status !== self::STATUS_BILLED && $this->invoiceId === null && !$this->isDeleted(); }
 
     /** Liefert, ob der Flug in der Arbeitsliste bearbeitet werden kann (erfasst, Klärung, ohne Rechnung; geprüfte sind gesperrt). */
     public function isOpenForCapture(): bool
