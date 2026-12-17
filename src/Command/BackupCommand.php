@@ -39,10 +39,7 @@ final class BackupCommand extends Command
         if (!$input->getOption('sofort')) {
             $s = $this->runner->scheduleSettings();
             if (!BackupRunner::isDue($this->runner->state()['runs'], $s['enabled'], $s['hour'], new \DateTimeImmutable())) {
-                if ($output->isVerbose()) {
-                    $output->writeln('Nichts zu tun: ' . ($s['enabled'] ? sprintf('Backup ab %02d:00 Uhr, heute schon erledigt oder noch nicht dran.', $s['hour']) : 'Backup ist ausgeschaltet.'));
-                }
-
+                // bewusst still: der Cron läuft stündlich, jede Ausgabe würde Plesk als Mail schicken (auch bei SHELL_VERBOSITY)
                 return Command::SUCCESS;
             }
         }

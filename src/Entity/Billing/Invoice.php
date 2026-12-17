@@ -250,6 +250,12 @@ class Invoice
         return $this;
     }
 
+    /** Belegarten, deren Summe dem Kunden gutgeschrieben wird (Positionen positiv, Summe negativ – wie im Altsystem). */
+    public const CREDIT_TYPES = ['T', 'G', 'C'];
+
+    /** Liefert, ob der Beleg eine Gutschrift bzw. ein Storno ist (Summe negativ). */
+    public function isCredit(): bool { return in_array($this->docType, self::CREDIT_TYPES, true); }
+
     /** Verhindert Änderungen an abgeschlossenen Belegen. */
     public function assertDraft(): void
     {

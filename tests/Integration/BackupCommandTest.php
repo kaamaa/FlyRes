@@ -191,6 +191,17 @@ final class BackupCommandTest extends DatabaseTestCase
         $tenant = $this->createTenant('Archivverein');
         $dir = static::getContainer()->getParameter('kernel.cache_dir') . '/invoices';
         (new \Symfony\Component\Filesystem\Filesystem())->remove($dir);
+        try {
+            $this->archiveCheck($tenant);
+        } finally {
+            // Testdatei immer wegräumen, sonst stört sie die Archivprüfung in anderen Tests
+            (new \Symfony\Component\Filesystem\Filesystem())->remove($dir);
+        }
+    }
+
+    /** Ablauf von testArchiveCheckReportsAndAlarms (ohne Aufräumen). */
+    private function archiveCheck(\App\Entity\FresClient $tenant): void
+    {
         $tmp = tempnam(sys_get_temp_dir(), 'inv');
         file_put_contents($tmp, '%PDF-1.4 Testrechnung');
         $archive = static::getContainer()->get(InvoiceArchive::class);
@@ -209,6 +220,8 @@ final class BackupCommandTest extends DatabaseTestCase
 
         // zweiter Beleg zeigt auf dieselbe Datei, aber mit anderer Prüfsumme -> „verändert"
         $insert('250002', str_repeat('0', 64));
+        $this->clearDir();   // Dateiname je Sekunde: nur die Datei des zweiten Laufs zählen
+        @mkdir($this->dir, 0700, true);
         self::ensureKernelShutdown();
         $this->client = static::createClient();
         $tester = $this->runBackup();
@@ -218,7 +231,6 @@ final class BackupCommandTest extends DatabaseTestCase
         self::assertCount(1, $this->backups(), 'Datenbank-Backup trotzdem geschrieben');
         $subjects = array_map(fn ($m) => (string) $m->getSubject(), self::getMailerMessages());
         self::assertContains('FlyRes-Rechnungsarchiv FEHLER – ' . date('d.m.Y'), $subjects);
-        (new \Symfony\Component\Filesystem\Filesystem())->remove($dir);
     }
 
     public function testWeeklyModeIsQuietOnOkWhenReportWasSentThisWeek(): void

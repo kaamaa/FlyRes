@@ -86,6 +86,18 @@ final class DraftEditor
         return ['ok' => true, 'changed' => count($changes), 'errors' => []];
     }
 
+    /** Prüft, ob in der Zeile „neue Position" etwas eingetragen ist (Text, Artikel oder Preis) – die Vorbelegungen allein zählen nicht. */
+    public static function hasNewLine(array $r): bool
+    {
+        foreach (['article', 'text1', 'text2', 'price'] as $k) {
+            if (trim((string) ($r[$k] ?? '')) !== '') {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
     /**
      * Ergänzt eine freie Position am Ende (Text, Menge, Einheit, Einzelpreis, Rabatt, MwSt; Datum optional).
      * @return array{ok: bool, errors: list<string>}
@@ -223,8 +235,8 @@ final class DraftEditor
         if (!$inv->getName1() || !$inv->getZip() || !$inv->getCity()) {
             $out[] = ['text' => 'Anschrift unvollständig (Name, PLZ und Ort nötig) – bitte in den Kundenstammdaten ergänzen.', 'platz' => null];
         }
-        if ((float) $inv->getGrossTotal() <= 0) {
-            $out[] = ['text' => 'Die Summe ist 0 € oder negativ.', 'platz' => null];
+        if ((float) $inv->getGrossTotal() * ($inv->isCredit() ? -1 : 1) <= 0) {
+            $out[] = ['text' => $inv->isCredit() ? 'Die Gutschrift ist 0 € oder kehrt sich um (Positionen bitte positiv eingeben).' : 'Die Summe ist 0 € oder negativ.', 'platz' => null];
         }
         $airports = $this->airports($this->lines($inv));
         foreach ($this->lines($inv) as $l) {
@@ -361,7 +373,8 @@ final class DraftEditor
             $byVat[$rate] = ($byVat[$rate] ?? 0) + (float) $l->getNet();
         }
         [$net, $gross] = InvoiceDrafts::totals($byVat);
-        $inv->setTotals(number_format($net, 2, '.', ''), number_format($gross, 2, '.', ''));
+        $sign = $inv->isCredit() ? -1 : 1;   // Gutschrift/Storno: Positionen positiv, Summe negativ
+        $inv->setTotals(number_format($sign * $net, 2, '.', ''), number_format($sign * $gross, 2, '.', ''));
         $inv->markChecked(null);
         $inv->touchBy($user);
         $this->em->flush();

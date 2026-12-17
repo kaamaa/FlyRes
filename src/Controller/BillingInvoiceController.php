@@ -4,7 +4,9 @@ namespace App\Controller;
 
 use App\Billing\Customers;
 use App\Billing\DraftEditor;
+use App\Billing\InvoiceCancel;
 use App\Billing\InvoiceDrafts;
+use App\Entity\Billing\ClientBilling;
 use App\Billing\Ledger;
 use App\Billing\InvoiceArchive;
 use App\Entity\Billing\Invoice;
@@ -13,6 +15,7 @@ use App\Service\AuditLogger;
 use App\Service\OpenTabs;
 use Doctrine\DBAL\ArrayParameterType;
 use Doctrine\DBAL\Connection;
+use Doctrine\ORM\EntityManagerInterface;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
 use Symfony\Component\HttpFoundation\HeaderUtils;
 use Symfony\Component\HttpFoundation\Request;
@@ -47,6 +50,8 @@ final class BillingInvoiceController extends AbstractController
         private readonly AuditLogger $audit,
         private readonly DraftEditor $editor,
         private readonly OpenTabs $tabs,
+        private readonly InvoiceCancel $cancel,
+        private readonly EntityManagerInterface $em,
     ) {
     }
 
@@ -138,17 +143,32 @@ final class BillingInvoiceController extends AbstractController
         ]);
     }
 
-    /** Legt die freie Einzelrechnung für das gewählte Konto an und öffnet den Entwurf. */
+    /** Storniert eine abgeschlossene Rechnung (Grund Pflicht, optional Korrektur-Entwurf) und zeigt das Ergebnis. */
+    public function cancelInvoice(int $id, Request $request): Response
+    {
+        $this->denyAccessUnlessGranted(BillingVoter::BILLING);
+        $this->find($id);
+        $r = $this->cancel->cancel($this->clientid(), $id, (string) $request->request->get('grund', ''), $request->request->getBoolean('neu'),
+            $this->getUser()->getUserIdentifier());
+        $this->addFlash($r['ok'] ? 'billing' : 'billing_error', $r['message']);
+
+        return $this->redirectToRoute('modern_invoice_show', ['id' => $r['ok'] ? ($r['draft'] ?? $r['storno']) : $id]);
+    }
+
+    /** Legt die freie Einzelrechnung (oder Gutschrift) für das gewählte Konto an und öffnet den Entwurf. */
     public function createSingle(Request $request, InvoiceDrafts $drafts): Response
     {
         $this->denyAccessUnlessGranted(BillingVoter::BILLING);
-        $id = $drafts->createSingle($this->clientid(), (int) $request->request->get('konto'), $this->getUser()->getUserIdentifier());
+        $credit = $request->request->get('art') === 'G';
+        $id = $drafts->createSingle($this->clientid(), (int) $request->request->get('konto'), $this->getUser()->getUserIdentifier(), $credit ? 'G' : 'R');
         if (!$id) {
             $this->addFlash('billing_error', 'Diesen Kunden gibt es nicht.');
 
             return $this->redirectToRoute('modern_invoice_new');
         }
-        $this->addFlash('billing', 'Neue Rechnung angelegt. Ergänze jetzt die Positionen – für eine reine Textzeile Menge, Preis und MwSt leer lassen.');
+        $this->addFlash('billing', $credit
+            ? 'Neue Gutschrift angelegt. Gib die Positionen positiv ein – die Summe wird dem Kunden gutgeschrieben.'
+            : 'Neue Rechnung angelegt. Ergänze jetzt die Positionen – für eine reine Textzeile Menge, Preis und MwSt leer lassen.');
 
         return $this->redirectToRoute('modern_invoice_show', ['id' => $id]);
     }
@@ -203,8 +223,12 @@ final class BillingInvoiceController extends AbstractController
             ($inv['status'] === Invoice::STATUS_DRAFT ? 'Entwurf' : $inv['number']) . ($name !== '' ? ' · ' . mb_strimwidth($name, 0, 20, '…') : ''),
             $this->generateUrl('modern_invoice_show', ['id' => $inv['id']]));
 
+        $cancelBlocker = $inv['status'] === Invoice::STATUS_CLOSED && in_array($inv['doc_type'], ['R', 'B'], true)
+            ? ($this->cancel->blocker($inv, $this->em->find(ClientBilling::class, (int) $inv['clientid'])) ?? '') : null;
+
         return $this->render('modern/billing/invoice.html.twig', [
             'openTabs' => $this->openTabs((string) $inv['id']),
+            'cancelBlocker' => $cancelBlocker,
             'control' => $control,
             'inv' => $inv, 'lines' => $lines, 'account' => $account, 'types' => Invoice::TYPES, 'kinds' => \App\Entity\Billing\InvoiceLine::KINDS,
             'cancelledBy' => $cancelledBy, 'cancels' => $cancels, 'vat' => $vat,

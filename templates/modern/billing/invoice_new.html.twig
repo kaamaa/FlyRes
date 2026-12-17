@@ -37,7 +37,8 @@
             {% for c in found %}
               <tr><td>{{ c.name }}</td><td class="nv-mut">{{ c.number }}</td><td>{{ c.company }}</td><td>{{ c.city }}</td>
                 <td><form method="post" action="{{ path('modern_invoice_create') }}"><input type="hidden" name="konto" value="{{ c.id }}">
-                  <button class="fr-btn" type="submit">{{ icon.ic('plus') }} Rechnung anlegen</button></form></td></tr>
+                  <button class="fr-btn" type="submit">{{ icon.ic('plus') }} Rechnung anlegen</button>
+                  <button class="fr-btn" type="submit" name="art" value="G">{{ icon.ic('plus') }} Gutschrift anlegen</button></form></td></tr>
             {% endfor %}
             </tbody>
           </table>

@@ -3,6 +3,7 @@
 namespace App\Billing;
 
 use App\Entity\Billing\ClientBilling;
+use App\Entity\Billing\Invoice;
 use horstoeko\zugferd\ZugferdDocumentBuilder;
 use horstoeko\zugferd\ZugferdProfiles;
 use horstoeko\zugferd\ZugferdSettings;
@@ -64,8 +65,15 @@ final class InvoiceXml
             $b->setDocumentSupplyChainEvent($date);
         }
 
+        $credit = in_array($inv['doc_type'], Invoice::CREDIT_TYPES, true);
         $b->addDocumentPaymentMeanToCreditTransfer(str_replace(' ', '', (string) $s->getIban()), $s->getSenderName(), null, $s->getBic() ?: null, (string) $inv['number'])
-          ->addDocumentPaymentTerm('Zahlbar bis ' . $due->format('d.m.Y') . ' ohne Abzug.', $due);
+          ->addDocumentPaymentTerm($credit ? 'Der Betrag wird dem Kundenkonto gutgeschrieben.' : 'Zahlbar bis ' . $due->format('d.m.Y') . ' ohne Abzug.', $credit ? null : $due);
+        if (!empty($inv['cancels_number'])) {
+            $b->addDocumentInvoiceReferencedDocument((string) $inv['cancels_number']);   // Storno: Bezug auf die Rechnung (BT-25)
+        }
+        if (!empty($inv['subject'])) {
+            $b->addDocumentNote((string) $inv['subject']);
+        }
 
         $byVat = [];
         $pos   = 0;

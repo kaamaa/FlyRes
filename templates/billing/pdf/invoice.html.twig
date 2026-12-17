@@ -97,6 +97,12 @@
     <tr><td></td><td>Bruttobetrag</td><td class="r big">{{ gross|number_format(2, ',', '') }}</td><td></td><td class="r">EUR</td></tr>
   </table>
 
+  {% if inv.subject|default(null) or inv.doc_type in ['T', 'G', 'C'] %}
+  <div class="info">
+    {% if inv.subject|default(null) %}<b>{{ inv.subject }}</b><br>{% endif %}
+    {% if inv.doc_type in ['T', 'G', 'C'] %}Der Betrag wird Ihrem Kundenkonto gutgeschrieben.{% endif %}
+  </div>
+  {% endif %}
   <div class="info">
     {% if s.bankName or s.iban %}Bank: {{ s.bankName }}{% if s.iban %}, IBAN: {{ s.iban|split('')|batch(4)|map(b => b|join)|join(' ') }}{% endif %}{% if s.bic %}, BIC: {{ s.bic }}{% endif %}<br>{% endif %}
     {% if s.taxNumber %}Steuernummer: {{ s.taxNumber }}{% endif %}{% if s.taxNumber and s.vatId %} / {% endif %}{% if s.vatId %}USt-IdNr.: {{ s.vatId }}{% endif %}

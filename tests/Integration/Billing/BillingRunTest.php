@@ -228,6 +228,94 @@ final class BillingRunTest extends DatabaseTestCase
         self::assertSame([], array_values(array_filter($files, static fn ($p) => str_starts_with($p, 'probe/'))));
     }
 
+    /** Storno einer abgeschlossenen Rechnung: Stornobeleg, Gegenbuchung, Flug wieder frei, Korrektur-Entwurf; Lauf-Rückgabe nimmt das Storno mit. */
+    public function testCancelInvoice(): void
+    {
+        $conn = $this->em->getConnection();
+        $this->completeSettings();
+        $conn->executeStatement('UPDATE fres_account_billing SET street = ?, zip = ?, city = ? WHERE account_id = ?', ['Hauptstr. 1', '67547', 'Worms', $this->pilot->getId()]);
+        $this->post('/web/abrechnung/lauf/anlegen', ['stichtag' => '2026-11-30', 'konten' => [$this->pilot->getId()]]);
+        $id = (int) $conn->fetchOne("SELECT id FROM fres_invoice WHERE source = 'flyres'");
+        $runId = (int) $conn->fetchOne('SELECT run_id FROM fres_invoice WHERE id = ?', [$id]);
+        $this->post('/web/abrechnung/entwurf/' . $id . '/kontrolle', ['kontrolliert' => '1']);
+        $this->post('/web/abrechnung/entwurf/' . $id . '/abschliessen');
+        $number = $conn->fetchOne('SELECT number FROM fres_invoice WHERE id = ?', [$id]);
+
+        $this->get('/web/abrechnung/rechnungen/' . $id);
+        self::assertStringContainsString('Stornieren …', $this->content());
+        // ohne Grund nicht
+        $this->post('/web/abrechnung/rechnungen/' . $id . '/stornieren', ['grund' => ' ']);
+        $this->client->followRedirect();
+        self::assertStringContainsString('Bitte gib einen Grund', $this->content());
+
+        $this->post('/web/abrechnung/rechnungen/' . $id . '/stornieren', ['grund' => 'falscher Preis', 'neu' => '1']);
+        $st = $conn->fetchAssociative("SELECT * FROM fres_invoice WHERE doc_type = 'T'");
+        self::assertSame(['abgeschlossen', 'probe', $number, '-172.55', 'P-' . date('y') . '0002', 'Storno-Grund: falscher Preis'],
+            [$st['status'], $st['mode'], $st['cancels_number'], $st['gross_total'], $st['number'], $st['title']]);
+        self::assertSame((int) $st['id'], (int) $conn->fetchOne('SELECT cancelled_by_id FROM fres_invoice WHERE id = ?', [$id]));
+        self::assertSame(
+            $conn->fetchFirstColumn('SELECT net FROM fres_invoice_line WHERE invoice_id = ? ORDER BY position', [$id]),
+            $conn->fetchFirstColumn('SELECT net FROM fres_invoice_line WHERE invoice_id = ? ORDER BY position', [$st['id']]), 'Positionen wie die Rechnung (positiv)');
+        self::assertSame(0, (int) $conn->fetchOne('SELECT COUNT(*) FROM fres_invoice_line WHERE invoice_id = ? AND flight_id IS NOT NULL', [$st['id']]));
+        self::assertSame(['172.55', 'probe'], array_values($conn->fetchAssociative('SELECT amount, mode FROM fres_ledger_entry WHERE invoice_id = ?', [$st['id']])));
+        self::assertSame('172.55', number_format((float) $st['balance_after'] - (float) $st['balance_before'], 2, '.', ''), 'Kontostand steigt um den Storno-Betrag');
+        $xml = stream_get_contents(static::getContainer()->get(\App\Billing\InvoiceArchive::class)->readStream($st['xml_path']));
+        self::assertStringContainsString('<ram:TypeCode>381</ram:TypeCode>', $xml);
+        self::assertStringContainsString('<ram:IssuerAssignedID>' . $number . '</ram:IssuerAssignedID>', $xml);
+        self::assertStringContainsString('<ram:GrandTotalAmount>172.55</ram:GrandTotalAmount>', $xml);
+
+        // Korrektur-Entwurf mit denselben Positionen, der Flug hängt daran (geprüft, nicht abgerechnet)
+        $draft = $conn->fetchAssociative("SELECT * FROM fres_invoice WHERE doc_type = 'R' AND status = 'entwurf'");
+        self::assertSame('/web/abrechnung/rechnungen/' . $draft['id'], $this->client->getResponse()->headers->get('Location'));
+        self::assertSame(['172.55', 'Korrektur zu Rechnung ' . $number, null], [$draft['gross_total'], $draft['subject'], $draft['run_id']]);
+        self::assertSame([Flight::STATUS_CHECKED, (int) $draft['id']], [$this->flight()->getStatus(), $this->flight()->getInvoiceId()]);
+
+        // zweites Storno geht nicht; Storno selbst nicht stornierbar
+        $this->post('/web/abrechnung/rechnungen/' . $id . '/stornieren', ['grund' => 'nochmal']);
+        $this->client->followRedirect();
+        self::assertStringContainsString('schon storniert', $this->content());
+        $this->get('/web/abrechnung/rechnungen/' . $st['id']);
+        self::assertStringNotContainsString('Stornieren …', $this->content());
+        self::assertStringContainsString('Hebt ', $this->content());
+
+        // Lauf rückgängig: Rechnung und ihr Probe-Storno sind weg, der Korrektur-Entwurf bleibt
+        $this->post('/web/abrechnung/lauf/' . $runId . '/rueckgaengig');
+        self::assertSame([(int) $draft['id']], array_map('intval', $conn->fetchFirstColumn("SELECT id FROM fres_invoice WHERE source = 'flyres'")));
+    }
+
+    /** Freie Gutschrift: Positionen positiv, Summe negativ, Buchung als Guthaben; Speichern übernimmt die Zeile „neue Position" mit. */
+    public function testCreditNoteAndSaveTakesNewLine(): void
+    {
+        $conn = $this->em->getConnection();
+        $this->completeSettings();
+        $conn->executeStatement('UPDATE fres_account_billing SET street = ?, zip = ?, city = ? WHERE account_id = ?', ['Hauptstr. 1', '67547', 'Worms', $this->pilot->getId()]);
+        $this->post('/web/abrechnung/rechnungen/neu', ['konto' => $this->pilot->getId(), 'art' => 'G']);
+        $id = (int) $conn->fetchOne("SELECT id FROM fres_invoice WHERE source = 'flyres' AND doc_type = 'G'");
+        self::assertGreaterThan(0, $id);
+
+        // Speichern (automatisch, wie vor der Vorschau) nimmt die ausgefüllte neue Zeile mit; leere Vorbelegung zählt nicht
+        $neu = ['text1' => 'Erstattung Landegebühr', 'text2' => '', 'date' => '', 'qty' => '1', 'unit' => 'Stk.', 'price' => '100', 'discount' => '0', 'vat' => '19', 'article' => ''];
+        $this->client->request('POST', '/web/abrechnung/entwurf/' . $id . '/positionen', ['neu' => $neu], [], ['HTTP_ORIGIN' => 'http://localhost', 'HTTP_X_FR_AUTOSAVE' => '1']);
+        self::assertSame(200, $this->client->getResponse()->getStatusCode());
+        self::assertSame(['ok' => true, 'errors' => []], json_decode($this->content(), true));
+        $this->post('/web/abrechnung/entwurf/' . $id . '/positionen', ['neu' => ['text1' => '', 'price' => '', 'qty' => '1', 'unit' => 'Stück', 'vat' => '19', 'article' => '']]);
+        self::assertSame(1, (int) $conn->fetchOne('SELECT COUNT(*) FROM fres_invoice_line WHERE invoice_id = ?', [$id]));
+        self::assertSame(['-100.00', '-119.00'], array_values($conn->fetchAssociative('SELECT net_total, gross_total FROM fres_invoice WHERE id = ?', [$id])));
+        $this->get('/web/abrechnung/rechnungen/' . $id);
+        self::assertStringNotContainsString('0 € oder', $this->content());
+
+        $this->post('/web/abrechnung/entwurf/' . $id . '/kontrolle', ['kontrolliert' => '1']);
+        $this->post('/web/abrechnung/entwurf/' . $id . '/abschliessen');
+        self::assertSame(['abgeschlossen', '119.00'], array_values($conn->fetchAssociative(
+            'SELECT i.status, l.amount FROM fres_invoice i JOIN fres_ledger_entry l ON l.invoice_id = i.id WHERE i.id = ?', [$id])));
+        $xml = stream_get_contents(static::getContainer()->get(\App\Billing\InvoiceArchive::class)->readStream(
+            $conn->fetchOne('SELECT xml_path FROM fres_invoice WHERE id = ?', [$id])));
+        self::assertStringContainsString('<ram:TypeCode>381</ram:TypeCode>', $xml);
+        // Gutschriften lassen sich nicht stornieren
+        $this->get('/web/abrechnung/rechnungen/' . $id);
+        self::assertStringNotContainsString('Stornieren …', $this->content());
+    }
+
     /** Lauf komplett abschließen; das Archiv löscht nur unter probe/. */
     public function testCloseRunAndArchiveGuard(): void
     {

@@ -512,6 +512,11 @@ modern_invoice_create:
     path: /web/abrechnung/rechnungen/neu
     controller: App\Controller\BillingInvoiceController::createSingle
     methods: POST
+modern_invoice_cancel:
+    path: /web/abrechnung/rechnungen/{id}/stornieren
+    controller: App\Controller\BillingInvoiceController::cancelInvoice
+    methods: POST
+    requirements: { id: '\d+' }
 modern_invoice_file:
     path: /web/abrechnung/rechnungen/{id}/{kind}
     controller: App\Controller\BillingInvoiceController::download

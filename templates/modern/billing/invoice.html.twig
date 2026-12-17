@@ -11,6 +11,8 @@
   {{ ph.tabs([{label: 'Rechnungen', icon: 'file', href: path('modern_invoices', listQuery)}]|merge(openTabs)) }}
 
   <style>
+    .iv-storno{border:1px solid #e3b6b6;background:#fff7f7;border-radius:8px;padding:12px 14px;margin:0 0 14px;}
+    .iv-storno p{margin:6px 0 10px;}
     .iv-or{text-align:center;font-size:11px;color:var(--fr-mut);margin:3px 0;letter-spacing:.3px;}
     .iv-artinfo{font-size:12px;color:var(--fr-mut);margin-top:4px;}
     .iv-artinfo b{color:var(--fr-ink);font-weight:600;}
@@ -37,8 +39,9 @@
   <div class="fr-panel">
     <div class="fr-pactions">
       {% if inv.status == 'entwurf' %}
-        <a class="fr-btn" href="{{ path('modern_billing_run') }}">{{ icon.ic('chevleft') }} Zum Abrechnungslauf</a>
-        <a class="fr-btn" href="{{ path('modern_invoice_preview', {id: inv.id}) }}" target="_blank" rel="noopener">{{ icon.ic('file') }} Vorschau (PDF)</a>
+        {% if inv.run_id %}<a class="fr-btn" href="{{ path('modern_billing_run') }}">{{ icon.ic('chevleft') }} Zum Abrechnungslauf</a>
+        {% else %}<a class="fr-btn" href="{{ path('modern_invoices', listQuery) }}">{{ icon.ic('chevleft') }} Zur Liste</a>{% endif %}
+        <a class="fr-btn" id="iv-prev" href="{{ path('modern_invoice_preview', {id: inv.id}) }}" target="_blank" rel="noopener">{{ icon.ic('file') }} Vorschau (PDF)</a>
         {% if control %}
           <button class="fr-btn" type="submit" form="iv-lines">{{ icon.ic('edit') }} Positionen speichern</button>
           {% if control.canCheck %}
@@ -61,11 +64,12 @@
           <button class="fr-btn" type="submit">{{ icon.ic('edit') }} Abschließen</button>
         </form>
         {% endif %}
-        <form style="display:inline;margin:0;" method="post" action="{{ path('modern_billing_draft_delete', {id: inv.id}) }}" onsubmit="return confirm('Diesen Entwurf löschen? Seine Flüge werden wieder offen.');">
+        <form data-nosave style="display:inline;margin:0;" method="post" action="{{ path('modern_billing_draft_delete', {id: inv.id}) }}" onsubmit="return confirm('Diesen Entwurf löschen? Seine Flüge werden wieder offen.');">
           <button class="fr-btn del" type="submit">{{ icon.ic('trash') }} Entwurf löschen</button>
         </form>
       {% else %}
       <a class="fr-btn" href="{{ path('modern_invoices', listQuery) }}">{{ icon.ic('chevleft') }} Zur Liste</a>
+      {% if cancelBlocker is same as('') %}<button class="fr-btn del" type="button" id="iv-stornobtn">{{ icon.ic('trash') }} Stornieren …</button>{% endif %}
       {% endif %}
       {% if inv.pdf_path %}<a class="fr-btn" href="{{ path('modern_invoice_file', {id: inv.id, kind: 'pdf'}) }}" target="_blank" rel="noopener">{{ icon.ic('file') }} PDF öffnen</a>{% endif %}
       {% if inv.xml_path %}<a class="fr-btn" href="{{ path('modern_invoice_file', {id: inv.id, kind: 'xml'}) }}">{{ icon.ic('download') }} E-Rechnung (XML)</a>{% endif %}
@@ -76,6 +80,20 @@
         <div class="fr-msg" style="margin:0 0 14px;background:#fff6e0;color:#7a5d00;border:1px solid #f0dca8;"><b>Probebetrieb</b> – dieser Beleg gilt nicht und lässt sich im Abrechnungslauf rückgängig machen.</div>
       {% endif %}
       {% include 'modern/billing/_messages.html.twig' with {errors: []} %}
+      {% if cancelBlocker is same as('') %}
+        <form class="iv-storno" id="iv-storno" method="post" action="{{ path('modern_invoice_cancel', {id: inv.id}) }}" hidden>
+          <b>Rechnung {{ inv.number }} stornieren</b>
+          <p>Es entsteht ein Storno-Beleg mit eigener Nummer, der den Betrag von {{ inv.gross_total|number_format(2, ',', '.') }} € dem Kundenkonto
+            gutschreibt. Die Rechnung selbst bleibt unverändert im Archiv. Ihre Flüge werden wieder frei zum Abrechnen.</p>
+          <label>Grund (steht auf dem Storno-Beleg)<br><input name="grund" required maxlength="200" style="width:100%;max-width:520px;" placeholder="z. B. falscher Flugzeugpreis, falscher Kunde"></label>
+          {% if inv.account_id %}<label style="display:block;margin-top:8px;"><input type="checkbox" name="neu" value="1" checked>
+            gleich einen neuen Entwurf mit denselben Positionen (und Flügen) zum Korrigieren anlegen</label>{% endif %}
+          <div style="margin-top:10px;"><button class="fr-btn del" type="submit">Jetzt stornieren</button>
+            <button class="fr-btn" type="button" id="iv-stornox">Abbrechen</button></div>
+        </form>
+      {% elseif cancelBlocker %}
+        <div class="fr-msg" style="margin:0 0 14px;">{{ cancelBlocker }}</div>
+      {% endif %}
       {% if control %}
         <div class="iv-ctl{{ inv.checked_at ? ' ok' : '' }}">
           {% if inv.checked_at %}
@@ -126,7 +144,6 @@
 
       {% if control %}
       <form id="iv-lines" method="post" action="{{ path('modern_billing_draft_lines', {id: inv.id}) }}"></form>
-      <form id="iv-add" method="post" action="{{ path('modern_billing_draft_line_add', {id: inv.id}) }}"></form>
       <div style="overflow-x:auto;">
       <table class="fr-dtable iv-table iv-edit fr-sortable">
         <thead><tr><th>Pos.</th><th>Datum</th><th>Leistung</th><th class="num">Menge</th><th>Einheit</th><th class="num">Einzelpreis</th><th class="num">Rabatt %</th><th class="num">MwSt %</th><th class="num">netto</th><th></th></tr></thead>
@@ -154,9 +171,9 @@
         {% endfor %}
           <tr data-fixed>
             <td>neu</td>
-            <td><input form="iv-add" type="date" name="neu[date]" aria-label="Datum neue Position"></td>
+            <td><input form="iv-lines" type="date" name="neu[date]" aria-label="Datum neue Position"></td>
             <td>{% if control.articles %}
-                <select form="iv-add" name="neu[article]" id="iv-art" aria-label="Artikel aus der Liste wählen" style="width:100%;">
+                <select form="iv-lines" name="neu[article]" id="iv-art" aria-label="Artikel aus der Liste wählen" style="width:100%;">
                   <option value="">Artikel aus der Liste wählen …</option>
                   {% set lastGroup = '§' %}
                   {% for a in control.articles %}
@@ -166,16 +183,16 @@
                   {% if lastGroup != '§' %}</optgroup>{% endif %}
                 </select>
                 <div class="iv-or" aria-hidden="true">– oder –</div>{% endif %}
-                <input form="iv-add" name="neu[text1]" maxlength="120" placeholder="Text selbst eingeben" aria-label="Text neue Position">
-                <input form="iv-add" name="neu[text2]" maxlength="120" placeholder="zweite Zeile (optional)" aria-label="zweite Zeile neue Position" style="margin-top:3px;">
+                <input form="iv-lines" name="neu[text1]" maxlength="120" placeholder="Text selbst eingeben" aria-label="Text neue Position">
+                <input form="iv-lines" name="neu[text2]" maxlength="120" placeholder="zweite Zeile (optional)" aria-label="zweite Zeile neue Position" style="margin-top:3px;">
                 {% if control.articles %}<div class="iv-artinfo" id="iv-artinfo" hidden>aus Artikel: <b></b>
                   <button type="button" class="iv-artx" id="iv-artx">× Artikel entfernen</button></div>{% endif %}</td>
-            <td class="w-q"><input form="iv-add" class="n" name="neu[qty]" value="1" inputmode="decimal" aria-label="Menge neue Position"></td>
-            <td class="w-u"><input form="iv-add" name="neu[unit]" value="Stück" maxlength="10" aria-label="Einheit neue Position"></td>
-            <td class="w-p"><input form="iv-add" class="n" name="neu[price]" inputmode="decimal" placeholder="0,00" aria-label="Einzelpreis neue Position"></td>
-            <td class="w-s"><input form="iv-add" class="n" name="neu[discount]" value="0" inputmode="decimal" aria-label="Rabatt neue Position"></td>
-            <td class="w-s"><input form="iv-add" class="n" name="neu[vat]" value="{{ control.defaultVat }}" inputmode="decimal" aria-label="MwSt neue Position"></td>
-            <td colspan="2"><button class="fr-btn" type="submit" form="iv-add">{{ icon.ic('plus') }} Ergänzen</button></td>
+            <td class="w-q"><input form="iv-lines" class="n" name="neu[qty]" value="1" inputmode="decimal" aria-label="Menge neue Position"></td>
+            <td class="w-u"><input form="iv-lines" name="neu[unit]" value="Stück" maxlength="10" aria-label="Einheit neue Position"></td>
+            <td class="w-p"><input form="iv-lines" class="n" name="neu[price]" inputmode="decimal" placeholder="0,00" aria-label="Einzelpreis neue Position"></td>
+            <td class="w-s"><input form="iv-lines" class="n" name="neu[discount]" value="0" inputmode="decimal" aria-label="Rabatt neue Position"></td>
+            <td class="w-s"><input form="iv-lines" class="n" name="neu[vat]" value="{{ control.defaultVat }}" inputmode="decimal" aria-label="MwSt neue Position"></td>
+            <td colspan="2"><button class="fr-btn" type="submit" form="iv-lines">{{ icon.ic('plus') }} Ergänzen</button></td>
           </tr>
         </tbody>
         <tfoot>
@@ -229,7 +246,7 @@
       var sel = document.getElementById('iv-art');
       if (!sel) { return; }
       var info = document.getElementById('iv-artinfo');
-      var f = function (n) { return document.querySelector('[form="iv-add"][name="neu[' + n + ']"]'); };
+      var f = function (n) { return document.querySelector('[form="iv-lines"][name="neu[' + n + ']"]'); };
       var start = {};
       ['text1', 'qty', 'unit', 'price', 'vat'].forEach(function (n) { start[n] = f(n).value; });
       var show = function (o) {
@@ -253,4 +270,57 @@
     })();
   </script>
   {% endif %}
+{% if control %}
+  <script>
+    /*
+     * Automatisch speichern: Geänderte Positionen und eine ausgefüllte Zeile „neue Position" werden vor Vorschau, Kontrolle,
+     * Abschluss und Positions-Aktionen still gespeichert. Klappt das nicht (z. B. Eingabefehler), wird normal gespeichert und
+     * die Seite zeigt die Fehler. Beim Verlassen mit ungespeicherten Eingaben fragt der Browser nach.
+     */
+    (function () {
+      var form = document.getElementById('iv-lines');
+      if (!form) { return; }
+      var dirty = false;
+      document.querySelectorAll('[form="iv-lines"]').forEach(function (el) {
+        el.addEventListener('input', function () { dirty = true; });
+        el.addEventListener('change', function () { dirty = true; });
+      });
+      form.addEventListener('submit', function () { dirty = false; });
+      var save = function () {
+        return fetch(form.action, {method: 'POST', body: new FormData(form), headers: {'X-FR-Autosave': '1'}, credentials: 'same-origin'})
+          .then(function (r) { if (r.ok) { dirty = false; } return r.ok; }, function () { return false; });
+      };
+      var fallback = function () { dirty = false; form.requestSubmit ? form.requestSubmit() : form.submit(); };
+      var prev = document.getElementById('iv-prev');
+      prev.addEventListener('click', function (e) {
+        if (!dirty) { return; }
+        e.preventDefault();
+        var w = window.open('about:blank', '_blank');
+        save().then(function (ok) {
+          if (ok) { if (w) { w.location = prev.href; } location.reload(); } else { if (w) { w.close(); } fallback(); }
+        });
+      });
+      document.querySelectorAll('form[method="post"]').forEach(function (f) {
+        if (f === form || f.hasAttribute('data-nosave') || f.id === 'iv-storno') { return; }
+        f.addEventListener('submit', function (e) {
+          if (!dirty) { return; }
+          e.preventDefault();
+          var by = e.submitter || null;
+          save().then(function (ok) { if (!ok) { fallback(); return; } if (by && by.name) { f.requestSubmit(by); } else { f.submit(); }   // submit() ohne erneute Rückfrage });
+        });
+      });
+      window.addEventListener('beforeunload', function (e) { if (dirty) { e.preventDefault(); e.returnValue = ''; } });
+    })();
+  </script>
+{% endif %}
+{% if cancelBlocker is same as('') %}
+  <script>
+    /* Storno: Knopf blendet das Formular mit Grund ein, „Abbrechen" wieder aus. */
+    (function () {
+      var f = document.getElementById('iv-storno');
+      document.getElementById('iv-stornobtn').addEventListener('click', function () { f.hidden = false; f.querySelector('[name=grund]').focus(); });
+      document.getElementById('iv-stornox').addEventListener('click', function () { f.hidden = true; });
+    })();
+  </script>
+{% endif %}
 {% endblock %}

@@ -130,13 +130,29 @@ final class BillingRunController extends AbstractController
     public function saveLines(int $id, Request $request): Response
     {
         $this->denyAccessUnlessGranted(BillingVoter::BILLING);
-        $r = $this->editor->save($this->clientid(), $id, (array) ($request->request->all()['pos'] ?? []), $this->getUser()->getUserIdentifier());
+        $all  = $request->request->all();
+        $user = $this->getUser()->getUserIdentifier();
+        $r = $this->editor->save($this->clientid(), $id, (array) ($all['pos'] ?? []), $user);
+        // ausgefüllte Zeile „neue Position" gleich mit übernehmen
+        $added = false;
+        $neu = (array) ($all['neu'] ?? []);
+        if ($r['ok'] && DraftEditor::hasNewLine($neu)) {
+            $a = $this->editor->add($this->clientid(), $id, $neu, $user);
+            $r['ok'] = $a['ok'];
+            $r['errors'] = array_merge($r['errors'], $a['errors']);
+            $added = $a['ok'];
+        }
+        // automatisches Speichern (vor Vorschau, Kontrolle, Abschluss): nur Ergebnis, keine Meldungen
+        if ($request->headers->get('X-FR-Autosave')) {
+            return $this->json(['ok' => $r['ok'], 'errors' => $r['errors']], $r['ok'] ? 200 : 422);
+        }
         foreach ($r['errors'] as $e) {
             $this->addFlash('billing_error', $e);
         }
         if ($r['ok']) {
-            $this->addFlash('billing', $r['changed'] ? sprintf('%d %s gespeichert. Bitte danach erneut kontrollieren.', $r['changed'], $r['changed'] === 1 ? 'Position' : 'Positionen')
-                : 'Es gab nichts zu ändern.');
+            $msg = $r['changed'] ? sprintf('%d %s gespeichert.', $r['changed'], $r['changed'] === 1 ? 'Position' : 'Positionen') : '';
+            $msg .= $added ? ($msg ? ' ' : '') . 'Neue Position ergänzt.' : '';
+            $this->addFlash('billing', $msg ? $msg . ' Bitte danach erneut kontrollieren.' : 'Es gab nichts zu ändern.');
         }
 
         return $this->redirectToRoute('modern_invoice_show', ['id' => $id]);

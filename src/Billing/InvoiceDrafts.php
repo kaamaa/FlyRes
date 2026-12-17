@@ -136,16 +136,19 @@ final class InvoiceDrafts
      * Legt eine freie Einzelrechnung (z. B. Werkstatt) als leeren Entwurf für ein Konto an – ohne Flüge, ohne Lauf.
      * Positionen kommen danach im Entwurf dazu. Liefert die ID oder null, wenn es das Konto beim Mandanten nicht gibt.
      */
-    public function createSingle(int $cid, int $accountId, string $user): ?int
+    public function createSingle(int $cid, int $accountId, string $user, string $docType = 'R'): ?int
     {
+        if (!in_array($docType, ['R', 'G'], true)) {
+            return null;
+        }
         $ok = $this->em->getConnection()->fetchOne(
             'SELECT id FROM FRes_accounts WHERE id = ? AND clientid = ? AND (is_deleted = 0 OR is_deleted IS NULL)', [$accountId, $cid]);
         if (!$ok) {
             return null;
         }
         $mode = $this->em->find(ClientBilling::class, $cid)?->getInvoiceMode() ?? ClientBilling::MODE_PROBE;
-        $inv = $this->newDraft($cid, $mode, $accountId, null, $user);
-        $this->audit->log('invoice.single.create', ['invoice' => $inv->getId(), 'account' => $accountId, 'mode' => $mode]);
+        $inv = $this->newDraft($cid, $mode, $accountId, null, $user, $docType);
+        $this->audit->log('invoice.single.create', ['invoice' => $inv->getId(), 'account' => $accountId, 'mode' => $mode, 'type' => $docType]);
 
         return $inv->getId();
     }
@@ -177,6 +180,9 @@ final class InvoiceDrafts
         }
         $ids = array_map('intval', $conn->fetchFirstColumn(
             "SELECT id FROM fres_invoice WHERE clientid = ? AND run_id = ? AND source = 'flyres' AND (status = 'entwurf' OR mode = 'probe')", [$cid, $runId]));
+        // Probe-Stornos zu diesen Belegen gehen mit
+        $ids = array_values(array_unique(array_merge($ids, array_map('intval', $conn->fetchFirstColumn(
+            "SELECT cancelled_by_id FROM fres_invoice WHERE clientid = ? AND run_id = ? AND cancelled_by_id IS NOT NULL", [$cid, $runId])))));
         $conn->transactional(function () use ($cid, $ids, $runId, $conn) {
             $this->remove($cid, $ids, true);
             $conn->executeStatement('DELETE FROM fres_billing_run WHERE id = ? AND clientid = ? AND NOT EXISTS (SELECT 1 FROM fres_invoice WHERE run_id = ?)', [$runId, $cid, $runId]);
@@ -248,9 +254,9 @@ final class InvoiceDrafts
     }
 
     /** Legt einen leeren Entwurf für ein Konto an (Anschrift vorläufig aus den Stammdaten, beim Abschluss neu kopiert). */
-    private function newDraft(int $cid, string $mode, int $acc, ?int $runId, string $user): Invoice
+    private function newDraft(int $cid, string $mode, int $acc, ?int $runId, string $user, string $docType = 'R'): Invoice
     {
-        $inv = Invoice::draft($cid, 'R', $mode, new \DateTimeImmutable('today'), $runId)->setAccountId($acc);
+        $inv = Invoice::draft($cid, $docType, $mode, new \DateTimeImmutable('today'), $runId)->setAccountId($acc);
         $this->applyAddress($inv, $acc);
         $inv->touchBy($user);
         $this->em->persist($inv);
