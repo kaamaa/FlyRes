@@ -121,11 +121,26 @@ Gegenbeleg Art **T** mit eigener Nummer, allen Positionen negativ, Verweis auf d
 4. Einzelrechnung + Artikel-Positionen.
 5. Storno (für später Echtbetrieb), Feinschliff, Validator-Prüfung.
 
-## 7. Offene Fragen an Martin
+## 7. Entscheidungen (Martin 2026-12-17)
 
-1. **Soloflüge in der Ausbildung** (Gesamtdesign E): im Altsystem Schulpreis ohne Lehrer – in FlyRes nur
-   Flugzeugpreis, oder Aufschlag?
-2. **Rabatt auf der Rechnung**: wie im Altsystem als Spalte „Rabatt %" in der Flugzeug-Position (Vorschlag) oder
-   als eigene Minus-Zeile?
-3. **Test-Adresse** für Probe-Mails: deine Adresse?
-4. **Vorlage**: Darf ich ein aktuelles Altsystem-PDF als Layout-Vorbild nehmen (Logo/Briefkopf daraus)?
+- **Lehrer immer als eigene Position** – auch bei Soloflügen in der Ausbildung (siehe 7.1, Rückfrage offen).
+- **Rabatt wie im Altsystem**: Spalte „Rabatt %" in der Position, Einzelpreis ungekürzt.
+- **Test-Adresse** für Probe-Mails: Martins Adresse (Schreibweise bestätigen lassen).
+- **Layout 1:1 wie die Altsystem-Rechnung** (List & Label, Vorbild: aktuelle PDFs im Rechnungsarchiv).
+- **E-Rechnung ist Pflichtziel.** Das Altsystem erzeugt heute PDF **plus getrennte XRechnung 3.0 (CII-Syntax,
+  Profil EN 16931)** im Ordner OUTBOUND, das PDF selbst enthält kein XML. FlyRes: gleiche XRechnung-XML getrennt
+  (wie bisher) **und** zusätzlich im PDF eingebettet (ZUGFeRD/Factur-X, sieht gleich aus).
+
+### 7.1 Befund Soloflüge (Altsystem-Rechnungen 2025/2026)
+
+| Flugart im Altsystem | Minutenpreis Flugzeug (Bsp. D-EASH ab 03/2026, netto) | Lehrer-Position |
+|---|---|---|
+| C Charter | 2,1288 € | – |
+| A Ausbildung (mit Lehrer an Bord) | 2,7592 € (= Charter + 0,6304 € = 45 € brutto/Std.) | 0 € |
+| S Ausbildung Solo | 2,7592 € (gleich wie A) | 0 € |
+
+Gilt so für alle Flugzeuge: Der **Schulpreis** enthält den Lehrer (Charter + 45 € brutto/Std.), der
+Charterpreis nicht. **Solo-Schulflüge zahlten den vollen Schulpreis**, also auch den Lehrer-Anteil
+(Überwachung am Boden). FlyRes stellt das heute schon so dar: Flugzeug zum Charterpreis + eigene Lehrer-Position
+(Flugart S ist „mit Lehrer" eingestellt) – Summe wie im Altsystem. Rückfrage an Martin: Lehrer-Position bei
+Soloflügen so behalten (Text z. B. „Lehrer (Soloflug-Betreuung)") oder entfällt sie künftig?
