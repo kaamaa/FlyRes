@@ -77,6 +77,8 @@
         </form>
       {% else %}
       <a class="fr-btn" href="{{ path('modern_invoices', listQuery) }}">{{ icon.ic('chevleft') }} Zur Liste</a>
+      {% if inv.doc_type == 'L' %}<form method="post" action="{{ path('modern_invoice_delivery_copy', {id: inv.id}) }}" style="display:inline;margin:0;">
+        <button class="fr-btn" type="submit">{{ icon.ic('repeat') }} Als neuen Lieferschein kopieren</button></form>{% endif %}
       {% if cancelBlocker is same as('') %}<button class="fr-btn del" type="button" id="iv-stornobtn">{{ icon.ic('trash') }} Stornieren …</button>{% endif %}
       {% endif %}
       {% if inv.pdf_path %}<a class="fr-btn" href="{{ path('modern_invoice_file', {id: inv.id, kind: 'pdf'}) }}" target="_blank" rel="noopener">{{ icon.ic('file') }} PDF öffnen</a>{% endif %}

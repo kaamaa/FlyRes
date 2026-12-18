@@ -1,0 +1,84 @@
+{#
+  Lieferschein-PDF (dompdf): gleicher Briefbogen und Anschriftfeld wie die Rechnung (billing/pdf/invoice.html.twig),
+  aber ohne Preise, Summen und Bankdaten. Positionen: Pos., Menge, Einheit, Bezeichnung; unten Empfangsbestätigung.
+  Gerendert von src/Billing/InvoicePdf.php (renderDelivery).
+#}
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<style>
+  @font-face { font-family: 'Liberation Sans'; font-weight: normal; src: url('{{ fontDir }}/LiberationSans-Regular.ttf') format('truetype'); }
+  @font-face { font-family: 'Liberation Sans'; font-weight: bold; src: url('{{ fontDir }}/LiberationSans-Bold.ttf') format('truetype'); }
+  @page { size: A4 portrait; margin: 35mm 22.9mm 38mm 29.6mm; }
+  body { margin: 0; font-family: 'Liberation Sans', sans-serif; font-size: 10pt; color: #000; }
+  .bg { position: fixed; top: -35mm; left: -29.6mm; width: 207.4mm; height: 297mm; z-index: -10; }
+  .wm { position: fixed; top: 125mm; left: -25mm; width: 210mm; text-align: center; white-space: nowrap; font-size: 40pt; font-weight: bold;
+        color: #c0392b; opacity: 0.20; transform: rotate(-35deg); z-index: -5; }
+  .abs { position: absolute; }
+  .b { font-weight: bold; }
+  .box { position: absolute; left: 114.8mm; top: 54.6mm; width: 42.9mm; height: 25.2mm; border: 0.25mm solid #000; }
+  .lab { position: absolute; left: 117.1mm; width: 16mm; font-weight: bold; }
+  .val { position: absolute; left: 133.6mm; width: 19.8mm; text-align: right; font-weight: bold; }
+  .spacer { height: 96mm; }
+  .subj { font-weight: bold; margin: 0 0 3mm 0; }
+  table.pos { width: 157.5mm; border-collapse: collapse; }
+  table.pos th { font-size: 10pt; font-weight: normal; border: 0.2mm solid #000; padding: 0.5mm 1mm; text-align: left; }
+  table.pos td { font-size: 9.5pt; line-height: 1.2; padding: 0.8mm 1mm 0.4mm 1mm; vertical-align: top; border-bottom: 0.1mm solid #bbb; }
+  .r { text-align: right !important; }
+  .sign { margin-top: 14mm; page-break-inside: avoid; font-size: 9pt; }
+  .sign td { width: 70mm; border-top: 0.25mm solid #000; padding-top: 1mm; }
+  .sender { position: absolute; left: -4.9mm; top: 9mm; font-size: 7pt; font-weight: bold; }
+  .pfoot { position: fixed; bottom: -30mm; left: -12mm; width: 180mm; font-size: 7pt; border-top: 0.2mm solid #000; padding-top: 1mm; }
+</style>
+</head>
+<body>
+  {% if letterhead %}<img class="bg" src="{{ letterhead }}" alt="">{% endif %}
+  {% if watermark %}<div class="wm">{{ watermark }}</div>{% endif %}
+  {% if not letterhead %}
+    <div class="sender">{{ s.senderName }}, {{ s.senderStreet }}&nbsp; {{ s.senderZip }} {{ s.senderCity }}</div>
+    <div class="pfoot">{{ s.senderName }} · {{ s.senderStreet }} · {{ s.senderZip }} {{ s.senderCity }}{% if s.senderPhone %} · Tel. {{ s.senderPhone }}{% endif %}{% if s.senderEmail %} · {{ s.senderEmail }}{% endif %}</div>
+  {% endif %}
+
+  <div class="abs" style="left:-4.9mm; top:16.2mm; width:39.5mm;">{{ inv.salutation }}</div>
+  <div class="abs" style="left:-4.9mm; top:20.7mm; width:74.6mm; line-height:1.2;">
+    {{ inv.name1 }}<br>
+    {% if inv.name2 %}{{ inv.name2 }}<br>{% endif %}
+    {% if inv.attention %}z. Hd. {{ inv.attention }}<br>{% endif %}
+    {{ inv.street }}<br><br>
+    {%- set c = (inv.country ?? '')|upper -%}
+    {{ c == '' or c == 'DE' or c == 'D' ? 'D ' : c ~ ' ' }}{{ inv.zip }} {{ inv.city }}
+  </div>
+
+  <div class="box"></div>
+  <div class="abs b" style="left:117.1mm; top:56.1mm; width:40.2mm;">Lieferschein</div>
+  <div class="lab" style="top:62.5mm;">Datum: </div><div class="val" style="top:62.5mm;">{{ inv.invoice_date|date('d.m.Y') }}</div>
+  <div class="lab" style="top:67.5mm;">Nummer: </div><div class="val" style="top:67.5mm;">{{ inv.number ?? 'Entwurf' }}</div>
+  {% if inv.legacy_customer_number or inv.account_id %}<div class="lab" style="top:72.5mm;">Kunde: </div><div class="val" style="top:72.5mm;">{{ inv.legacy_customer_number ?: inv.account_id }}</div>{% endif %}
+
+  <div class="spacer"></div>
+
+  {% if inv.subject %}<div class="subj">{{ inv.subject }}</div>{% endif %}
+
+  <table class="pos">
+    <thead><tr>
+      <th class="r" style="width:9mm">Pos.</th><th class="r" style="width:15mm">Menge</th><th style="width:14mm">Einh.</th><th>Bezeichnung</th>
+    </tr></thead>
+    <tbody>
+    {% for l in lines %}
+      {% set q = l.quantity is null ? null : l.quantity + 0 %}
+      <tr>
+        <td class="r">{{ loop.index }}</td>
+        <td class="r">{{ q is null ? '' : q|number_format(q == q|round ? 0 : 2, ',', '.') }}</td>
+        <td>{{ l.unit }}</td>
+        <td>{{ l.text1 }}{% if l.text2 %}<br>{{ l.text2 }}{% endif %}</td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+
+  <table class="sign"><tr>
+    <td>Datum</td><td style="width:10mm;border:0;"></td><td>Ware erhalten (Unterschrift)</td>
+  </tr></table>
+</body>
+</html>

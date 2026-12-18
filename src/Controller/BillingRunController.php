@@ -50,7 +50,7 @@ final class BillingRunController extends AbstractController
         $drafts = $this->conn->fetchAllAssociative(
             "SELECT i.id, i.run_id, i.name1, i.name2, i.net_total, i.gross_total, i.mode, i.checked_at, i.checked_by, COUNT(DISTINCT f.id) AS flights
                FROM fres_invoice i LEFT JOIN fres_flight f ON f.invoice_id = i.id
-              WHERE i.clientid = ? AND i.status = 'entwurf' GROUP BY i.id ORDER BY i.name1, i.id", [$cid]);
+              WHERE i.clientid = ? AND i.status = 'entwurf' AND i.doc_type <> 'L' GROUP BY i.id ORDER BY i.name1, i.id", [$cid]);
         $probeCount = (int) $this->conn->fetchOne("SELECT COUNT(*) FROM fres_invoice WHERE clientid = ? AND source = 'flyres' AND mode = 'probe'", [$cid]);
 
         return $this->render('modern/billing/run.html.twig', [

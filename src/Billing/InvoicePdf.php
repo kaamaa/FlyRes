@@ -56,6 +56,24 @@ final class InvoicePdf
             'hasDiscount' => (bool) array_filter($lines, static fn ($l) => (float) $l['discount_pct'] > 0),
         ]);
 
+        return $this->output($html, $inv, $typeLabel);
+    }
+
+    /** Erzeugt das Lieferschein-PDF: gleicher Briefbogen, Positionen nur mit Menge und Bezeichnung, ohne Preise und Bankdaten. */
+    public function renderDelivery(array $inv, array $lines, ClientBilling $s, ?string $watermark = null): string
+    {
+        $html = $this->twig->render('billing/pdf/delivery.html.twig', [
+            'inv' => $inv, 'lines' => $lines, 's' => $s, 'watermark' => $watermark,
+            'letterhead' => $this->letterhead->path((int) $inv['clientid']), 'fontDir' => $this->projectDir . '/resources/fonts',
+        ]);
+
+        return $this->output($html, $inv, 'Lieferschein');
+    }
+
+    /** Wandelt das HTML in ein PDF um (dompdf) und setzt Kopfzeile der Folgeseiten und Titel. */
+    private function output(string $html, array $inv, string $typeLabel): string
+    {
+
         $fontCache = $this->cacheDir . '/dompdf';
         if (!is_dir($fontCache)) {
             @mkdir($fontCache, 0775, true);

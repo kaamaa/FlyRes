@@ -40,7 +40,9 @@ final class DraftEditor
     /** Lädt einen FlyRes-Entwurf des Mandanten oder null. */
     public function draft(int $cid, int $id): ?Invoice
     {
-        return $this->em->getRepository(Invoice::class)->findOneBy(['id' => $id, 'clientid' => $cid, 'status' => Invoice::STATUS_DRAFT, 'source' => Invoice::SOURCE_FLYRES]);
+        $inv = $this->em->getRepository(Invoice::class)->findOneBy(['id' => $id, 'clientid' => $cid, 'status' => Invoice::STATUS_DRAFT, 'source' => Invoice::SOURCE_FLYRES]);
+
+        return $inv && $inv->getDocType() !== DeliveryNotes::TYPE ? $inv : null;   // Lieferscheine haben eine eigene Seite
     }
 
     /**
@@ -273,7 +275,7 @@ final class DraftEditor
     public function nextUnchecked(int $cid, int $afterId): ?int
     {
         $ids = array_map('intval', $this->em->getConnection()->fetchFirstColumn(
-            "SELECT id FROM fres_invoice WHERE clientid = ? AND status = 'entwurf' AND source = 'flyres' AND (checked_at IS NULL OR id = ?) ORDER BY name1, id",
+            "SELECT id FROM fres_invoice WHERE clientid = ? AND status = 'entwurf' AND source = 'flyres' AND doc_type <> 'L' AND (checked_at IS NULL OR id = ?) ORDER BY name1, id",
             [$cid, $afterId]));
         $pos = array_search($afterId, $ids, true);
         $rest = $pos === false ? $ids : array_merge(array_slice($ids, $pos + 1), array_slice($ids, 0, $pos));

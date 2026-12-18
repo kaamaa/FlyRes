@@ -137,7 +137,7 @@ final class BillingInvoiceController extends AbstractController
         }
         $drafts = $this->conn->fetchAllAssociative(
             "SELECT i.id, i.name1, i.gross_total, i.created_at, i.mode, (SELECT COUNT(*) FROM fres_invoice_line l WHERE l.invoice_id = i.id) AS positions
-               FROM fres_invoice i WHERE i.clientid = ? AND i.status = ? AND i.source = ? AND i.run_id IS NULL ORDER BY i.created_at DESC",
+               FROM fres_invoice i WHERE i.clientid = ? AND i.status = ? AND i.source = ? AND i.run_id IS NULL AND i.doc_type <> 'L' ORDER BY i.created_at DESC",
             [$cid, Invoice::STATUS_DRAFT, Invoice::SOURCE_FLYRES]);
 
         return $this->render('modern/billing/invoice_new.html.twig', [
@@ -181,6 +181,9 @@ final class BillingInvoiceController extends AbstractController
     {
         $this->denyAccessUnlessGranted(BillingVoter::BILLING);
         $inv = $this->find($id);
+        if ($inv['doc_type'] === \App\Billing\DeliveryNotes::TYPE && $inv['source'] === Invoice::SOURCE_FLYRES) {
+            return $this->redirectToRoute('modern_invoice_delivery_show', ['id' => $id]);   // eigene Lieferschein-Seite
+        }
         $lines = $this->conn->fetchAllAssociative(
             'SELECT l.*, f.id AS flight, s.valid_from AS sp_from, s.valid_to AS sp_to, s.price_per_min AS sp_min, s.vat_rate AS sp_vat
                FROM fres_invoice_line l LEFT JOIN fres_flight f ON f.id = l.flight_id LEFT JOIN fres_special_rate s ON s.id = l.special_rate_id

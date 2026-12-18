@@ -1,0 +1,63 @@
+{# Abrechnung → Rechnungen → Lieferscheine: Liste (FlyRes und Altsystem), Jahr-Filter, Suche, neuer Lieferschein. Nur Recht BILLING. #}
+{% extends 'modern/layout.html.twig' %}
+{% import 'modern/_pagehead.html.twig' as ph %}
+{% import 'modern/_icons.html.twig' as icon %}
+
+{% block title %}Lieferscheine – FlyRes{% endblock %}
+{% block pagehead %}{% endblock %}
+
+{% block content %}
+  {{ ph.tabs([{label: 'Rechnungen', icon: 'file', href: path('modern_invoices')},
+              {label: 'Lieferscheine', icon: 'archive', active: true, href: path('modern_invoice_deliveries')}]) }}
+
+  <style>
+    .dl-mut{color:var(--fr-mut);}
+    .dl-table td{vertical-align:top;}
+    .dl-table form{margin:0;}
+    .dl-first{max-width:380px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+  </style>
+
+  <div class="fr-panel">
+    <form class="fr-phead" method="get" action="{{ path('modern_invoice_deliveries') }}">
+      <label class="fr-fl">Jahr
+        <select name="jahr" onchange="this.form.submit()">
+          <option value="0">alle</option>
+          {% for y in years %}<option value="{{ y }}" {{ year == y ? 'selected' : '' }}>{{ y }}</option>{% endfor %}
+          {% if year and year not in years %}<option value="{{ year }}" selected>{{ year }}</option>{% endif %}
+        </select>
+      </label>
+      <div class="fr-searchwrap">{{ icon.ic('search') }}<input class="fr-search" type="search" name="q" value="{{ q }}" placeholder="Nummer, Empfänger, Ort, Inhalt …"></div>
+    </form>
+    <div class="fr-pactions">
+      <form method="post" action="{{ path('modern_invoice_delivery_create') }}" style="margin:0;">
+        <button class="fr-btn" type="submit">{{ icon.ic('plus') }} Neuer Lieferschein</button>
+      </form>
+    </div>
+    <div class="fr-pbody">
+      {% include 'modern/billing/_messages.html.twig' with {errors: []} %}
+      <p class="dl-mut" style="margin:0 0 12px;">Lieferscheine begleiten eine Sendung, z. B. Teile, einen Motor oder ein Rettungssystem an den Hersteller
+        oder die Werkstatt. Sie enthalten keine Preise und werden nicht aufs Kundenkonto gebucht. Gleiche Sendung wie früher? Öffne den alten
+        Lieferschein und nimm „Als neuen Lieferschein kopieren“.</p>
+      {% if rows %}
+        <table class="fr-dtable dl-table fr-sortable">
+          <thead><tr><th>Nummer</th><th>Datum</th><th>Empfänger</th><th>Inhalt</th><th class="num">Pos.</th></tr></thead>
+          <tbody>
+          {% for r in rows %}
+            {% set href = r.source == 'flyres' ? path('modern_invoice_delivery_show', {id: r.id}) : path('modern_invoice_show', {id: r.id}) %}
+            <tr>
+              <td data-sort="{{ r.number ?? '' }}"><a href="{{ href }}">{{ r.status == 'entwurf' ? 'Entwurf' : r.number }}</a>
+                {% if r.status == 'entwurf' %} <span class="fr-ltag amber">noch nicht abgeschlossen</span>{% endif %}</td>
+              <td data-sort="{{ r.invoice_date }}">{{ r.status == 'entwurf' ? '' : r.invoice_date|date('d.m.Y') }}</td>
+              <td>{{ r.name1 ?: '–' }}{% if r.city %} <span class="dl-mut">· {{ r.city }}</span>{% endif %}</td>
+              <td class="dl-first" title="{{ r.subject ?: r.first_text }}">{{ r.subject ?: r.first_text }}</td>
+              <td class="num">{{ r.positions }}</td>
+            </tr>
+          {% endfor %}
+          </tbody>
+        </table>
+      {% else %}
+        <p class="dl-mut">Keine Lieferscheine{{ year ? ' in ' ~ year : '' }}{{ q ? ' zu „' ~ q ~ '“' : '' }}.</p>
+      {% endif %}
+    </div>
+  </div>
+{% endblock %}

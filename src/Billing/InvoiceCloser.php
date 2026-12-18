@@ -64,7 +64,7 @@ final class InvoiceCloser
         $files = [];
         $conn->beginTransaction();
         try {
-            $locked = $conn->fetchOne("SELECT id FROM fres_invoice WHERE id = ? AND clientid = ? AND status = 'entwurf' AND source = 'flyres' FOR UPDATE", [$id, $cid]);
+            $locked = $conn->fetchOne("SELECT id FROM fres_invoice WHERE id = ? AND clientid = ? AND status = 'entwurf' AND source = 'flyres' AND doc_type <> 'L' FOR UPDATE", [$id, $cid]);
             $inv = $locked ? $this->em->find(Invoice::class, $id) : null;
             if (!$inv) {
                 $conn->rollBack();

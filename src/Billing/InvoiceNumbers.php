@@ -14,6 +14,10 @@ use Doctrine\DBAL\Connection;
 final class InvoiceNumbers
 {
     public const PROBE_PREFIX = 'P-';
+    /** Nummernformat der Lieferscheine (wie im Altsystem, z. B. L260023). */
+    public const DELIVERY_FORMAT = 'L{yy}{nnnn}';
+    /** Kennung des Lieferschein-Zählers in fres_invoice_counter (Spalte mode). */
+    public const DELIVERY_COUNTER = 'lief';
 
     /** Bekommt die Datenbank. */
     public function __construct(private readonly Connection $conn)
@@ -27,13 +31,34 @@ final class InvoiceNumbers
             throw new \LogicException('Belegnummern nur innerhalb einer Transaktion vergeben.');
         }
         $year = (int) $date->format('Y');
-        $start = $mode === ClientBilling::MODE_REAL ? $this->highestExisting($cid, $year, $format) : 0;
-        $this->conn->executeStatement('INSERT INTO fres_invoice_counter (clientid, mode, year, last_no) VALUES (?, ?, ?, ?)
-            ON DUPLICATE KEY UPDATE last_no = last_no', [$cid, $mode, $year, $start]);
-        $last = (int) $this->conn->fetchOne('SELECT last_no FROM fres_invoice_counter WHERE clientid = ? AND mode = ? AND year = ? FOR UPDATE', [$cid, $mode, $year]);
-        $this->conn->executeStatement('UPDATE fres_invoice_counter SET last_no = ? WHERE clientid = ? AND mode = ? AND year = ?', [$last + 1, $cid, $mode, $year]);
+        $no = $this->draw($cid, $mode, $year, $mode === ClientBilling::MODE_REAL ? $this->highestExisting($cid, $year, $format) : 0);
 
-        return ($mode === ClientBilling::MODE_REAL ? '' : self::PROBE_PREFIX) . self::format($format, $year, $last + 1);
+        return ($mode === ClientBilling::MODE_REAL ? '' : self::PROBE_PREFIX) . self::format($format, $year, $no);
+    }
+
+    /**
+     * Zieht die nächste Lieferschein-Nummer (L + Jahr + 4 Stellen, eigener Zähler, schließt an die Nummern aus dem
+     * Altsystem an). Lieferscheine kennen keinen Probebetrieb – sie sind reine Versandpapiere ohne Geld.
+     */
+    public function nextDeliveryNote(int $cid, \DateTimeImmutable $date): string
+    {
+        if (!$this->conn->isTransactionActive()) {
+            throw new \LogicException('Belegnummern nur innerhalb einer Transaktion vergeben.');
+        }
+        $year = (int) $date->format('Y');
+
+        return self::format(self::DELIVERY_FORMAT, $year, $this->draw($cid, self::DELIVERY_COUNTER, $year, $this->highestExisting($cid, $year, self::DELIVERY_FORMAT)));
+    }
+
+    /** Zählt den Zähler (Mandant, Kennung, Jahr) unter Zeilensperre hoch; ein neuer Zähler beginnt bei $start. Liefert die neue Nummer. */
+    private function draw(int $cid, string $counter, int $year, int $start): int
+    {
+        $this->conn->executeStatement('INSERT INTO fres_invoice_counter (clientid, mode, year, last_no) VALUES (?, ?, ?, ?)
+            ON DUPLICATE KEY UPDATE last_no = last_no', [$cid, $counter, $year, $start]);
+        $last = (int) $this->conn->fetchOne('SELECT last_no FROM fres_invoice_counter WHERE clientid = ? AND mode = ? AND year = ? FOR UPDATE', [$cid, $counter, $year]);
+        $this->conn->executeStatement('UPDATE fres_invoice_counter SET last_no = ? WHERE clientid = ? AND mode = ? AND year = ?', [$last + 1, $cid, $counter, $year]);
+
+        return $last + 1;
     }
 
     /** Setzt das Format ein: {yyyy}/{yy} = Jahr, {n…} = laufende Nummer mit so vielen Stellen wie n. */

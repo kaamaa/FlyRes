@@ -526,6 +526,40 @@ modern_ledger_cancel:
     methods: POST
     requirements: { konto: '\d+|k[0-9A-Za-z]{0,20}', id: '\d+' }
 
+modern_invoice_deliveries:
+    path: /web/abrechnung/lieferscheine
+    controller: App\Controller\BillingDeliveryController::index
+    methods: GET
+modern_invoice_delivery_create:
+    path: /web/abrechnung/lieferscheine/neu
+    controller: App\Controller\BillingDeliveryController::create
+    methods: POST
+modern_invoice_delivery_show:
+    path: /web/abrechnung/lieferscheine/{id}
+    controller: App\Controller\BillingDeliveryController::show
+    methods: GET
+    requirements: { id: '\d+' }
+modern_invoice_delivery_save:
+    path: /web/abrechnung/lieferscheine/{id}/speichern
+    controller: App\Controller\BillingDeliveryController::save
+    methods: POST
+    requirements: { id: '\d+' }
+modern_invoice_delivery_preview:
+    path: /web/abrechnung/lieferscheine/{id}/vorschau
+    controller: App\Controller\BillingDeliveryController::preview
+    methods: GET
+    requirements: { id: '\d+' }
+modern_invoice_delivery_delete:
+    path: /web/abrechnung/lieferscheine/{id}/loeschen
+    controller: App\Controller\BillingDeliveryController::delete
+    methods: POST
+    requirements: { id: '\d+' }
+modern_invoice_delivery_copy:
+    path: /web/abrechnung/lieferscheine/{id}/kopieren
+    controller: App\Controller\BillingDeliveryController::copy
+    methods: POST
+    requirements: { id: '\d+' }
+
 modern_invoices:
     path: /web/abrechnung/rechnungen
     controller: App\Controller\BillingInvoiceController::index

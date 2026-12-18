@@ -1,0 +1,160 @@
+{# Abrechnung → Lieferscheine → ein Lieferschein: Entwurf bearbeiten (Empfänger, Betreff, Positionen) bzw. abgeschlossenen ansehen. Nur Recht BILLING. #}
+{% extends 'modern/layout.html.twig' %}
+{% import 'modern/_pagehead.html.twig' as ph %}
+{% import 'modern/_icons.html.twig' as icon %}
+{% import _self as t %}
+
+{# Eine Positionszeile im Formular (auch als Vorlage für neue Zeilen). #}
+{% macro row(i, l) %}
+  {%- import 'modern/_icons.html.twig' as icon -%}
+  {%- set q = l.quantity is defined and l.quantity is not null ? l.quantity + 0 : null -%}
+  {%- set qs = q is null ? '' : (q == q|round ? q|number_format(0, ',', '') : q|number_format(3, ',', '')|trim('0', 'right')) -%}
+  <tr class="dl-row">
+    <td class="dl-q"><input name="rows[{{ i }}][qty]" form="dl-form" value="{{ qs }}" inputmode="decimal" aria-label="Menge"></td>
+    <td class="dl-u"><input name="rows[{{ i }}][unit]" form="dl-form" value="{{ l.unit ?? 'Stück' }}" maxlength="10" aria-label="Einheit"></td>
+    <td><input name="rows[{{ i }}][text1]" form="dl-form" value="{{ l.text1 ?? '' }}" maxlength="120" aria-label="Bezeichnung" placeholder="Bezeichnung, z. B. Rettungssystem 501SP für C42">
+      <input name="rows[{{ i }}][text2]" form="dl-form" value="{{ l.text2 ?? '' }}" maxlength="120" aria-label="zweite Zeile" placeholder="zweite Zeile, z. B. Seriennummer (optional)" style="margin-top:3px;"></td>
+    <td><button class="fr-btn del dl-rm" type="button" title="Position entfernen" aria-label="Position entfernen">{{ icon.ic('trash') }}</button></td>
+  </tr>
+{% endmacro %}
+
+{% set label = draft ? 'Lieferschein (Entwurf)' : 'Lieferschein ' ~ inv.number %}
+{% block title %}{{ label }} – FlyRes{% endblock %}
+{% block pagehead %}{% endblock %}
+
+{% block content %}
+  {{ ph.tabs([{label: 'Rechnungen', icon: 'file', href: path('modern_invoices')},
+              {label: 'Lieferscheine', icon: 'archive', href: path('modern_invoice_deliveries')},
+              {label: label, icon: 'file', active: true, href: path('modern_invoice_delivery_show', {id: inv.id})}]) }}
+
+  <style>
+    .dl-mut{color:var(--fr-mut);}
+    .dl-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:10px 24px;margin-bottom:16px;max-width:900px;}
+    .dl-grid label{display:block;font-size:12px;font-weight:700;color:var(--fr-mut);}
+    .dl-grid input{display:block;width:100%;box-sizing:border-box;margin-top:3px;font:inherit;font-weight:400;color:var(--fr-ink);}
+    .dl-pair{display:grid;grid-template-columns:110px 1fr;gap:8px;}
+    .dl-sec{font-weight:700;margin:6px 0 8px;font-size:15px;}
+    .dl-table input{width:100%;box-sizing:border-box;font:inherit;padding:3px 5px;border:1px solid var(--fr-line);border-radius:5px;}
+    .dl-table td{vertical-align:top;padding-top:4px;padding-bottom:4px;}
+    .dl-q{width:80px;} .dl-q input{text-align:right;} .dl-u{width:90px;}
+    .dl-addr{line-height:1.45;}
+  </style>
+
+  <div class="fr-panel">
+    <div class="fr-pactions">
+      {% if draft %}
+        <button class="fr-btn" type="submit" form="dl-form">{{ icon.ic('check') }} Speichern</button>
+        <a class="fr-btn" href="{{ path('modern_invoice_deliveries') }}">Abbrechen</a>
+        <button class="fr-btn" type="submit" form="dl-form" name="vorschau" value="1" formtarget="_blank" title="speichert und zeigt das PDF in einem neuen Fenster">{{ icon.ic('file') }} Vorschau (PDF)</button>
+        <button class="fr-btn" type="submit" form="dl-form" name="abschliessen" value="1"
+          onclick="return confirm('Lieferschein jetzt abschließen? Er bekommt eine Nummer und ist danach nicht mehr änderbar.');">{{ icon.ic('printer') }} Abschließen &amp; PDF</button>
+        <form data-nosave method="post" action="{{ path('modern_invoice_delivery_delete', {id: inv.id}) }}" style="display:inline;margin:0;"
+              onsubmit="return confirm('Diesen Entwurf löschen?');">
+          <button class="fr-btn del" type="submit">{{ icon.ic('trash') }} Entwurf löschen</button>
+        </form>
+      {% else %}
+        <a class="fr-btn" href="{{ path('modern_invoice_deliveries') }}">{{ icon.ic('chevleft') }} Zur Liste</a>
+        {% if inv.pdf_path %}<a class="fr-btn" href="{{ path('modern_invoice_file', {id: inv.id, kind: 'pdf'}) }}" target="_blank" rel="noopener">{{ icon.ic('printer') }} PDF öffnen</a>{% endif %}
+        <form method="post" action="{{ path('modern_invoice_delivery_copy', {id: inv.id}) }}" style="display:inline;margin:0;">
+          <button class="fr-btn" type="submit">{{ icon.ic('repeat') }} Als neuen Lieferschein kopieren</button>
+        </form>
+      {% endif %}
+    </div>
+
+    <div class="fr-pbody">
+      {% include 'modern/billing/_messages.html.twig' with {errors: []} %}
+
+      {% if draft %}
+        <form id="dl-form" method="post" action="{{ path('modern_invoice_delivery_save', {id: inv.id}) }}"></form>
+        <p class="dl-mut" style="margin:0 0 14px;">Trag ein, an wen die Sendung geht und was drin ist – Preise gibt es auf dem Lieferschein nicht.
+          Nummer und Datum bekommt er beim Abschließen; danach druckst du das PDF und legst es der Sendung bei.</p>
+
+        <div class="dl-sec">Empfänger</div>
+        <datalist id="dl-recip">{% for r in recipients %}<option value="{{ r.name1 }}">{{ r.city }}</option>{% endfor %}</datalist>
+        <div class="dl-grid" id="dl-head" data-recipients="{{ recipients|json_encode }}">
+          <label>Name / Firma<input form="dl-form" name="kopf[name1]" value="{{ inv.name1 }}" maxlength="120" list="dl-recip" autocomplete="off"
+            placeholder="Name eingeben oder früheren Empfänger wählen"></label>
+          <label>Zusatz (optional)<input form="dl-form" name="kopf[name2]" value="{{ inv.name2 }}" maxlength="120" placeholder="z. B. Abteilung"></label>
+          <label>z. Hd. (optional)<input form="dl-form" name="kopf[attention]" value="{{ inv.attention }}" maxlength="60"></label>
+          <label>Straße<input form="dl-form" name="kopf[street]" value="{{ inv.street }}" maxlength="120"></label>
+          <div class="dl-pair">
+            <label>PLZ<input form="dl-form" name="kopf[zip]" value="{{ inv.zip }}" maxlength="20"></label>
+            <label>Ort<input form="dl-form" name="kopf[city]" value="{{ inv.city }}" maxlength="80"></label>
+          </div>
+          <label>Land (leer = Deutschland)<input form="dl-form" name="kopf[country]" value="{{ inv.country in ['D', 'DE'] ? '' : inv.country }}" maxlength="5" placeholder="z. B. A, CH"></label>
+        </div>
+        <div class="dl-grid">
+          <label style="grid-column:1/-1;">Betreff (optional, steht fett über den Positionen)<input form="dl-form" name="kopf[subject]" value="{{ inv.subject }}" maxlength="255"
+            placeholder="z. B. Zur Überholung – bitte die unten genannten Teile tauschen"></label>
+        </div>
+
+        <div class="dl-sec">Positionen</div>
+        <table class="fr-dtable dl-table" style="max-width:900px;">
+          <thead><tr><th class="num">Menge</th><th>Einheit</th><th>Bezeichnung</th><th></th></tr></thead>
+          <tbody id="dl-rows">
+            {% for l in lines %}{{ t.row(loop.index0, l) }}{% endfor %}
+            {% for i in lines|length..(lines|length + (lines ? 0 : 2)) %}{{ t.row(i, {}) }}{% endfor %}
+          </tbody>
+        </table>
+        <template id="dl-tpl">{{ t.row('__i__', {}) }}</template>
+        <div style="margin-top:8px;"><button class="fr-btn" type="button" id="dl-add">{{ icon.ic('plus') }} Position hinzufügen</button></div>
+        <p class="dl-mut" style="margin-top:8px;">Menge leer lassen für eine reine Textzeile (z. B. „Bitte die unten genannten Teile tauschen“). Leere Zeilen werden nicht gespeichert.</p>
+      {% else %}
+        <div class="fr-msg" style="margin:0 0 14px;">Abgeschlossen am {{ inv.closed_at|date('d.m.Y H:i') }} von {{ inv.closed_by|split(':')|last }} – nicht mehr änderbar.
+          Für eine ähnliche Sendung nimm „Als neuen Lieferschein kopieren“.</div>
+        <div class="dl-grid">
+          <div class="dl-addr"><div class="dl-sec">Empfänger</div>
+            {{ inv.name1 }}{% if inv.name2 %}<br>{{ inv.name2 }}{% endif %}{% if inv.attention %}<br>z. Hd. {{ inv.attention }}{% endif %}
+            {% if inv.street %}<br>{{ inv.street }}{% endif %}<br>{{ inv.zip }} {{ inv.city }}{% if inv.country and inv.country not in ['D', 'DE'] %}<br>{{ inv.country }}{% endif %}</div>
+          <div class="dl-addr"><div class="dl-sec">Beleg</div>Lieferschein {{ inv.number }} vom {{ inv.invoice_date|date('d.m.Y') }}
+            {% if inv.subject %}<br><b>{{ inv.subject }}</b>{% endif %}</div>
+        </div>
+        <table class="fr-dtable dl-table" style="max-width:900px;">
+          <thead><tr><th class="num">Pos.</th><th class="num">Menge</th><th>Einheit</th><th>Bezeichnung</th></tr></thead>
+          <tbody>
+          {% for l in lines %}
+            {% set q = l.quantity is null ? null : l.quantity + 0 %}
+            <tr><td class="num">{{ loop.index }}</td><td class="num">{{ q is null ? '' : q|number_format(q == q|round ? 0 : 2, ',', '.') }}</td><td>{{ l.unit }}</td>
+              <td>{{ l.text1 }}{% if l.text2 %}<br><span class="dl-mut">{{ l.text2 }}</span>{% endif %}</td></tr>
+          {% endfor %}
+          </tbody>
+        </table>
+      {% endif %}
+    </div>
+  </div>
+
+  {% if draft %}
+  <script>
+    /*
+     * Lieferschein-Entwurf: Positionen hinzufügen/entfernen; früheren Empfänger aus der Liste wählen füllt die Anschrift.
+     */
+    (function () {
+      var body = document.getElementById('dl-rows');
+      var tpl = document.getElementById('dl-tpl');
+      var next = body.querySelectorAll('tr').length + 100;
+      document.getElementById('dl-add').addEventListener('click', function () {
+        body.insertAdjacentHTML('beforeend', tpl.innerHTML.replace(/__i__/g, String(next++)));
+        var rows = body.querySelectorAll('tr');
+        rows[rows.length - 1].querySelector('input[name$="[text1]"]').focus();
+      });
+      body.addEventListener('click', function (e) {
+        var b = e.target.closest('.dl-rm');
+        if (!b) { return; }
+        var tr = b.closest('tr');
+        if (body.querySelectorAll('tr').length > 1) { tr.remove(); }
+        else { tr.querySelectorAll('input').forEach(function (i) { i.value = i.name.slice(-6) === '[unit]' ? 'Stück' : ''; }); }
+      });
+      var head = document.getElementById('dl-head');
+      var recips = JSON.parse(head.dataset.recipients || '[]');
+      var f = function (k) { return document.querySelector('[form="dl-form"][name="kopf[' + k + ']"]'); };
+      f('name1').addEventListener('change', function () {
+        var v = this.value.trim();
+        var r = recips.find(function (x) { return x.name1 === v; });
+        if (!r) { return; }
+        ['name2', 'attention', 'street', 'zip', 'city'].forEach(function (k) { f(k).value = r[k] || ''; });
+        f('country').value = ['D', 'DE', null, ''].indexOf(r.country) >= 0 ? '' : r.country;
+      });
+    })();
+  </script>
+  {% endif %}
+{% endblock %}
