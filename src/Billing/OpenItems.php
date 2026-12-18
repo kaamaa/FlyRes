@@ -9,7 +9,7 @@ use Doctrine\ORM\EntityManagerInterface;
  * Offene Posten (Martin 2026-12-18): Der Kontostand bleibt die Wahrheit; daraus wird je Rechnung abgeleitet, ob sie
  * bezahlt, teilweise bezahlt oder offen ist. Zahlungen, Gutschriften und Guthaben gleichen die älteste offene Rechnung
  * zuerst aus. Ausnahme: Ist bei einer Zahlung eine Rechnung angegeben (bzw. bei einem Storno die aufgehobene Rechnung,
- * bei einer Ausbuchung die ausgebuchte), geht der Betrag zuerst dorthin. Niemand muss von Hand „ausziffern".
+ * bei einer Ausbuchung die ausgebuchte, bei Altsystem-Zahlungen die Rechnungsnummer im Text), geht der Betrag zuerst dorthin. Niemand muss von Hand „ausziffern".
  */
 final class OpenItems
 {
@@ -146,6 +146,29 @@ final class OpenItems
                 'target' => $r['cancels_id'] !== null ? (int) $r['cancels_id'] : ($r['invoice_id'] !== null && (float) $r['amount'] > 0 && $r['kind'] !== 'rechnung' ? (int) $r['invoice_id'] : null)];
             $info[(int) $r['id']] = $r;
         }
+        // Altsystem-Zahlungen nennen die Rechnung nur im Text („Re.Nr.121069", „RE 120943 v. …"): sechsstellige Nummer
+        // einer Rechnung desselben Kontos → Zahlung geht zuerst dorthin
+        foreach ($groups as &$entries) {
+            $byNumber = [];
+            foreach ($entries as $e) {
+                $num = $info[$e['id']]['number'];
+                if ($e['amount'] < 0 && $e['invoice'] !== null && $num !== null) {
+                    $byNumber[(string) $num] = $e['invoice'];
+                }
+            }
+            foreach ($entries as &$e) {
+                if ($e['amount'] > 0 && $e['target'] === null && preg_match_all('/(?<!\d)(\d{6})(?!\d)/', (string) $info[$e['id']]['text'], $m)) {
+                    foreach ($m[1] as $n) {
+                        if (isset($byNumber[$n])) {
+                            $e['target'] = $byNumber[$n];
+                            break;
+                        }
+                    }
+                }
+            }
+            unset($e);
+        }
+        unset($entries);
         $today = (new \DateTimeImmutable('today'))->format('Y-m-d');
         // ohne gespeichertes Fälligkeitsdatum (Altbelege): Belegdatum + Zahlungsziel aus den Einstellungen
         $terms = $this->em->find(ClientBilling::class, $cid)?->getPaymentTermsDays() ?? 14;

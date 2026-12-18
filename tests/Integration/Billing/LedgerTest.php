@@ -101,7 +101,8 @@ final class LedgerTest extends DatabaseTestCase
         self::assertStringContainsString('Alter Kunde', $this->content());
         self::assertStringNotContainsString('Flieger', $this->content());
         self::assertSame(200, $this->get('/web/abrechnung/konten/k999'));
-        self::assertStringContainsString('Altkunde ohne FlyRes-Konto', $this->content());
+        self::assertStringContainsString('Kunde aus dem Altsystem (ohne FlyRes-Zugang)', $this->content());
+        self::assertStringContainsString('schuldet noch', $this->content());
 
         // Ausgeglichene Konten stehen standardmäßig mit drin (Kunde finden, egal wie sein Kontostand ist)
         foreach (['10.00', '-10.00'] as $i => $amt) {
