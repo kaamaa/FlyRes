@@ -29,7 +29,7 @@
     .lg-pay input,.lg-pay select{width:100%;box-sizing:border-box;}
     .lg-what{margin:12px 0 0;padding:10px 14px;border-radius:8px;background:#eef4fb;}
     .lg-what ul{margin:4px 0 0;padding-left:18px;} .lg-what li{margin:2px 0;}
-    .lg-cancel{display:none;margin-top:6px;gap:6px;} .lg-cancel.open{display:flex;}
+    .lg-cancel{display:none;margin-top:6px;gap:6px;} .lg-cancel.open{display:flex;} .lg-wo{flex-wrap:wrap;align-items:center;max-width:460px;} .lg-wo input[type=text]{flex:1 1 220px;}
     .lg-acts{display:flex;gap:6px;flex-wrap:wrap;}
     .lg-stmt summary{cursor:pointer;}
     #lg-refund[hidden]{display:none;}
@@ -50,8 +50,14 @@
       {% set oldest = openItems|first %}
       <p class="lg-sum">
         {% if bal < -0.005 %}
-          <b>{{ st.name }}</b> schuldet noch <b class="lg-minus">{{ (-bal)|number_format(2, ',', '.') }} €</b>{% if openItems %} aus
-          {{ openItems|length }} {{ openItems|length == 1 ? 'Rechnung' : 'Rechnungen' }}, die älteste vom {{ oldest.date|date('d.m.Y') }}{% endif %}.
+          {% set nInv = openItems|filter(i => i.invoice)|length %}
+          {% set nVor = openItems|filter(i => i.kind == 'vortrag')|length %}
+          {% set nOther = openItems|length - nInv - nVor %}
+          {% set parts = [] %}
+          {% if nInv %}{% set parts = parts|merge([nInv ~ (nInv == 1 ? ' Rechnung' : ' Rechnungen')]) %}{% endif %}
+          {% if nVor %}{% set parts = parts|merge(['ein Saldenvortrag aus dem Altsystem']) %}{% endif %}
+          {% if nOther %}{% set parts = parts|merge([nOther ~ (nOther == 1 ? ' weiterer Posten' : ' weitere Posten')]) %}{% endif %}
+          <b>{{ st.name }}</b> schuldet noch <b class="lg-minus">{{ (-bal)|number_format(2, ',', '.') }} €</b>{% if parts %}. {% if openItems|length == 1 %}Offen ist {{ parts|first }} vom {{ oldest.date|date('d.m.Y') }}{% else %}Offen sind {{ parts|join(', ', ' und ') }}, der älteste Posten vom {{ oldest.date|date('d.m.Y') }}{% endif %}{% endif %}.
         {% elseif bal > 0.005 %}
           <b>{{ st.name }}</b> hat <b class="lg-plus">{{ bal|number_format(2, ',', '.') }} € Guthaben</b> – alle Rechnungen sind bezahlt.
           Neue Rechnungen werden daraus beglichen.
@@ -90,18 +96,26 @@
         <div style="grid-column:1/-1;"><button class="fr-btn" type="submit">Auszahlung speichern</button> <button class="fr-btn" type="button" onclick="this.form.hidden=true;">Abbrechen</button></div>
       </form>
 
-      {# 3. Offene Rechnungen #}
+      {# 3. Was ist offen? #}
       {% if openItems %}
       <div class="lg-box">
-        <h3>Offene Rechnungen</h3>
-        <p class="lg-mut">Ist eine davon bezahlt worden, klick auf „Diese Rechnung wurde bezahlt“ – Betrag und Nummer stehen dann oben, du musst nur noch speichern.</p>
+        <h3>Was ist noch offen?</h3>
+        <p class="lg-mut">Ist etwas davon bezahlt worden, klick auf „Zahlung dafür erfassen“ – Betrag und Nummer stehen dann oben, du musst nur noch speichern.
+          Kommt kein Geld mehr, kannst du den Posten ausbuchen.</p>
         <div style="overflow-x:auto;">
         <table class="fr-dtable lg-table">
-          <thead><tr><th>Rechnung</th><th>vom</th><th>fällig am</th><th class="num">Betrag</th><th class="num">schon bezahlt</th><th class="num">noch offen</th><th></th><th></th></tr></thead>
+          <thead><tr><th>Posten</th><th>vom</th><th>fällig am</th><th class="num">Betrag</th><th class="num">schon bezahlt</th><th class="num">noch offen</th><th></th><th></th></tr></thead>
           <tbody>
           {% for i in openItems %}
+            {% set small = i.rest <= writeOffMax %}
             <tr>
-              <td>{% if i.invoice %}<a href="{{ path('modern_invoice_show', {id: i.invoice}) }}">{{ i.reference ?? i.invNumber }}</a>{% else %}{{ i.text ?? 'Übertrag' }}{% endif %}{% if i.probe %} <span class="lg-pill probe">Probe</span>{% endif %}</td>
+              <td>
+                {% if i.invoice %}<a href="{{ path('modern_invoice_show', {id: i.invoice}) }}">{{ i.docType == 'R' or i.docType is null ? 'Rechnung' : 'Beleg' }} {{ i.invNumber ?? i.reference }}</a>
+                {% elseif i.kind == 'vortrag' %}<b>Saldenvortrag aus dem Altsystem</b><br><span class="lg-mut">Rechnungen vor {{ i.date|date('Y') }} – einzeln nicht mehr vorhanden, das Altsystem hat sie zu einer Summe zusammengefasst</span>
+                {% elseif i.kind == 'zahlung' %}<b>Rückbuchung / Auszahlung</b><br><span class="lg-mut">{{ i.text }}</span>
+                {% else %}{{ i.text ?? 'Posten ' ~ i.reference }}{% endif %}
+                {% if i.probe %} <span class="lg-pill probe">Probe</span>{% endif %}
+              </td>
               <td>{{ i.date|date('d.m.Y') }}</td>
               <td>{{ i.due ? i.due|date('d.m.Y') : '–' }}</td>
               <td class="num">{{ i.amount|number_format(2, ',', '.') }}</td>
@@ -110,24 +124,30 @@
               <td><span class="lg-pill {{ i.status }}">{{ statusNames[i.status] }}</span></td>
               <td>
                 <div class="lg-acts">
-                  <button class="fr-btn" type="button" data-rest="{{ i.rest|number_format(2, ',', '') }}" data-nr="{{ i.invNumber }}" onclick="lgTake(this)">{{ icon.ic('check') }} Diese Rechnung wurde bezahlt</button>
-                  {% if i.invoice and i.rest <= writeOffMax %}
-                    <button class="fr-btn del" type="button" onclick="this.parentNode.nextElementSibling.classList.toggle('open')" title="Den kleinen Rest nicht mehr einfordern">Kleinen Rest erlassen</button>
-                  {% endif %}
+                  <button class="fr-btn" type="button" data-rest="{{ i.rest|number_format(2, ',', '') }}" data-nr="{{ i.invNumber }}" onclick="lgTake(this)">{{ icon.ic('check') }} Zahlung dafür erfassen</button>
+                  <button class="fr-btn del" type="button" onclick="this.parentNode.nextElementSibling.classList.toggle('open')">{{ small ? 'Kleinen Rest erlassen' : 'Forderung ausbuchen' }}</button>
                 </div>
-                {% if i.invoice and i.rest <= writeOffMax %}
-                  <form class="lg-cancel" method="post" action="{{ path('modern_ledger_writeoff', listQuery|merge({konto: st.key, rechnung: i.invoice})) }}">
+                <form class="lg-cancel lg-wo" method="post" action="{{ path('modern_ledger_writeoff', listQuery|merge({konto: st.key, posten: i.id})) }}">
+                  {% if small %}
+                    <input type="hidden" name="art" value="rest">
                     <input type="text" name="grund" maxlength="200" placeholder="Warum? z. B. Rundungsdifferenz" required aria-label="Grund für das Erlassen">
                     <button class="fr-btn del" type="submit">{{ i.rest|number_format(2, ',', '.') }} € erlassen</button>
-                  </form>
-                {% endif %}
+                  {% else %}
+                    <input type="hidden" name="art" value="forderung">
+                    <span class="lg-mut">Die {{ i.rest|number_format(2, ',', '.') }} € werden als <b>uneinbringlich</b> ausgebucht. Der Posten ist danach ausgeglichen und steht in der Liste „Ausgebucht“ – gib sie dem Steuerberater (Umsatzsteuer-Korrektur).</span>
+                    <input type="text" name="grund" maxlength="200" placeholder="Warum? z. B. Firma aufgelöst, verjährt" required aria-label="Grund für das Ausbuchen">
+                    <label class="lg-mut"><input type="checkbox" name="bestaetigt" value="1" required> Ich habe geprüft: Hier kommt kein Geld mehr.</label>
+                    <button class="fr-btn del" type="submit">{{ i.rest|number_format(2, ',', '.') }} € ausbuchen</button>
+                  {% endif %}
+                </form>
               </td>
             </tr>
           {% endfor %}
           </tbody>
         </table>
         </div>
-        <p class="lg-mut" style="margin:8px 0 0;">„Kleinen Rest erlassen“ gibt es bei höchstens {{ writeOffMax|number_format(2, ',', '.') }} € – etwa wenn jemand ein paar Cent zu wenig überwiesen hat. Sonst bleibt der Rest einfach offen und wird mit der nächsten Zahlung verrechnet.</p>
+        <p class="lg-mut" style="margin:8px 0 0;"><b>Kleinen Rest erlassen</b> (bis {{ writeOffMax|number_format(2, ',', '.') }} €): wenn jemand ein paar Cent zu wenig überwiesen hat.
+          <b>Forderung ausbuchen</b>: wenn sicher kein Geld mehr kommt. Beides lässt sich im Kontoauszug stornieren. Ohne Ausbuchen bleibt der Posten offen und wird mit der nächsten Zahlung verrechnet.</p>
       </div>
       {% endif %}
 
@@ -169,7 +189,7 @@
   </div>
 <script>
   /* „Was passiert“: Vorschau der Zahlung – zuerst die Rechnung aus dem Verwendungszweck, dann die älteste; Rest = Guthaben. */
-  var lgOpen = {{ openItems|map(i => {nr: i.invNumber ?? '', ref: i.invoice ? (i.reference ?? i.invNumber) : (i.text ?? 'Übertrag'), rest: i.rest})|json_encode(constant('JSON_HEX_TAG') b-or constant('JSON_HEX_AMP'))|raw }};
+  var lgOpen = {{ openItems|map(i => {nr: i.invNumber ?? '', ref: i.invoice ? 'Rechnung ' ~ (i.invNumber ?? i.reference) : (i.kind == 'vortrag' ? 'Saldenvortrag' : (i.text ?? 'Posten')), rest: i.rest})|json_encode(constant('JSON_HEX_TAG') b-or constant('JSON_HEX_AMP'))|raw }};
   function lgNum(v) { v = String(v).replace(/\s|€/g, ''); if (v.indexOf(',') >= 0) { v = v.replace(/\./g, '').replace(',', '.'); } return parseFloat(v) || 0; }
   function lgFmt(v) { return v.toFixed(2).replace('.', ',').replace(/\B(?=(\d{3})+(?!\d))/g, '.') + ' €'; }
   function lgLi(t) { var li = document.createElement('li'); li.textContent = t; return li; }
@@ -184,7 +204,7 @@
     items.forEach(function (i) {
       if (amt < 0.005) { return; }
       var use = Math.min(amt, i.rest); amt -= use;
-      ul.appendChild(lgLi(use >= i.rest - 0.004 ? i.ref + ' ist dann bezahlt (' + lgFmt(use) + ')' : i.ref + ': ' + lgFmt(use) + ' bezahlt, ' + lgFmt(i.rest - use) + ' bleiben offen'));
+      ul.appendChild(lgLi(use >= i.rest - 0.004 ? i.ref + ' ist dann ausgeglichen (' + lgFmt(use) + ')' : i.ref + ': ' + lgFmt(use) + ' bezahlt, ' + lgFmt(i.rest - use) + ' bleiben offen'));
     });
     if (amt >= 0.005) { ul.appendChild(lgLi(lgFmt(amt) + ' werden Guthaben')); }
     if (nr !== '' && first < 0) { ul.appendChild(lgLi('Hinweis: Eine offene Rechnung ' + nr + ' gibt es bei diesem Kunden nicht.')); }

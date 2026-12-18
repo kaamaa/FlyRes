@@ -207,39 +207,49 @@ final class Ledger
     }
 
     /**
-     * Bucht den kleinen Rest einer Rechnung aus (höchstens OpenItems::WRITE_OFF_MAX, Grund Pflicht): Korrektur-Buchung
-     * über den Rest mit Bezug auf die Rechnung. Stornierbar wie eine Zahlung.
+     * Bucht einen offenen Posten aus (Korrektur über den Rest, Grund Pflicht, stornierbar wie eine Zahlung):
+     *  - klein: Rest bis OpenItems::WRITE_OFF_MAX erlassen (z. B. ein paar Cent zu wenig überwiesen);
+     *  - Forderung: ganzer Rest uneinbringlich (beliebige Höhe, nur mit Bestätigung) – für den Steuerberater
+     *    (Umsatzsteuer-Korrektur) in der Liste „Ausgebucht".
+     * Rechnungen über die Rechnungs-ID, Posten ohne Rechnung (Saldenvortrag) über ihre Belegnummer.
      * @param array<string, mixed> $item offener Posten aus OpenItems::forAccount()
      * @return array{ok: bool, errors: list<string>}
      */
-    public function writeOff(int $cid, string $key, array $item, string $reason, string $user): array
+    public function writeOff(int $cid, string $key, array $item, string $reason, string $user, bool $badDebt = false, bool $confirmed = false): array
     {
         [$acc, $knr] = self::parseKey($key);
         $st = $this->statement($cid, $key);
         $reason = trim($reason);
         $errors = [];
-        if (!$st || $item['invoice'] === null) {
-            $errors[] = 'Diese Rechnung gibt es auf dem Konto nicht.';
+        if (!$st) {
+            $errors[] = 'Diesen Posten gibt es auf dem Konto nicht.';
         } elseif ($item['rest'] < 0.005) {
-            $errors[] = 'Die Rechnung ist schon bezahlt.';
-        } elseif ($item['rest'] > OpenItems::WRITE_OFF_MAX + 0.004) {
-            $errors[] = sprintf('Ausbuchen geht nur bis %s € Rest – hier sind noch %s € offen.',
+            $errors[] = 'Dieser Posten ist schon ausgeglichen.';
+        } elseif (!$badDebt && $item['rest'] > OpenItems::WRITE_OFF_MAX + 0.004) {
+            $errors[] = sprintf('Erlassen geht nur bis %s € Rest – hier sind noch %s € offen. Ist der Betrag uneinbringlich, nimm „Forderung ausbuchen“.',
                 number_format(OpenItems::WRITE_OFF_MAX, 2, ',', '.'), number_format($item['rest'], 2, ',', '.'));
+        } elseif ($item['invoice'] === null && (string) $item['reference'] === '') {
+            $errors[] = 'Dieser Posten hat keine Belegnummer und lässt sich nicht ausbuchen.';
         }
         if ($reason === '') {
             $errors[] = 'Bitte gib einen Grund an.';
+        }
+        if ($badDebt && !$confirmed) {
+            $errors[] = 'Bitte bestätige, dass der Betrag uneinbringlich ist.';
         }
         if ($errors) {
             return ['ok' => false, 'errors' => $errors];
         }
         $mode = $this->em->find(ClientBilling::class, $cid)?->getInvoiceMode() ?? ClientBilling::MODE_PROBE;
+        $text = ($badDebt ? OpenItems::TEXT_BAD_DEBT : OpenItems::TEXT_SMALL) . $reason;
         $e = (new LedgerEntry($cid, LedgerEntry::KIND_CORRECTION, new \DateTimeImmutable('today'), number_format($item['rest'], 2, '.', ''), $mode))
             ->setCustomer($acc, $st['number'] ?? $knr)
-            ->describe(null, mb_substr('Rest ausgebucht: ' . $reason, 0, 255), $item['reference'], $item['invoice'])
+            ->describe(null, mb_substr($text, 0, 255), $item['reference'], $item['invoice'])
             ->touchBy($user);
         $this->em->persist($e);
         $this->em->flush();
-        $this->audit->log('ledger.writeoff.create', ['entry' => $e->getId(), 'konto' => $key, 'invoice' => $item['invoice'], 'amount' => $item['rest'], 'mode' => $mode]);
+        $this->audit->log($badDebt ? 'ledger.baddebt.create' : 'ledger.writeoff.create',
+            ['entry' => $e->getId(), 'konto' => $key, 'posten' => $item['id'], 'invoice' => $item['invoice'], 'amount' => $item['rest'], 'mode' => $mode]);
 
         return ['ok' => true, 'errors' => []];
     }

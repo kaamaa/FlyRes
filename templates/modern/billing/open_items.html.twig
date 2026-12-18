@@ -7,7 +7,7 @@
 {% block pagehead %}{% endblock %}
 
 {% block content %}
-  {{ ph.tabs([{label: 'Konten', icon: 'euro', href: path('modern_ledger')}, {label: 'Offene Posten', icon: 'file', active: true, href: path('modern_ledger_open')}]|merge(openTabs)) }}
+  {{ ph.tabs([{label: 'Konten', icon: 'euro', href: path('modern_ledger')}, {label: 'Offene Posten', icon: 'file', active: true, href: path('modern_ledger_open')}, {label: 'Ausgebucht', icon: 'archive', href: path('modern_ledger_written_off')}]|merge(openTabs)) }}
 
   <style>
     .op-table td,.op-table th{white-space:nowrap;}
@@ -42,7 +42,7 @@
             <tr>
               <td>{{ r.name }}</td>
               <td>{{ r.number ?? '–' }}</td>
-              <td>{% if r.invoice %}<a href="{{ path('modern_invoice_show', {id: r.invoice}) }}">{{ r.reference ?? r.invNumber }}</a>{% else %}<span class="op-mut">{{ r.text ?? r.kind }}</span>{% endif %}
+              <td>{% if r.invoice %}<a href="{{ path('modern_invoice_show', {id: r.invoice}) }}">{{ r.reference ?? r.invNumber }}</a>{% elseif r.kind == 'vortrag' %}Saldenvortrag {{ r.reference }}{% else %}<span class="op-mut">{{ r.text ?? r.kind }}</span>{% endif %}
                 {% if r.probe %} <span class="op-pill teilweise">Probe</span>{% endif %}</td>
               <td>{{ r.date|date('d.m.Y') }}</td>
               <td>{{ r.due ? r.due|date('d.m.Y') : '–' }}</td>

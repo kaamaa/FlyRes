@@ -13,8 +13,12 @@ use Doctrine\ORM\EntityManagerInterface;
  */
 final class OpenItems
 {
-    /** Bis zu diesem Rest (€) darf eine Rechnung ausgebucht werden. */
+    /** Bis zu diesem Rest (€) darf ein kleiner Rest erlassen werden (darüber: Forderung ausbuchen). */
     public const WRITE_OFF_MAX = 5.00;
+
+    /** Textanfang der Korrektur-Buchungen: kleiner Rest erlassen bzw. Forderung als uneinbringlich ausgebucht. */
+    public const TEXT_SMALL = 'Rest erlassen: ';
+    public const TEXT_BAD_DEBT = 'Forderung ausgebucht (uneinbringlich): ';
 
     /** Bekommt Datenbank und Kundenkonto-Dienst (für Namen). */
     public function __construct(
@@ -26,8 +30,8 @@ final class OpenItems
     /**
      * Verteilt die Gutschriften eines Kontos auf seine Belastungen: zuerst gezielte (Ziel-Rechnung), dann der Rest
      * an die älteste offene Belastung. Reine Rechnung ohne Datenbank.
-     * @param list<array{id: int, date: string, amount: float, invoice: ?int, target: ?int}> $entries gültige Buchungen
-     *        (invoice = Beleg der Buchung, target = Rechnung, auf die eine Gutschrift zielt)
+     * @param list<array{id: int, date: string, amount: float, invoice: ?int, target: ?string}> $entries gültige Buchungen
+     *        (invoice = Beleg der Buchung, target = Ziel einer Gutschrift: „i<Rechnungs-ID>" oder „e<Buchungs-ID>")
      * @return array<int, array{id: int, date: string, amount: float, paid: float, rest: float, invoice: ?int}> Belastungen je Buchungs-ID, älteste zuerst
      */
     public static function allocate(array $entries): array
@@ -38,8 +42,9 @@ final class OpenItems
         foreach ($entries as $e) {
             if ($e['amount'] < -0.004) {
                 $debits[$e['id']] = ['id' => $e['id'], 'date' => $e['date'], 'amount' => round(-$e['amount'], 2), 'paid' => 0.0, 'rest' => round(-$e['amount'], 2), 'invoice' => $e['invoice']];
+                $byInvoice['e' . $e['id']] = $e['id'];
                 if ($e['invoice'] !== null) {
-                    $byInvoice[$e['invoice']] = $e['id'];
+                    $byInvoice['i' . $e['invoice']] = $e['id'];
                 }
             }
         }
@@ -120,6 +125,33 @@ final class OpenItems
         return $out;
     }
 
+    /**
+     * Erlassene Reste und ausgebuchte Forderungen (gültige Korrektur-Buchungen aus FlyRes), neueste zuerst – für den Steuerberater.
+     * @return list<array<string, mixed>>
+     */
+    public function writtenOff(int $cid): array
+    {
+        $rows = $this->em->getConnection()->fetchAllAssociative(
+            "SELECT e.id, e.account_id, e.customer_number, e.entry_date, e.amount, e.text, e.reference, e.mode, e.created_by, e.invoice_id
+               FROM fres_ledger_entry e
+              WHERE e.clientid = ? AND e.kind = 'korrektur' AND e.source = 'flyres' AND e.cancelled_at IS NULL AND e.amount > 0
+                AND (e.text LIKE ? OR e.text LIKE ?)
+              ORDER BY e.entry_date DESC, e.id DESC", [$cid, self::TEXT_SMALL . '%', self::TEXT_BAD_DEBT . '%']);
+        $names = $this->ledger->names($cid, array_map(static fn ($r) => ['account_id' => $r['account_id'], 'knr' => $r['account_id'] === null ? $r['customer_number'] : null], $rows));
+        $out = [];
+        foreach ($rows as $r) {
+            $key = $r['account_id'] !== null ? (string) $r['account_id'] : 'k' . $r['customer_number'];
+            $bad = str_starts_with((string) $r['text'], self::TEXT_BAD_DEBT);
+            [$name, $number] = $names[$key] ?? ['Altkunde ' . $r['customer_number'], $r['customer_number']];
+            $out[] = ['key' => $key, 'name' => $name, 'number' => $number, 'date' => $r['entry_date'], 'amount' => (float) $r['amount'],
+                'kind' => $bad ? 'Forderung ausgebucht' : 'Rest erlassen', 'reason' => substr((string) $r['text'], strlen($bad ? self::TEXT_BAD_DEBT : self::TEXT_SMALL)),
+                'reference' => $r['reference'], 'invoice' => $r['invoice_id'] !== null ? (int) $r['invoice_id'] : null,
+                'by' => $r['created_by'], 'probe' => $r['mode'] === 'probe'];
+        }
+
+        return $out;
+    }
+
     /** Filter der Liste „Offene Posten“. */
     public const FILTERS = ['' => 'alle offenen', 'ueberfaellig' => 'überfällig', 'teilweise' => 'teilweise bezahlt'];
 
@@ -143,20 +175,29 @@ final class OpenItems
             $key = $r['account_id'] !== null ? (string) $r['account_id'] : 'k' . $r['customer_number'];
             $groups[$key][] = ['id' => (int) $r['id'], 'date' => $r['entry_date'], 'amount' => (float) $r['amount'],
                 'invoice' => $r['invoice_id'] !== null ? (int) $r['invoice_id'] : null,
-                'target' => $r['cancels_id'] !== null ? (int) $r['cancels_id'] : ($r['invoice_id'] !== null && (float) $r['amount'] > 0 && $r['kind'] !== 'rechnung' ? (int) $r['invoice_id'] : null)];
+                'target' => $r['cancels_id'] !== null ? 'i' . $r['cancels_id'] : ($r['invoice_id'] !== null && (float) $r['amount'] > 0 && $r['kind'] !== 'rechnung' ? 'i' . $r['invoice_id'] : null)];
             $info[(int) $r['id']] = $r;
         }
         // Altsystem-Zahlungen nennen die Rechnung nur im Text („Re.Nr.121069", „RE 120943 v. …"): sechsstellige Nummer
         // einer Rechnung desselben Kontos → Zahlung geht zuerst dorthin
         foreach ($groups as &$entries) {
             $byNumber = [];
+            $byRef = [];
             foreach ($entries as $e) {
                 $num = $info[$e['id']]['number'];
                 if ($e['amount'] < 0 && $e['invoice'] !== null && $num !== null) {
-                    $byNumber[(string) $num] = $e['invoice'];
+                    $byNumber[(string) $num] = 'i' . $e['invoice'];
+                }
+                if ($e['amount'] < 0 && $e['invoice'] === null && (string) $info[$e['id']]['reference'] !== '') {
+                    $byRef[(string) $info[$e['id']]['reference']] = 'e' . $e['id'];
                 }
             }
             foreach ($entries as &$e) {
+                // Ausbuchung eines Postens ohne Rechnung (z. B. Saldenvortrag): trägt dessen Belegnummer
+                $r = $info[$e['id']];
+                if ($e['amount'] > 0 && $e['target'] === null && $r['kind'] === 'korrektur' && isset($byRef[(string) $r['reference']])) {
+                    $e['target'] = $byRef[(string) $r['reference']];
+                }
                 if ($e['amount'] > 0 && $e['target'] === null && preg_match_all('/(?<!\d)(\d{6})(?!\d)/', (string) $info[$e['id']]['text'], $m)) {
                     foreach ($m[1] as $n) {
                         if (isset($byNumber[$n])) {

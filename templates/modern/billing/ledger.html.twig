@@ -16,7 +16,7 @@
 {% block pagehead %}{% endblock %}
 
 {% block content %}
-  {{ ph.tabs([{label: 'Konten', icon: 'euro', active: true, href: path('modern_ledger')}, {label: 'Offene Posten', icon: 'file', href: path('modern_ledger_open')}]|merge(openTabs)) }}
+  {{ ph.tabs([{label: 'Konten', icon: 'euro', active: true, href: path('modern_ledger')}, {label: 'Offene Posten', icon: 'file', href: path('modern_ledger_open')}, {label: 'Ausgebucht', icon: 'archive', href: path('modern_ledger_written_off')}]|merge(openTabs)) }}
 
   <style>
     .lg-table td,.lg-table th{white-space:nowrap;}

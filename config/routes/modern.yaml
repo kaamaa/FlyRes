@@ -503,10 +503,16 @@ modern_ledger_refund:
     requirements: { konto: '\d+|k[0-9A-Za-z]{0,20}' }
 
 modern_ledger_writeoff:
-    path: /web/abrechnung/konten/{konto}/ausbuchen/{rechnung}
+    path: /web/abrechnung/konten/{konto}/ausbuchen/{posten}
     controller: App\Controller\BillingLedgerController::writeOff
     methods: POST
-    requirements: { konto: '\d+|k[0-9A-Za-z]{0,20}', rechnung: '\d+' }
+    requirements: { konto: '\d+|k[0-9A-Za-z]{0,20}', posten: '\d+' }
+
+# Abrechnung → Ausgebucht (erlassene Reste, uneinbringliche Forderungen; ?format=csv)
+modern_ledger_written_off:
+    path: /web/abrechnung/ausgebucht
+    controller: App\Controller\BillingLedgerController::writtenOff
+    methods: GET
 
 # Abrechnung → Offene Posten (Rechnungen mit Rest, älteste zuerst; ?format=csv)
 modern_ledger_open:

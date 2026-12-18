@@ -1,0 +1,43 @@
+{# Abrechnung → Konten → Ausgebucht: erlassene Reste und uneinbringliche Forderungen (für den Steuerberater), CSV. Nur Recht BILLING. #}
+{% extends 'modern/layout.html.twig' %}
+{% import 'modern/_pagehead.html.twig' as ph %}
+{% import 'modern/_icons.html.twig' as icon %}
+
+{% block title %}Ausgebucht – FlyRes{% endblock %}
+{% block pagehead %}{% endblock %}
+
+{% block content %}
+  {{ ph.tabs([{label: 'Konten', icon: 'euro', href: path('modern_ledger')}, {label: 'Offene Posten', icon: 'file', href: path('modern_ledger_open')}, {label: 'Ausgebucht', icon: 'archive', active: true, href: path('modern_ledger_written_off')}]|merge(openTabs)) }}
+  <style>.wo-mut{color:var(--fr-mut);} .wo-pill{display:inline-block;font-size:11px;font-weight:700;border-radius:20px;padding:2px 8px;background:#fde2e2;color:#b42323;} .wo-pill.rest{background:#eef1f4;color:#566270;}</style>
+  <div class="fr-panel">
+    <div class="fr-pactions">
+      <a class="fr-btn" href="{{ path('modern_ledger_written_off', {format: 'csv'}) }}">{{ icon.ic('file') }} Als CSV herunterladen</a>
+    </div>
+    <div class="fr-pbody">
+      <div class="fr-msg" style="margin:0 0 14px;">
+        Hier steht alles, was nicht mehr eingefordert wird: <b>ausgebuchte Forderungen</b> (uneinbringlich) und <b>erlassene kleine Reste</b>.
+        Gib die Liste dem Steuerberater – bei uneinbringlichen Forderungen wird die Umsatzsteuer korrigiert. Stornieren geht im Kontoauszug des Kunden.
+      </div>
+      {% if rows %}
+        <table class="fr-dtable">
+          <tr><th>Datum</th><th>Kunde</th><th>Kundennr.</th><th>Beleg</th><th>Art</th><th class="num">Betrag</th><th>Grund</th><th>erfasst von</th></tr>
+          {% for r in rows %}
+            <tr>
+              <td>{{ r.date|date('d.m.Y') }}</td>
+              <td><a href="{{ path('modern_ledger_show', {konto: r.key}) }}">{{ r.name }}</a></td>
+              <td>{{ r.number ?? '–' }}</td>
+              <td>{% if r.invoice %}<a href="{{ path('modern_invoice_show', {id: r.invoice}) }}">{{ r.reference }}</a>{% else %}{{ r.reference ?? '–' }}{% endif %}</td>
+              <td><span class="wo-pill {{ r.kind == 'Rest erlassen' ? 'rest' : '' }}">{{ r.kind }}</span>{% if r.probe %} <span class="wo-mut">(Probe)</span>{% endif %}</td>
+              <td class="num">{{ r.amount|number_format(2, ',', '.') }} €</td>
+              <td>{{ r.reason }}</td>
+              <td class="wo-mut">{{ r.by|split(':')|last }}</td>
+            </tr>
+          {% endfor %}
+        </table>
+        <p class="fr-hint">{{ rows|length }} {{ rows|length == 1 ? 'Buchung' : 'Buchungen' }}, zusammen {{ total|number_format(2, ',', '.') }} €.</p>
+      {% else %}
+        <div class="fr-empty">Bisher wurde nichts ausgebucht.</div>
+      {% endif %}
+    </div>
+  </div>
+{% endblock %}

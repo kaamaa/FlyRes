@@ -227,22 +227,24 @@ final class LedgerTest extends DatabaseTestCase
 
         self::assertSame(200, $this->get('/web/abrechnung/konten/' . $acc));
         $c = $this->content();
-        self::assertStringContainsString('Offene Rechnungen', $c);
+        self::assertStringContainsString('Was ist noch offen?', $c);
+        self::assertStringContainsString('Offen ist 1 Rechnung vom 01.11.2026', $c);
         self::assertStringContainsString('überfällig', $c);
         self::assertStringContainsString('<b>29,00</b>', $c);
 
         // Teilzahlung auf diese Rechnung → 3,00 Rest; über 5 € Rest ausbuchen geht nicht
         $this->post('/web/abrechnung/konten/' . $acc . '/zahlung', ['datum' => '2026-12-01', 'betrag' => '26', 'art' => 'ueberweisung', 'rechnung' => '260002']);
         $r3 = $inv('260003', '2026-12-02', '100.00');
-        $this->post('/web/abrechnung/konten/' . $acc . '/ausbuchen/' . $r3, ['grund' => 'zu viel']);
+        $p = static fn (int $invoiceId) => (int) static::getContainer()->get('doctrine')->getConnection()->fetchOne("SELECT id FROM fres_ledger_entry WHERE invoice_id = ? AND kind = 'rechnung'", [$invoiceId]);
+        $this->post('/web/abrechnung/konten/' . $acc . '/ausbuchen/' . $p($r3), ['grund' => 'zu viel', 'art' => 'rest']);
         $this->client->followRedirect();
-        self::assertStringContainsString('Ausbuchen geht nur bis 5,00 € Rest', $this->content());
+        self::assertStringContainsString('Erlassen geht nur bis 5,00 € Rest', $this->content());
         self::assertStringContainsString('<b>3,00</b>', $this->content());
 
         // ohne Grund nicht, mit Grund schon → Rechnung bezahlt
-        $this->post('/web/abrechnung/konten/' . $acc . '/ausbuchen/' . $r2, ['grund' => '']);
+        $this->post('/web/abrechnung/konten/' . $acc . '/ausbuchen/' . $p($r2), ['grund' => '', 'art' => 'rest']);
         self::assertSame(0, (int) $conn->fetchOne("SELECT COUNT(*) FROM fres_ledger_entry WHERE kind = 'korrektur'"));
-        $this->post('/web/abrechnung/konten/' . $acc . '/ausbuchen/' . $r2, ['grund' => 'Rundungsdifferenz']);
+        $this->post('/web/abrechnung/konten/' . $acc . '/ausbuchen/' . $p($r2), ['grund' => 'Rundungsdifferenz', 'art' => 'rest']);
         $wo = $conn->fetchAssociative("SELECT amount, invoice_id FROM fres_ledger_entry WHERE kind = 'korrektur'");
         self::assertSame(['3.00', $r2], [$wo['amount'], (int) $wo['invoice_id']]);
         self::assertSame(200, $this->get('/web/abrechnung/rechnungen/' . $r2));
@@ -257,6 +259,25 @@ final class LedgerTest extends DatabaseTestCase
         self::assertStringContainsString('2 offene Rechnungen, zusammen 159,50 €', $this->content(), 'dazu der Altkunde mit R150007');
         $this->get('/web/abrechnung/offene-posten?format=csv');
         self::assertStringContainsString('Flieger, Paula;1234;R260003;2026-12-02;2026-12-02;100,00;0,00;100,00;', $this->client->getResponse()->getContent());
+
+        // Forderung ausbuchen: nur mit Bestätigung; danach ausgeglichen, in der Liste „Ausgebucht" (auch CSV), stornierbar
+        $this->post('/web/abrechnung/konten/' . $acc . '/ausbuchen/' . $p($r3), ['grund' => 'Firma aufgelöst', 'art' => 'forderung']);
+        $this->client->followRedirect();
+        self::assertStringContainsString('Bitte bestätige, dass der Betrag uneinbringlich ist', $this->content());
+        $this->post('/web/abrechnung/konten/' . $acc . '/ausbuchen/' . $p($r3), ['grund' => 'Firma aufgelöst', 'art' => 'forderung', 'bestaetigt' => '1']);
+        $this->client->followRedirect();
+        self::assertStringContainsString('Forderung ausgebucht', $this->content());
+        self::assertSame(200, $this->get('/web/abrechnung/ausgebucht'));
+        $c = $this->content();
+        self::assertStringContainsString('Firma aufgelöst', $c);
+        self::assertStringContainsString('Rundungsdifferenz', $c);
+        self::assertStringContainsString('2 Buchungen, zusammen 103,00 €', $c);
+        $this->get('/web/abrechnung/ausgebucht?format=csv');
+        self::assertStringContainsString(';Flieger, Paula;1234;R260003;Forderung ausgebucht;100,00;Firma aufgelöst;', $this->client->getResponse()->getContent());
+        $bd = (int) $conn->fetchOne("SELECT id FROM fres_ledger_entry WHERE text LIKE 'Forderung%'");
+        $this->post('/web/abrechnung/konten/' . $acc . '/zahlung/' . $bd . '/storno', ['grund' => 'doch bezahlt']);
+        self::assertSame(200, $this->get('/web/abrechnung/rechnungen/' . $r3));
+        self::assertStringContainsString('offen 100,00 €', $this->content(), 'nach Storno wieder offen');
 
         // Auszahlung: ohne Guthaben nicht; nach Überzahlung höchstens das Guthaben
         $this->post('/web/abrechnung/konten/' . $acc . '/auszahlung', ['datum' => '2026-12-03', 'betrag' => '10', 'art' => 'ueberweisung']);

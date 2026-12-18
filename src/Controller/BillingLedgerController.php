@@ -147,27 +147,52 @@ final class BillingLedgerController extends AbstractController
         return $this->redirectToRoute('modern_ledger_show', ['konto' => $konto] + self::listQuery($request));
     }
 
-    /** Bucht den kleinen Rest einer Rechnung aus (bis 5 €, Grund Pflicht). */
-    public function writeOff(string $konto, int $rechnung, Request $request): Response
+    /** Bucht einen offenen Posten aus: kleinen Rest erlassen (bis 5 €) oder Forderung als uneinbringlich (art=forderung). */
+    public function writeOff(string $konto, int $posten, Request $request): Response
     {
         $this->denyAccessUnlessGranted(BillingVoter::BILLING);
         $item = null;
         foreach ($this->open->forAccount($this->clientid(), $konto) as $i) {
-            if ($i['invoice'] === $rechnung) {
+            if ($i['id'] === $posten) {
                 $item = $i;
             }
         }
+        $bad = $request->request->get('art') === 'forderung';
         $r = $item
-            ? $this->ledger->writeOff($this->clientid(), $konto, $item, mb_substr((string) $request->request->get('grund', ''), 0, 200), $this->getUser()->getUserIdentifier())
-            : ['ok' => false, 'errors' => ['Diese Rechnung gibt es auf dem Konto nicht.']];
+            ? $this->ledger->writeOff($this->clientid(), $konto, $item, mb_substr((string) $request->request->get('grund', ''), 0, 200),
+                $this->getUser()->getUserIdentifier(), $bad, $request->request->get('bestaetigt') === '1')
+            : ['ok' => false, 'errors' => ['Diesen Posten gibt es auf dem Konto nicht.']];
         foreach ($r['errors'] as $e) {
             $this->addFlash('billing_error', $e);
         }
         if ($r['ok']) {
-            $this->addFlash('billing', 'Rest ausgebucht – die Rechnung ist damit ausgeglichen.');
+            $this->addFlash('billing', $bad
+                ? 'Forderung ausgebucht – sie steht jetzt in der Liste „Ausgebucht“ (für den Steuerberater).'
+                : 'Rest erlassen – der Posten ist damit ausgeglichen.');
         }
 
         return $this->redirectToRoute('modern_ledger_show', ['konto' => $konto] + self::listQuery($request));
+    }
+
+    /** Erlassene Reste und ausgebuchte Forderungen (für den Steuerberater); ?format=csv als Datei. */
+    public function writtenOff(Request $request): Response
+    {
+        $this->denyAccessUnlessGranted(BillingVoter::BILLING);
+        $rows = $this->open->writtenOff($this->clientid());
+        if ($request->query->get('format') === 'csv') {
+            $csv = "\u{FEFF}Datum;Kunde;Kundennummer;Beleg;Art;Betrag €;Grund;erfasst von\r\n";
+            foreach ($rows as $r) {
+                $csv .= implode(';', array_map(static fn ($v) => str_replace(';', ',', (string) $v), [$r['date'], $r['name'], $r['number'] ?? '',
+                    $r['reference'] ?? '', $r['kind'], number_format($r['amount'], 2, ',', ''), $r['reason'], $r['by'] ?? ''])) . "\r\n";
+            }
+
+            return new Response($csv, 200, ['Content-Type' => 'text/csv; charset=UTF-8', 'Cache-Control' => 'private, no-store',
+                'Content-Disposition' => 'attachment; filename="ausgebucht-' . date('Y-m-d') . '.csv"']);
+        }
+
+        return $this->render('modern/billing/written_off.html.twig', [
+            'rows' => $rows, 'total' => array_sum(array_column($rows, 'amount')), 'openTabs' => $this->openTabs(null),
+        ]);
     }
 
     /** Offene Posten: alle Rechnungen mit Rest, älteste zuerst, mit Filter; ?format=csv als Datei. */

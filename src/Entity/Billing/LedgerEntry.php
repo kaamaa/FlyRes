@@ -148,11 +148,11 @@ class LedgerEntry
     /** Liefert den Storno-Grund. */
     public function getCancelReason(): ?string { return $this->cancelReason; }
 
-    /** Storniert eine in FlyRes erfasste Zahlung (bleibt sichtbar, zählt nicht mehr). */
+    /** Storniert eine in FlyRes erfasste Zahlung oder Ausbuchung (bleibt sichtbar, zählt nicht mehr). */
     public function cancel(string $reason, string $by): static
     {
-        if ($this->cancelledAt !== null || $this->source !== Invoice::SOURCE_FLYRES || $this->kind !== self::KIND_PAYMENT) {
-            throw new \LogicException('Nur in FlyRes erfasste, noch gültige Zahlungen lassen sich stornieren.');
+        if ($this->cancelledAt !== null || $this->source !== Invoice::SOURCE_FLYRES || !in_array($this->kind, [self::KIND_PAYMENT, self::KIND_CORRECTION], true)) {
+            throw new \LogicException('Nur in FlyRes erfasste, noch gültige Zahlungen und Ausbuchungen lassen sich stornieren.');
         }
         [$this->cancelledAt, $this->cancelledBy, $this->cancelReason] = [new \DateTimeImmutable(), $by, mb_substr($reason, 0, 255)];
 
