@@ -203,6 +203,75 @@ final class LedgerTest extends DatabaseTestCase
     }
 
     /**
+     * Offene Posten: älteste Rechnung zuerst ausgeglichen, Zahlung mit Rechnungsnummer zuerst dorthin; Rest bis 5 €
+     * ausbuchen (mit Grund), darüber nicht; Guthaben auszahlen höchstens bis zum Guthaben; Liste, CSV, Status am Beleg.
+     */
+    public function testOpenItemsWriteOffAndRefund(): void
+    {
+        $conn = $this->em->getConnection();
+        $cid = $this->tenant->getId();
+        $this->import(true);                     // Kontostand 171,00
+        $conn->executeStatement("UPDATE fres_client_billing SET invoice_mode = 'echt' WHERE clientid = ?", [$cid]);
+        $acc = (string) $this->pilot->getId();
+        $inv = function (string $nr, string $date, string $gross) use ($conn, $cid): int {
+            $conn->insert('fres_invoice', ['clientid' => $cid, 'number' => $nr, 'doc_type' => 'R', 'invoice_date' => $date, 'due_date' => $date,
+                'account_id' => $this->pilot->getId(), 'name1' => 'Paula Flieger', 'net_total' => $gross, 'gross_total' => $gross, 'source' => 'flyres', 'created_at' => $date . ' 10:00:00']);
+            $id = (int) $conn->lastInsertId();
+            $conn->insert('fres_ledger_entry', ['clientid' => $cid, 'account_id' => $this->pilot->getId(), 'entry_date' => $date, 'kind' => 'rechnung',
+                'amount' => '-' . $gross, 'reference' => 'R' . $nr, 'invoice_id' => $id, 'mode' => 'echt', 'created_at' => $date . ' 10:00:00']);
+
+            return $id;
+        };
+        $r2 = $inv('260002', '2026-11-01', '200.00');   // 171 Guthaben reichen nicht ganz → 29,00 offen
+
+        self::assertSame(200, $this->get('/web/abrechnung/konten/' . $acc));
+        $c = $this->content();
+        self::assertStringContainsString('Offene Rechnungen', $c);
+        self::assertStringContainsString('überfällig', $c);
+        self::assertStringContainsString('<b>29,00</b>', $c);
+
+        // Teilzahlung auf diese Rechnung → 3,00 Rest; über 5 € Rest ausbuchen geht nicht
+        $this->post('/web/abrechnung/konten/' . $acc . '/zahlung', ['datum' => '2026-12-01', 'betrag' => '26', 'art' => 'ueberweisung', 'rechnung' => '260002']);
+        $r3 = $inv('260003', '2026-12-02', '100.00');
+        $this->post('/web/abrechnung/konten/' . $acc . '/ausbuchen/' . $r3, ['grund' => 'zu viel']);
+        $this->client->followRedirect();
+        self::assertStringContainsString('Ausbuchen geht nur bis 5,00 € Rest', $this->content());
+        self::assertStringContainsString('<b>3,00</b>', $this->content());
+
+        // ohne Grund nicht, mit Grund schon → Rechnung bezahlt
+        $this->post('/web/abrechnung/konten/' . $acc . '/ausbuchen/' . $r2, ['grund' => '']);
+        self::assertSame(0, (int) $conn->fetchOne("SELECT COUNT(*) FROM fres_ledger_entry WHERE kind = 'korrektur'"));
+        $this->post('/web/abrechnung/konten/' . $acc . '/ausbuchen/' . $r2, ['grund' => 'Rundungsdifferenz']);
+        $wo = $conn->fetchAssociative("SELECT amount, invoice_id FROM fres_ledger_entry WHERE kind = 'korrektur'");
+        self::assertSame(['3.00', $r2], [$wo['amount'], (int) $wo['invoice_id']]);
+        self::assertSame(200, $this->get('/web/abrechnung/rechnungen/' . $r2));
+        self::assertStringContainsString('<b>Zahlung:</b> bezahlt', $this->content());
+        self::assertSame(200, $this->get('/web/abrechnung/rechnungen/' . $r3));
+        self::assertStringContainsString('offen 100,00 €', $this->content());
+
+        // Offene Posten: nur noch R260003, auch als CSV
+        self::assertSame(200, $this->get('/web/abrechnung/offene-posten'));
+        self::assertStringContainsString('R260003', $this->content());
+        self::assertStringNotContainsString('R260002', $this->content());
+        self::assertStringContainsString('2 offene Rechnungen, zusammen 159,50 €', $this->content(), 'dazu der Altkunde mit R150007');
+        $this->get('/web/abrechnung/offene-posten?format=csv');
+        self::assertStringContainsString('Flieger, Paula;1234;R260003;2026-12-02;2026-12-02;100,00;0,00;100,00;', $this->client->getResponse()->getContent());
+
+        // Auszahlung: ohne Guthaben nicht; nach Überzahlung höchstens das Guthaben
+        $this->post('/web/abrechnung/konten/' . $acc . '/auszahlung', ['datum' => '2026-12-03', 'betrag' => '10', 'art' => 'ueberweisung']);
+        $this->client->followRedirect();
+        self::assertStringContainsString('Es können höchstens 0,00 € ausgezahlt werden', $this->content());
+        $this->post('/web/abrechnung/konten/' . $acc . '/zahlung', ['datum' => '2026-12-03', 'betrag' => '150', 'art' => 'bar']);
+        $this->post('/web/abrechnung/konten/' . $acc . '/auszahlung', ['datum' => '2026-12-03', 'betrag' => '60', 'art' => 'ueberweisung']);
+        self::assertSame(50.0, (float) $conn->fetchOne("SELECT SUM(amount) FROM fres_ledger_entry WHERE clientid = ? AND account_id = ? AND cancelled_at IS NULL", [$cid, $acc]));
+        $this->post('/web/abrechnung/konten/' . $acc . '/auszahlung', ['datum' => '2026-12-03', 'betrag' => '50', 'art' => 'ueberweisung']);
+        $this->client->followRedirect();
+        self::assertStringContainsString('Auszahlung erfasst', $this->content());
+        self::assertStringContainsString('Guthaben ausgezahlt', $this->content());
+        self::assertStringContainsString('ausgeglichen', $this->content());
+    }
+
+    /**
      * Geöffnete Reiter: jedes angesehene Konto bekommt einen, höchstens 6 (der am längsten nicht angesehene fällt weg),
      * Reihenfolge bleibt; × schließt, beim gerade offenen geht es zur Liste.
      */

@@ -206,11 +206,89 @@ final class Ledger
         return ['ok' => true, 'errors' => []];
     }
 
-    /** Storniert eine in FlyRes erfasste Zahlung (mit Grund); false, wenn es sie nicht gibt oder sie nicht stornierbar ist. */
+    /**
+     * Bucht den kleinen Rest einer Rechnung aus (höchstens OpenItems::WRITE_OFF_MAX, Grund Pflicht): Korrektur-Buchung
+     * über den Rest mit Bezug auf die Rechnung. Stornierbar wie eine Zahlung.
+     * @param array<string, mixed> $item offener Posten aus OpenItems::forAccount()
+     * @return array{ok: bool, errors: list<string>}
+     */
+    public function writeOff(int $cid, string $key, array $item, string $reason, string $user): array
+    {
+        [$acc, $knr] = self::parseKey($key);
+        $st = $this->statement($cid, $key);
+        $reason = trim($reason);
+        $errors = [];
+        if (!$st || $item['invoice'] === null) {
+            $errors[] = 'Diese Rechnung gibt es auf dem Konto nicht.';
+        } elseif ($item['rest'] < 0.005) {
+            $errors[] = 'Die Rechnung ist schon bezahlt.';
+        } elseif ($item['rest'] > OpenItems::WRITE_OFF_MAX + 0.004) {
+            $errors[] = sprintf('Ausbuchen geht nur bis %s € Rest – hier sind noch %s € offen.',
+                number_format(OpenItems::WRITE_OFF_MAX, 2, ',', '.'), number_format($item['rest'], 2, ',', '.'));
+        }
+        if ($reason === '') {
+            $errors[] = 'Bitte gib einen Grund an.';
+        }
+        if ($errors) {
+            return ['ok' => false, 'errors' => $errors];
+        }
+        $mode = $this->em->find(ClientBilling::class, $cid)?->getInvoiceMode() ?? ClientBilling::MODE_PROBE;
+        $e = (new LedgerEntry($cid, LedgerEntry::KIND_CORRECTION, new \DateTimeImmutable('today'), number_format($item['rest'], 2, '.', ''), $mode))
+            ->setCustomer($acc, $st['number'] ?? $knr)
+            ->describe(null, mb_substr('Rest ausgebucht: ' . $reason, 0, 255), $item['reference'], $item['invoice'])
+            ->touchBy($user);
+        $this->em->persist($e);
+        $this->em->flush();
+        $this->audit->log('ledger.writeoff.create', ['entry' => $e->getId(), 'konto' => $key, 'invoice' => $item['invoice'], 'amount' => $item['rest'], 'mode' => $mode]);
+
+        return ['ok' => true, 'errors' => []];
+    }
+
+    /**
+     * Zahlt Guthaben aus (z. B. wenn jemand aufhört): Zahlung mit negativem Betrag, höchstens bis zum Guthaben.
+     * @return array{ok: bool, errors: list<string>}
+     */
+    public function refund(int $cid, string $key, array $in, string $user): array
+    {
+        [$acc, $knr] = self::parseKey($key);
+        $st = $this->statement($cid, $key);
+        if (!$st) {
+            return ['ok' => false, 'errors' => ['Dieses Konto gibt es nicht.']];
+        }
+        $f = new FormInput($in);
+        $date = $f->date('datum', 'das Datum');
+        $amount = $f->decimal('betrag', 'den Betrag', 2, '0.01', '9999999');
+        $method = $f->choice('art', 'die Zahlungsart', array_keys(LedgerEntry::METHODS));
+        $text = $f->text('text', 'den Text', 255);
+        $errors = $f->errors;
+        if ($date && $date > new \DateTimeImmutable('today')) {
+            $errors[] = 'Das Datum liegt in der Zukunft.';
+        }
+        $mode = $this->em->find(ClientBilling::class, $cid)?->getInvoiceMode() ?? ClientBilling::MODE_PROBE;
+        $credit = $mode === ClientBilling::MODE_PROBE ? $st['probeBalance'] : $st['balance'];
+        if ($amount !== null && (float) $amount > $credit + 0.004) {
+            $errors[] = sprintf('Es können höchstens %s € ausgezahlt werden (Guthaben).', number_format(max(0, $credit), 2, ',', '.'));
+        }
+        if ($errors) {
+            return ['ok' => false, 'errors' => $errors];
+        }
+        $e = (new LedgerEntry($cid, LedgerEntry::KIND_PAYMENT, $date, '-' . $amount, $mode))
+            ->setCustomer($acc, $st['number'] ?? $knr)
+            ->describe($method, $text ?? 'Guthaben ausgezahlt', null, null)
+            ->touchBy($user);
+        $this->em->persist($e);
+        $this->em->flush();
+        $this->audit->log('ledger.refund.create', ['entry' => $e->getId(), 'konto' => $key, 'amount' => $amount, 'method' => $method, 'mode' => $mode]);
+
+        return ['ok' => true, 'errors' => []];
+    }
+
+    /** Storniert eine in FlyRes erfasste Zahlung, Auszahlung oder Ausbuchung (mit Grund); false, wenn das nicht geht. */
     public function cancelPayment(int $cid, int $id, string $reason, string $user): bool
     {
         $e = $this->em->getRepository(LedgerEntry::class)->findOneBy(['id' => $id, 'clientid' => $cid]);
-        if (!$e || trim($reason) === '' || $e->getCancelledAt() || $e->getSource() !== Invoice::SOURCE_FLYRES || $e->getKind() !== LedgerEntry::KIND_PAYMENT) {
+        if (!$e || trim($reason) === '' || $e->getCancelledAt() || $e->getSource() !== Invoice::SOURCE_FLYRES
+            || !in_array($e->getKind(), [LedgerEntry::KIND_PAYMENT, LedgerEntry::KIND_CORRECTION], true)) {
             return false;
         }
         $e->cancel(trim($reason), $user)->touchBy($user);
@@ -262,7 +340,7 @@ final class Ledger
      * Name und Kundennummer je Konto: FlyRes-Konto aus Stammdaten, Altkunde aus seinem letzten Beleg.
      * @return array<string, array{0: string, 1: ?string}>
      */
-    private function names(int $cid, array $rows): array
+    public function names(int $cid, array $rows): array
     {
         $conn = $this->em->getConnection();
         $accs = array_values(array_filter(array_map(static fn ($r) => $r['account_id'] !== null ? (int) $r['account_id'] : null, $rows)));

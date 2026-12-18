@@ -54,6 +54,7 @@ final class BillingInvoiceController extends AbstractController
         private readonly InvoiceCancel $cancel,
         private readonly EntityManagerInterface $em,
         private readonly InvoiceSender $sender,
+        private readonly \App\Billing\OpenItems $openItems,
     ) {
     }
 
@@ -243,7 +244,19 @@ final class BillingInvoiceController extends AbstractController
         $cancelBlocker = $inv['status'] === Invoice::STATUS_CLOSED && in_array($inv['doc_type'], ['R', 'B'], true)
             ? ($this->cancel->blocker($inv, $this->em->find(ClientBilling::class, (int) $inv['clientid'])) ?? '') : null;
 
+        // Zahlungsstand (offene Posten des Kundenkontos, älteste zuerst ausgeglichen)
+        $payment = null;
+        if ($inv['status'] === Invoice::STATUS_CLOSED && ($inv['account_id'] || $inv['legacy_customer_number'])) {
+            $key = $inv['account_id'] ? (string) $inv['account_id'] : 'k' . $inv['legacy_customer_number'];
+            foreach ($this->openItems->forAccount((int) $inv['clientid'], $key) as $i) {
+                if ($i['invoice'] === (int) $inv['id']) {
+                    $payment = $i + ['key' => $key];
+                }
+            }
+        }
+
         return $this->render('modern/billing/invoice.html.twig', [
+            'payment' => $payment, 'paymentStatus' => \App\Billing\OpenItems::STATUS,
             'openTabs' => $this->openTabs((string) $inv['id']),
             'cancelBlocker' => $cancelBlocker,
             'dispatch' => $inv['source'] === Invoice::SOURCE_FLYRES && $inv['status'] === Invoice::STATUS_CLOSED && in_array($inv['doc_type'], InvoiceSender::TYPES, true)

@@ -146,6 +146,8 @@
           {% if inv.status != 'entwurf' and inv.xml_path %}<br><b>E-Rechnung:</b> XRechnung 3.0 (Format CII). Sie steckt zweimal drin: als eigene XML-Datei
             (Knopf „E-Rechnung (XML)“) und eingebettet im PDF (ZUGFeRD) – in Adobe Acrobat Reader unter „Anhänge“ (Büroklammer) als xrechnung.xml zu sehen.{% endif %}
         {% else %}Aus dem Altsystem übernommen{% if not inv.pdf_path %} – zu diesem Beleg gibt es kein PDF, du siehst hier die gespeicherten Daten{% endif %}.{% endif %}
+        {% if payment %}<br><b>Zahlung:</b> {{ paymentStatus[payment.status] }}{% if payment.status != 'bezahlt' %} – bezahlt {{ payment.paid|number_format(2, ',', '.') }} €, offen {{ payment.rest|number_format(2, ',', '.') }} €{% endif %}
+          (<a href="{{ path('modern_ledger_show', {konto: payment.key}) }}">Kundenkonto</a>).{% endif %}
         {% for c in cancelledBy %}<br>Storniert durch <a href="{{ path('modern_invoice_show', listQuery|merge({id: c.id})) }}">{{ types[c.doc_type] }} {{ c.number }}</a> vom {{ c.invoice_date|date('d.m.Y') }}.{% endfor %}
         {% for c in cancels %}<br>Hebt <a href="{{ path('modern_invoice_show', listQuery|merge({id: c.id})) }}">{{ types[c.doc_type] }} {{ c.number }}</a> vom {{ c.invoice_date|date('d.m.Y') }} auf.{% endfor %}
         {% if inv.cancels_number and not cancels %}<br>Hebt Beleg {{ inv.cancels_number }} auf.{% endif %}

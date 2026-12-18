@@ -496,6 +496,24 @@ modern_ledger_pay:
     methods: POST
     requirements: { konto: '\d+|k[0-9A-Za-z]{0,20}' }
 
+modern_ledger_refund:
+    path: /web/abrechnung/konten/{konto}/auszahlung
+    controller: App\Controller\BillingLedgerController::refund
+    methods: POST
+    requirements: { konto: '\d+|k[0-9A-Za-z]{0,20}' }
+
+modern_ledger_writeoff:
+    path: /web/abrechnung/konten/{konto}/ausbuchen/{rechnung}
+    controller: App\Controller\BillingLedgerController::writeOff
+    methods: POST
+    requirements: { konto: '\d+|k[0-9A-Za-z]{0,20}', rechnung: '\d+' }
+
+# Abrechnung → Offene Posten (Rechnungen mit Rest, älteste zuerst; ?format=csv)
+modern_ledger_open:
+    path: /web/abrechnung/offene-posten
+    controller: App\Controller\BillingLedgerController::openItems
+    methods: GET
+
 modern_ledger_cancel:
     path: /web/abrechnung/konten/{konto}/zahlung/{id}/storno
     controller: App\Controller\BillingLedgerController::cancel

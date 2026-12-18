@@ -1,0 +1,65 @@
+{# Abrechnung → Konten → Offene Posten: Rechnungen mit Rest (älteste zuerst), Filter, CSV, Sprung zum Zahlungseingang. Nur Recht BILLING. #}
+{% extends 'modern/layout.html.twig' %}
+{% import 'modern/_pagehead.html.twig' as ph %}
+{% import 'modern/_icons.html.twig' as icon %}
+
+{% block title %}Offene Posten – FlyRes{% endblock %}
+{% block pagehead %}{% endblock %}
+
+{% block content %}
+  {{ ph.tabs([{label: 'Konten', icon: 'euro', href: path('modern_ledger')}, {label: 'Offene Posten', icon: 'file', active: true, href: path('modern_ledger_open')}]|merge(openTabs)) }}
+
+  <style>
+    .op-table td,.op-table th{white-space:nowrap;}
+    .op-mut{color:var(--fr-mut);}
+    .op-pill{display:inline-block;font-size:11px;font-weight:700;border-radius:20px;padding:2px 8px;background:#eef1f4;color:#566270;}
+    .op-pill.teilweise{background:#fff0c7;color:#7a5d00;} .op-pill.ueberfaellig{background:#fde2e2;color:#b42323;}
+  </style>
+
+  <div class="fr-panel">
+    <form class="fr-phead" method="get" action="{{ path('modern_ledger_open') }}">
+      <label class="fr-fl">Anzeigen
+        <select name="filter" onchange="this.form.submit()">
+          {% for k, l in filters %}<option value="{{ k }}" {{ filter == k ? 'selected' : '' }}>{{ l }}</option>{% endfor %}
+        </select>
+      </label>
+    </form>
+    <div class="fr-pactions">
+      <a class="fr-btn" href="{{ path('modern_ledger_open', {filter: filter, format: 'csv'}) }}">{{ icon.ic('file') }} Als CSV herunterladen</a>
+    </div>
+    <div class="fr-pbody">
+      <div class="fr-msg" style="margin:0 0 14px;">
+        Zahlungen und Guthaben gleichen immer die älteste offene Rechnung zuerst aus – ist bei einer Zahlung eine Rechnungsnummer
+        angegeben, zuerst diese. Mit {{ icon.ic('euro') }} kommst du zum Konto; dort ist der Restbetrag als Zahlung schon eingetragen.
+        {% if probe %}<br>Probebetrieb: Probe-Rechnungen und -Zahlungen zählen hier mit, damit du die Abläufe ausprobieren kannst.{% endif %}
+      </div>
+      {% if rows %}
+        <div style="overflow-x:auto;">
+        <table class="fr-dtable op-table fr-sortable">
+          <thead><tr><th>Kunde</th><th>Kundennr.</th><th>Beleg</th><th>Datum</th><th>fällig</th><th class="num">Betrag</th><th class="num">bezahlt</th><th class="num">offen</th><th>Status</th><th></th></tr></thead>
+          <tbody>
+          {% for r in rows %}
+            <tr>
+              <td>{{ r.name }}</td>
+              <td>{{ r.number ?? '–' }}</td>
+              <td>{% if r.invoice %}<a href="{{ path('modern_invoice_show', {id: r.invoice}) }}">{{ r.reference ?? r.invNumber }}</a>{% else %}<span class="op-mut">{{ r.text ?? r.kind }}</span>{% endif %}
+                {% if r.probe %} <span class="op-pill teilweise">Probe</span>{% endif %}</td>
+              <td>{{ r.date|date('d.m.Y') }}</td>
+              <td>{{ r.due ? r.due|date('d.m.Y') : '–' }}</td>
+              <td class="num">{{ r.amount|number_format(2, ',', '.') }}</td>
+              <td class="num">{{ r.paid > 0 ? r.paid|number_format(2, ',', '.') : '–' }}</td>
+              <td class="num"><b>{{ r.rest|number_format(2, ',', '.') }}</b></td>
+              <td><span class="op-pill {{ r.status }}">{{ statusNames[r.status] }}</span></td>
+              <td class="act"><a class="fr-iconbtn" href="{{ path('modern_ledger_show', {konto: r.key, betrag: r.rest|number_format(2, ',', ''), rechnung: r.invNumber ?? ''}) }}" title="Zahlung erfassen">{{ icon.ic('euro') }}</a></td>
+            </tr>
+          {% endfor %}
+          </tbody>
+        </table>
+        </div>
+        <p class="fr-hint">{{ rows|length }} offene {{ rows|length == 1 ? 'Rechnung' : 'Rechnungen' }}, zusammen {{ total|number_format(2, ',', '.') }} €.</p>
+      {% else %}
+        <div class="fr-empty">Keine offenen Rechnungen – alles bezahlt.</div>
+      {% endif %}
+    </div>
+  </div>
+{% endblock %}

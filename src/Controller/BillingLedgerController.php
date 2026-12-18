@@ -3,6 +3,7 @@
 namespace App\Controller;
 
 use App\Billing\Ledger;
+use App\Billing\OpenItems;
 use App\Entity\Billing\ClientBilling;
 use App\Entity\Billing\LedgerEntry;
 use App\Security\Voter\BillingVoter;
@@ -23,6 +24,7 @@ final class BillingLedgerController extends AbstractController
         private readonly Ledger $ledger,
         private readonly EntityManagerInterface $em,
         private readonly OpenTabs $tabs,
+        private readonly OpenItems $open,
     ) {
     }
 
@@ -95,10 +97,22 @@ final class BillingLedgerController extends AbstractController
 
         $this->tabs->touch('konten', $st['key'], mb_strimwidth($st['name'], 0, 24, '…'), $this->generateUrl('modern_ledger_show', ['konto' => $st['key']]));
 
+        $items = $this->open->forAccount($this->clientid(), $st['key']);
+        $byInvoice = [];
+        foreach ($items as $i) {
+            if ($i['invoice'] !== null) {
+                $byInvoice[$i['invoice']] = $i;
+            }
+        }
+        $openList = array_values(array_filter($items, static fn ($i) => $i['rest'] >= 0.005));
+
         return $this->render('modern/billing/ledger_account.html.twig', [
             'openTabs' => $this->openTabs($st['key']),
             'st' => $st, 'methods' => LedgerEntry::METHODS, 'probe' => $this->settings()?->isProbe() ?? true,
             'today' => (new \DateTimeImmutable('today'))->format('Y-m-d'), 'listQuery' => self::listQuery($request),
+            'openItems' => array_reverse($openList), 'byInvoice' => $byInvoice, 'statusNames' => OpenItems::STATUS,
+            'writeOffMax' => OpenItems::WRITE_OFF_MAX,
+            'prefill' => ['betrag' => mb_substr((string) $request->query->get('betrag', ''), 0, 12), 'rechnung' => mb_substr((string) $request->query->get('rechnung', ''), 0, 20)],
         ]);
     }
 
@@ -116,6 +130,70 @@ final class BillingLedgerController extends AbstractController
         }
 
         return $this->redirectToRoute('modern_ledger_show', ['konto' => $konto] + self::listQuery($request));
+    }
+
+    /** Zahlt Guthaben aus (höchstens bis zum Guthaben). */
+    public function refund(string $konto, Request $request): Response
+    {
+        $this->denyAccessUnlessGranted(BillingVoter::BILLING);
+        $r = $this->ledger->refund($this->clientid(), $konto, $request->request->all(), $this->getUser()->getUserIdentifier());
+        foreach ($r['errors'] as $e) {
+            $this->addFlash('billing_error', $e);
+        }
+        if ($r['ok']) {
+            $this->addFlash('billing', 'Auszahlung erfasst.');
+        }
+
+        return $this->redirectToRoute('modern_ledger_show', ['konto' => $konto] + self::listQuery($request));
+    }
+
+    /** Bucht den kleinen Rest einer Rechnung aus (bis 5 €, Grund Pflicht). */
+    public function writeOff(string $konto, int $rechnung, Request $request): Response
+    {
+        $this->denyAccessUnlessGranted(BillingVoter::BILLING);
+        $item = null;
+        foreach ($this->open->forAccount($this->clientid(), $konto) as $i) {
+            if ($i['invoice'] === $rechnung) {
+                $item = $i;
+            }
+        }
+        $r = $item
+            ? $this->ledger->writeOff($this->clientid(), $konto, $item, mb_substr((string) $request->request->get('grund', ''), 0, 200), $this->getUser()->getUserIdentifier())
+            : ['ok' => false, 'errors' => ['Diese Rechnung gibt es auf dem Konto nicht.']];
+        foreach ($r['errors'] as $e) {
+            $this->addFlash('billing_error', $e);
+        }
+        if ($r['ok']) {
+            $this->addFlash('billing', 'Rest ausgebucht – die Rechnung ist damit ausgeglichen.');
+        }
+
+        return $this->redirectToRoute('modern_ledger_show', ['konto' => $konto] + self::listQuery($request));
+    }
+
+    /** Offene Posten: alle Rechnungen mit Rest, älteste zuerst, mit Filter; ?format=csv als Datei. */
+    public function openItems(Request $request): Response
+    {
+        $this->denyAccessUnlessGranted(BillingVoter::BILLING);
+        $filter = (string) $request->query->get('filter', '');
+        $filter = array_key_exists($filter, OpenItems::FILTERS) ? $filter : '';
+        $rows = $this->open->all($this->clientid(), $filter);
+        if ($request->query->get('format') === 'csv') {
+            $num = static fn (float $v) => number_format($v, 2, ',', '');
+            $csv = "\u{FEFF}Kunde;Kundennummer;Beleg;Datum;fällig;Betrag €;bezahlt €;offen €;Status\r\n";
+            foreach ($rows as $r) {
+                $csv .= implode(';', [str_replace(';', ',', $r['name']), $r['number'] ?? '', $r['reference'] ?? '', $r['date'], $r['due'] ?? '',
+                    $num($r['amount']), $num($r['paid']), $num($r['rest']), OpenItems::STATUS[$r['status']]]) . "\r\n";
+            }
+
+            return new Response($csv, 200, ['Content-Type' => 'text/csv; charset=UTF-8', 'Cache-Control' => 'private, no-store',
+                'Content-Disposition' => 'attachment; filename="offene-posten-' . date('Y-m-d') . '.csv"']);
+        }
+
+        return $this->render('modern/billing/open_items.html.twig', [
+            'rows' => $rows, 'filter' => $filter, 'filters' => OpenItems::FILTERS, 'statusNames' => OpenItems::STATUS,
+            'total' => array_sum(array_column($rows, 'rest')), 'probe' => $this->open->withProbe($this->clientid()),
+            'openTabs' => $this->openTabs(null),
+        ]);
     }
 
     /** Storniert eine in FlyRes erfasste Zahlung (Grund Pflicht). */
