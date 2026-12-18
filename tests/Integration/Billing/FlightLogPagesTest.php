@@ -440,22 +440,45 @@ final class FlightLogPagesTest extends DatabaseTestCase
     }
 
     /**
-     * Flug hat nicht stattgefunden (z. B. Wetter): offene Reservierung hat den Knopf „nicht geflogen"; ein gespeicherter
-     * Flug wird gelöscht und die Reservierung im selben Speichern auf „nicht geflogen" gesetzt – nichts wird berechnet.
+     * Löschen und „nicht geflogen" einheitlich: erste Zeile einer Reservierung hat „nicht geflogen" (auch mit gespeichertem
+     * Flug – der wird dabei gelöscht), selbst angelegte Zeilen (Abschnitt, Flug ohne Reservierung) eine Mülltonne.
      */
     public function testFlightDidNotTakePlace(): void
     {
-        $this->get($this->url());
-        self::assertStringContainsString('fl-nfbtn', $this->content(), 'offene Reservierung: Knopf „nicht geflogen"');
+        $this->save([
+            $this->row(['takeoff' => '0905', 'landing' => '0950']),
+            $this->row(['takeoff' => '0952', 'landing' => '1020']),
+            $this->row(['booking' => '', 'date' => '2026-11-12', 'takeoff' => '1400', 'landing' => '1430']),
+        ]);
+        [$a, $leg, $loose] = $this->flights();
+        $crawler = $this->client->request('GET', $this->url());
         self::assertStringNotContainsString('Grund:', $this->content(), 'ohne Grund (kennt die Buchhaltung nicht)');
+        self::assertStringNotContainsString('Flug löschen</label>', $this->content(), 'kein verstecktes Häkchen mehr');
+        self::assertCount(1, $crawler->filter('tbody.fl-item .fl-nfbtn'), 'nur die erste Zeile der Reservierung, auch wenn gespeichert');
+        self::assertCount(2, $crawler->filter('tbody.fl-item .fl-trash'), 'Abschnitt und Flug ohne Reservierung');
 
-        $this->save([$this->row(['takeoff' => '0905', 'landing' => '0950'])]);
-        $f = $this->flights()[0];
-        $this->get($this->url());
-        self::assertStringContainsString('Flug hat nicht stattgefunden', $this->content());
+        // Mülltonne beim Flug ohne Reservierung (wie der Browser: verstecktes Feld = 1)
+        $form = $crawler->filter('#fl_form')->form();
+        $idx = static function ($form, int $id): int {      // Zeilennummer eines gespeicherten Flugs im Formular
+            for ($n = 0; $n < 20; $n++) {
+                if ($form->has("rows[$n][id]") && (int) $form["rows[$n][id]"]->getValue() === $id) {
+                    return $n;
+                }
+            }
+            self::fail('Flug nicht im Formular');
+        };
+        $form['rows[' . $idx($form, $loose->getId()) . '][delete]'] = '1';
+        $this->client->submit($form);
+        self::assertSame(302, $this->client->getResponse()->getStatusCode());
+        self::assertCount(2, $this->flights());
 
-        self::assertSame(302, $this->save([$this->row(['id' => (string) $f->getId(), 'takeoff' => '0905', 'landing' => '0950', 'delete' => '1'])],
-            [$this->booking => 'nicht geflogen']));
+        // „nicht geflogen" an der Reservierung: ihre gespeicherten Flüge werden gelöscht
+        $form = $this->client->request('GET', $this->url())->filter('#fl_form')->form();
+        $form['rows[' . $idx($form, $a->getId()) . '][delete]'] = '1';
+        $form['rows[' . $idx($form, $leg->getId()) . '][delete]'] = '1';
+        $form['noflight[' . $this->booking . ']'] = 'nicht geflogen';
+        $this->client->submit($form);
+        self::assertSame(302, $this->client->getResponse()->getStatusCode());
         self::assertSame([], $this->flights());
         self::assertSame('kein_flug', $this->bookingCol('capture_state'));
     }
