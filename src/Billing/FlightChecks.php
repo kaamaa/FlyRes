@@ -81,6 +81,7 @@ final class FlightChecks
 
             // Medical nur bei Flügen ohne Lehrer, und nur wenn für den Piloten überhaupt eins eingetragen ist
             $med = $medicals[$f->getPilotAccountId()] ?? null;
+            $day = $f->getFlightDate()->format('Y-m-d');
             if (!$inst && $med !== null && !$med['unlimited'] && ($med['until'] === null || $med['until'] < $day)) {
                 $w[] = $med['until']
                     ? sprintf('Medical am Flugtag nicht gültig (lief bis %s).', (new \DateTimeImmutable($med['until']))->format('d.m.Y'))

@@ -16,7 +16,7 @@ use App\Tests\DatabaseTestCase;
 /**
  * Monatsabrechnung mit mehreren Flugzeugen, Plätzen und Kunden: Stand je Flugzeug und Shop (Schritt 1), Abgleich der
  * Landegebühren je Platz Zeile für Zeile (Schritt 2), Rechnungen mit markierten Problemen und „alle bereiten
- * abschließen" (Schritt 3). Bordbuch → „Monat prüfen" führt zurück zur Monatsübersicht.
+ * abschließen" (Schritt 3). Bordbuch → „Monat prüfen" führt zurück zur Monatsübersicht. Dazu der Medical-Hinweis im Bordbuch.
  */
 final class MonthOverviewTest extends DatabaseTestCase
 {
@@ -132,6 +132,22 @@ final class MonthOverviewTest extends DatabaseTestCase
             @mkdir($dir, 0775, true);
             file_put_contents($dir . '/' . $name . '.html', $this->client->getResponse()->getContent());
         }
+    }
+
+    /** Hinweis im Bordbuch: Medical am Flugtag abgelaufen (Flug ohne Lehrer), gültiges Medical ohne Hinweis. */
+    public function testMedicalWarning(): void
+    {
+        $this->seed();
+        $conn = $this->em->getConnection();
+        $conn->insert('fres_licencetype', ['longname' => 'Medical Klasse 2', 'description' => '', 'categoryname' => 'Medical']);
+        $type = (int) $conn->lastInsertId();
+        $conn->insert('fres_userlicences', ['clientid' => $this->cid, 'accountid' => $this->pilotA, 'licenceid' => $type, 'validuntil' => '2026-11-05']);
+        $this->flights($this->planeA, [['2026-11-03', '0900', '0940', 'EDFV', 'EDFV', $this->pilotA], ['2026-11-10', '0900', '0940', 'EDFV', 'EDFV', $this->pilotA]]);
+        $this->clearEm();
+        $flights = $this->em->getRepository(Flight::class)->findBy(['clientid' => $this->cid], ['takeoffUtc' => 'ASC']);
+        $warn = static::getContainer()->get(\App\Billing\FlightChecks::class)->warnings($this->cid, $flights, [$this->charter => 'charter']);
+        self::assertArrayNotHasKey($flights[0]->getId(), $warn, 'am 03.11. noch gültig');
+        self::assertContains('Medical am Flugtag nicht gültig (lief bis 05.11.2026).', $warn[$flights[1]->getId()] ?? []);
     }
 
     /** Beträge wie Menschen sie tippen. */
