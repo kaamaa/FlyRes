@@ -631,7 +631,7 @@ final class FlightLog
     }
 
     /** Heimatplatz = häufigster Flugplatz der Reservierungen des Mandanten (Vorbelegung von Start/Landung). */
-    private function homeIcao(int $cid): string
+    public function homeIcao(int $cid): string
     {
         $icao = $this->em->getConnection()->fetchOne(
             "SELECT f.kennung FROM FRes_booking b JOIN FRes_airfield f ON f.id = b.airfieldID

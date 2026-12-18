@@ -66,7 +66,7 @@ final class FlightLogPagesTest extends DatabaseTestCase
     public function testAccess(): void
     {
         self::assertSame(200, $this->get('/web/abrechnung/flugbuch'));
-        self::assertStringContainsString('href="/web/abrechnung/flugbuch"', $this->content());
+        self::assertStringContainsString('href="/web/abrechnung/monat"', $this->content(), 'Menüpunkt Monatsabrechnung');
         $this->loginAs($this->pilot);
         self::assertSame(403, $this->get('/web/abrechnung/flugbuch'));
         self::assertSame(403, $this->post('/web/abrechnung/flugbuch/speichern', ['flugzeug' => $this->plane->getId()]));
@@ -296,8 +296,10 @@ final class FlightLogPagesTest extends DatabaseTestCase
             $this->row($loose + ['date' => '2026-11-13', 'takeoff' => '1400', 'landing' => '1430']),
         ]);
         self::assertSame(302, $check('pruefen'));
+        self::assertResponseRedirects('/web/abrechnung/monat?monat=2026-11', null, 'nach dem Prüfen zurück zur Monatsübersicht');
         $this->client->followRedirect();
-        self::assertStringContainsString('Monat geprüft: 3 Flüge auf „geprüft“ gesetzt', $this->content());
+        self::assertStringContainsString('D-EFLB November 2026 ist geprüft: 3 Flüge', $this->content());
+        $this->get($this->url());
         self::assertStringContainsString('Prüfung aufheben', $this->content());
         self::assertMatchesRegularExpression('/name="rows\[0\]\[times\]" value="09:05 09:50"(?![^>]*disabled)[^>]*>/', $this->content(), 'geprüfter Flug ist änderbar');
         [$a, $b, $c] = $this->flights();

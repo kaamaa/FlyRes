@@ -1,0 +1,242 @@
+{#
+  Abrechnung → Monatsabrechnung: der Monatsablauf auf einer Seite, immer für einen ganzen Monat.
+  1 Flüge erfassen (Flugzeuge + Shop) › 2 Landegebühren (Flugplätze) › 3 Rechnungen › 4 Versand.
+  Daten: src/Controller/BillingMonthController.php, src/Billing/MonthOverview.php. Recht BILLING.
+#}
+{% extends 'modern/layout.html.twig' %}
+{% import 'modern/_pagehead.html.twig' as ph %}
+{% import 'modern/_icons.html.twig' as icon %}
+
+{% set monthName = ['Januar','Februar','März','April','Mai','Juni','Juli','August','September','Oktober','November','Dezember'][month|date('n') - 1] ~ ' ' ~ month|date('Y') %}
+{% set m = month|date('Y-m') %}
+{% set stepNames = ['Flüge erfassen', 'Landegebühren', 'Rechnungen', 'Versand'] %}
+
+{% block title %}Monatsabrechnung – FlyRes{% endblock %}
+{% block pagehead %}{% endblock %}
+
+{% block content %}
+  {{ ph.tabs([{label: 'Monatsabrechnung', icon: 'list', active: true, href: path('modern_month', {monat: m})}]) }}
+
+  <style>
+    .mo-steps{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:0 0 16px;}
+    .mo-step{display:inline-flex;align-items:center;gap:4px;font-size:13px;font-weight:700;padding:7px 13px;border-radius:18px;background:#fff;color:var(--fr-mut);box-shadow:inset 0 0 0 1px var(--fr-line);text-decoration:none;}
+    .mo-step.on{background:var(--fr-blue,#155189);color:#fff;box-shadow:none;}
+    .mo-step.done{background:#e3f6ea;color:#17733f;box-shadow:none;}
+    .mo-sep{color:#9aa6b4;}
+    .mo-sec{display:flex;align-items:baseline;gap:10px;flex-wrap:wrap;font-weight:700;font-size:15px;margin:22px 0 8px;}
+    .mo-sec .sub{font-weight:500;font-size:13px;color:var(--fr-mut);}
+    .mo-table td,.mo-table th{white-space:nowrap;}
+    .mo-table td.wrap{white-space:normal;}
+    .mo-table th.mo-num,.mo-num{text-align:right;font-variant-numeric:tabular-nums;}
+    .mo-mut{color:var(--fr-mut);font-size:12.5px;}
+    .mo-table a:not(.fr-btn){color:var(--fr-blue,#155189);font-weight:700;}
+    .mo-next{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin:10px 0 0;font-size:13px;color:var(--fr-mut);}
+    .mo-inline{display:inline;margin:0;}
+    .mo-probe{background:#fff6e0;color:#7a5d00;border:1px solid #f0dca8;font-weight:500;}
+    .mo-sum{display:flex;gap:8px;flex-wrap:wrap;align-items:center;font-size:13px;margin:0 0 8px;}
+  </style>
+
+  <div class="fr-panel">
+    <form class="fr-phead" method="get" action="{{ path('modern_month') }}">
+      <label class="fr-fl">Abrechnung für
+        <input type="month" name="monat" value="{{ m }}" onchange="this.form.submit()">
+      </label>
+      <a class="fr-btn" href="{{ path('modern_month', {monat: prev|date('Y-m')}) }}" title="Monat davor" aria-label="Monat davor">{{ icon.ic('chevleft') }}</a>
+      <a class="fr-btn" href="{{ path('modern_month', {monat: next|date('Y-m')}) }}" title="Monat danach" aria-label="Monat danach" style="transform:scaleX(-1)">{{ icon.ic('chevleft') }}</a>
+    </form>
+
+    {% if steps.current == 3 and enabled and (candidates and not drafts) %}
+      <div class="fr-pactions">
+        <button class="fr-btn" type="submit" form="mo-create">{{ icon.ic('plus') }} Rechnungen erstellen ({{ candidates|length }})</button>
+      </div>
+    {% elseif steps.current == 3 and ready and is_granted('BILLING_CHECK') and not missing %}
+      <div class="fr-pactions">
+        <button class="fr-btn" type="submit" form="mo-close">{{ icon.ic('check') }} Alle bereiten abschließen ({{ ready|length }})</button>
+      </div>
+    {% elseif steps.current == 4 %}
+      <div class="fr-pactions">
+        <a class="fr-btn" href="{{ path('modern_dispatch') }}">{{ icon.ic('mail') }} Zum Versand ({{ unsent|length }})</a>
+      </div>
+    {% endif %}
+
+    <div class="fr-pbody">
+      {% include 'modern/billing/_messages.html.twig' with {errors: []} %}
+      {% if not enabled %}
+        <div class="fr-msg err" style="margin:0 0 14px;">Die Abrechnung ist noch nicht eingeschaltet. Du findest den Schalter unter Stammdaten → Einstellungen.</div>
+      {% elseif settings and settings.probe %}
+        <div class="fr-msg mo-probe" style="margin:0 0 14px;"><b>Probebetrieb</b> – Rechnungen gelten nicht und lassen sich zurücknehmen
+          (<a href="{{ path('modern_billing_run') }}">Läufe und Probebetrieb</a>).</div>
+      {% endif %}
+
+      <nav class="mo-steps" aria-label="Schritte des Monats">
+        {% for n in 1..4 %}
+          {% if not loop.first %}<span class="mo-sep" aria-hidden="true">›</span>{% endif %}
+          <a class="mo-step{{ n in steps.done ? ' done' : (n == steps.current ? ' on' : '') }}" href="#schritt{{ n }}"{% if n == steps.current %} aria-current="step"{% endif %}>
+            {{- n in steps.done ? icon.ic('check') : '' }} {{ n }} · {{ stepNames[n - 1] }}</a>
+        {% endfor %}
+      </nav>
+      {% if steps.current == 0 %}
+        <div class="fr-msg ok" style="margin:0 0 14px;">{{ monthName }} ist abgerechnet und versendet.</div>
+      {% endif %}
+
+      {# ---------------- 1 Flüge erfassen ---------------- #}
+      {% set doneAc = aircraft|filter(a => a.state == 'geprüft')|length %}
+      <div class="mo-sec" id="schritt1">1 · Flugzeuge <span class="sub">{{ doneAc }} von {{ aircraft|length }} geprüft</span></div>
+      {% if aircraft %}
+        <table class="fr-dtable mo-table">
+          <thead><tr><th>Flugzeug</th><th class="mo-num">Reservierungen</th><th class="mo-num">Flüge</th><th>Stand</th><th>zuletzt</th><th></th></tr></thead>
+          <tbody>
+          {% for a in aircraft %}
+            <tr>
+              <td><a href="{{ path('modern_flightlog', {flugzeug: a.plane.id, monat: m}) }}">{{ a.plane.kennung }}</a></td>
+              <td class="mo-num">{{ a.bookings }}</td>
+              <td class="mo-num">{{ a.flights }}</td>
+              <td class="wrap">
+                {% if a.state == 'geprüft' %}<span class="fr-ltag ok">geprüft</span>
+                {% elseif a.state == 'offen' %}<span class="fr-ltag red">offen</span>
+                {% else %}<span class="fr-ltag amber">in Arbeit</span>{% endif %}
+                {% if a.open %} <span class="mo-mut">{{ a.open }} {{ a.open == 1 ? 'Reservierung' : 'Reservierungen' }} noch nicht eingetragen</span>{% endif %}
+                {% if a.captured %} <span class="mo-mut">{{ a.captured }} erfasst, noch nicht geprüft</span>{% endif %}
+                {% if a.pendingFee %} <span class="mo-mut">· {{ a.pendingFee }} ohne Landegebühr (Schritt 2)</span>{% endif %}
+                {% if a.hold %} <span class="mo-mut">· {{ a.hold }} zur Klärung</span>{% endif %}
+              </td>
+              <td class="mo-mut">{{ a.by ? a.by|split(':')|last : '' }}</td>
+              <td><a href="{{ path('modern_flightlog', {flugzeug: a.plane.id, monat: m}) }}">{{ a.state == 'geprüft' ? 'ansehen' : 'Bordbuch' }}</a></td>
+            </tr>
+          {% endfor %}
+          </tbody>
+        </table>
+      {% else %}
+        <p class="mo-mut">Im {{ monthName }} gibt es keine Reservierungen und keine Flüge.</p>
+      {% endif %}
+
+      <div class="mo-sec">Shop <span class="sub">Verkäufe trägst du vorher unter <a href="{{ path('modern_shop') }}">Shop</a> ein.</span></div>
+      <table class="fr-dtable mo-table">
+        <thead><tr><th>Bereich</th><th class="mo-num">Verkäufe</th><th class="mo-num">brutto</th><th>Stand</th><th></th></tr></thead>
+        <tbody><tr>
+          <td><a href="{{ path('modern_shop') }}">Shop</a></td>
+          <td class="mo-num">{{ shop.count }}</td>
+          <td class="mo-num">{{ shop.gross|number_format(2, ',', '.') }} €</td>
+          <td class="wrap">
+            {% if shop.state == 'geprüft' %}<span class="fr-ltag ok">vollständig</span> <span class="mo-mut">{{ shop.check.checkedBy|split(':')|last }}, {{ shop.check.checkedAt|date('d.m.') }}</span>
+            {% elseif shop.state == 'geändert' %}<span class="fr-ltag amber">seit der Bestätigung geändert</span>
+            {% else %}<span class="fr-ltag red">noch nicht bestätigt</span>{% endif %}
+          </td>
+          <td>
+            <form class="mo-inline" method="post" action="{{ path('modern_month_shop') }}">
+              <input type="hidden" name="monat" value="{{ m }}">
+              {% if shop.state == 'geprüft' %}
+                <button class="fr-btn" type="submit" name="aktion" value="aufheben">Bestätigung aufheben</button>
+              {% else %}
+                <button class="fr-btn" type="submit" name="aktion" value="bestaetigen" title="Alle Verkäufe des Monats sind eingetragen">{{ icon.ic('check') }} Shop für {{ monthName }} vollständig</button>
+              {% endif %}
+            </form>
+          </td>
+        </tr></tbody>
+      </table>
+      {% if 1 not in steps.done and aircraft %}
+        <p class="mo-next">Weiter zu Schritt 2, sobald alle Flugzeuge geprüft sind und der Shop bestätigt ist.</p>
+      {% endif %}
+
+      {# ---------------- 2 Landegebühren ---------------- #}
+      {% set doneAf = airfields|filter(a => a.state == 'geprüft')|length %}
+      <div class="mo-sec" id="schritt2">2 · Flugplätze <span class="sub">{{ doneAf }} von {{ airfields|length }} geprüft · die Rechnung jedes Platzes Zeile für Zeile abgleichen</span></div>
+      {% if airfields %}
+        <table class="fr-dtable mo-table">
+          <thead><tr><th>Platz</th><th class="mo-num">Landungen</th><th class="mo-num">laut FlyRes</th><th class="mo-num">Rechnung des Platzes</th><th>Stand</th><th></th></tr></thead>
+          <tbody>
+          {% for a in airfields %}
+            {% set link = path('modern_month_airfield', {icao: a.icao, monat: m}) %}
+            <tr>
+              <td><a href="{{ link }}">{{ a.icao }}</a> <span class="mo-mut">{{ a.name }}</span></td>
+              <td class="mo-num">{{ a.landings }}</td>
+              <td class="mo-num">{{ a.gross|number_format(2, ',', '.') }} €</td>
+              <td class="mo-num">{% if a.home %}<span class="mo-mut">Heimatplatz</span>{% elseif a.check and a.check.docAmount is not null %}{{ a.check.docAmount|number_format(2, ',', '.') }} €{% endif %}</td>
+              <td class="wrap">
+                {% if a.pending %}<span class="fr-ltag red">{{ a.pending }} ohne Betrag</span>
+                {% elseif a.home %}<span class="fr-ltag ok">nach Gebührenordnung</span>
+                {% elseif a.state == 'geprüft' %}<span class="fr-ltag ok">geprüft</span>
+                  {% if a.diff is not null %} <span class="mo-mut">{{ a.diff|number_format(2, ',', '.') }} € Unterschied zur Rechnung des Platzes</span>{% endif %}
+                {% elseif a.state == 'geändert' %}<span class="fr-ltag amber">seit der Prüfung geändert</span>
+                {% else %}<span class="fr-ltag amber">offen</span>{% endif %}
+              </td>
+              <td><a href="{{ link }}">{{ a.state == 'geprüft' ? 'ansehen' : 'abgleichen' }}</a></td>
+            </tr>
+          {% endfor %}
+          </tbody>
+        </table>
+        {% if 1 in steps.done and 2 not in steps.done %}
+          <p class="mo-next">Weiter zu Schritt 3, sobald alle Plätze geprüft sind.</p>
+        {% endif %}
+      {% else %}
+        <p class="mo-mut">Keine Landungen im {{ monthName }}.</p>
+      {% endif %}
+
+      {# ---------------- 3 Rechnungen ---------------- #}
+      <div class="mo-sec" id="schritt3">3 · Rechnungen</div>
+      <div id="rechnungen"></div>
+      {% if invoices %}
+        {% set nProb = drafts|filter(i => i.problems)|length %}
+        <div class="mo-sum"><b>{{ invoices|length }} Rechnungen</b> · {{ invoices|reduce((s, i) => s + i.gross_total, 0)|number_format(2, ',', '.') }} € brutto
+          {% if ready %}<span class="fr-ltag ok">{{ ready|length }} bereit</span>{% endif %}
+          {% if nProb %}<span class="fr-ltag red">{{ nProb }} mit Problem</span>{% endif %}
+          {% set nClosed = invoices|filter(i => i.status == 'abgeschlossen')|length %}
+          {% if nClosed %}<span class="fr-ltag inf">{{ nClosed }} abgeschlossen</span>{% endif %}
+        </div>
+        {% if missing and drafts %}
+          <div class="fr-msg err" style="margin:0 0 10px;">Zum Abschließen fehlen in den Einstellungen noch: <b>{{ missing|join(', ') }}</b>.
+            <a href="{{ path('modern_billing', {tab: 'einstellungen'}) }}">Zu den Einstellungen</a></div>
+        {% endif %}
+        <table class="fr-dtable mo-table">
+          <thead><tr><th>Kunde</th><th>enthält</th><th class="mo-num">brutto</th><th>Versand</th><th>Stand</th><th></th></tr></thead>
+          <tbody>
+          {% for i in invoices %}
+            <tr>
+              <td><a href="{{ path('modern_invoice_show', {id: i.id}) }}">{{ i.name1 }}</a>{% if i.name2 %} <span class="mo-mut">{{ i.name2 }}</span>{% endif %}</td>
+              <td class="mo-mut">{{ i.flights }} {{ i.flights == 1 ? 'Flug' : 'Flüge' }}{% if i.items %} · {{ i.items }} Shop{% endif %}</td>
+              <td class="mo-num">{{ i.gross_total|number_format(2, ',', '.') }} €</td>
+              <td class="mo-mut">{{ i.send.channel == 'mail' ? 'Mail' : 'Post' }}</td>
+              <td class="wrap">
+                {% if i.status == 'abgeschlossen' %}<span class="fr-ltag inf">{{ i.sent_at ? 'versendet' : 'abgeschlossen' }}</span> <span class="mo-mut">{{ i.number }}</span>
+                {% elseif i.problems %}{% for p in i.problems %}<span class="fr-ltag red" {% if p == 'Mail-Adresse fehlt' and i.mailReason is defined %}title="{{ i.mailReason }}"{% endif %}>{{ p }}</span> {% endfor %}
+                {% else %}<span class="fr-ltag ok">bereit</span>{% endif %}
+              </td>
+              <td>
+                {% if i.status == 'entwurf' and i.problems and i.account_id %}<a href="{{ path('modern_billing', {tab: 'kunden', bearbeiten: i.account_id}) }}">Kunde ergänzen</a> · {% endif %}
+                <a href="{{ path('modern_invoice_show', {id: i.id}) }}">öffnen</a>
+              </td>
+            </tr>
+          {% endfor %}
+          </tbody>
+        </table>
+        {% if ready and is_granted('BILLING_CHECK') and not missing %}
+          <form id="mo-close" method="post" action="{{ path('modern_month_close') }}"
+                onsubmit="return confirm('Die {{ ready|length }} Rechnungen ohne Problem abschließen?{{ settings and settings.probe ? ' (Probebetrieb – gilt nicht)' : '' }}');">
+            <input type="hidden" name="monat" value="{{ m }}">
+          </form>
+          <p class="mo-next">Rechnungen ohne Problem gelten als geprüft – du kannst jede vorher öffnen und bearbeiten.</p>
+        {% endif %}
+      {% endif %}
+      {% if candidates and not drafts %}
+        <form id="mo-create" method="post" action="{{ path('modern_month_invoices') }}">
+          <input type="hidden" name="monat" value="{{ m }}">
+        </form>
+        <p class="mo-next">{{ candidates|length }} {{ candidates|length == 1 ? 'Kunde ist' : 'Kunden sind' }} bereit zum Abrechnen.
+          {% if steps.current == 3 %}Mit „Rechnungen erstellen“ legt FlyRes je Kunde eine Rechnung über alle Flugzeuge und den Shop an.{% endif %}</p>
+      {% elseif not invoices %}
+        <p class="mo-mut">{{ 2 in steps.done ? 'Nichts abzurechnen.' : 'Sobald Flugzeuge, Shop und Flugplätze geprüft sind, erstellst du hier die Rechnungen.' }}</p>
+      {% endif %}
+
+      {# ---------------- 4 Versand ---------------- #}
+      <div class="mo-sec" id="schritt4">4 · Versand</div>
+      {% if unsent %}
+        <p class="mo-next">{{ unsent|length }} {{ unsent|length == 1 ? 'Rechnung wartet' : 'Rechnungen warten' }} auf den Versand.
+          <a class="fr-btn" href="{{ path('modern_dispatch') }}">{{ icon.ic('mail') }} Zum Versand</a></p>
+      {% elseif 3 in steps.done %}
+        <p class="mo-mut">Alle Rechnungen sind verschickt.</p>
+      {% else %}
+        <p class="mo-mut">Nach dem Abschließen verschickst du die Rechnungen hier – per Mail oder gedruckt per Post.</p>
+      {% endif %}
+    </div>
+  </div>
+{% endblock %}

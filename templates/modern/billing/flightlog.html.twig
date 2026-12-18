@@ -121,7 +121,8 @@
 {% block pagehead %}{% endblock %}
 
 {% block content %}
-  {{ ph.tabs([{label: 'Flugbuch erfassen', icon: 'list', active: true, href: path('modern_flightlog', plane ? {flugzeug: plane.id, monat: month|date('Y-m')} : {})},
+  {{ ph.tabs([{label: 'Monatsabrechnung', icon: 'list', href: path('modern_month', {monat: month|date('Y-m')})},
+              {label: plane ? plane.kennung ~ ' · Bordbuch' : 'Bordbuch', icon: 'plane', active: true, href: path('modern_flightlog', plane ? {flugzeug: plane.id, monat: month|date('Y-m')} : {})},
               {label: 'Flüge & Prüfung', icon: 'chart', href: path('modern_flights', {monat: month|date('Y-m')})}]) }}
 
   <style>

@@ -1,0 +1,103 @@
+{#
+  Abrechnung → Monatsabrechnung → Landegebühren eines Platzes: alle Landungen des Monats chronologisch (wie auf der
+  Rechnung des Platzes) mit Tag, Uhrzeit, Flugzeug und Pilot. Abweichende Beträge laut Platz werden am Flug gespeichert
+  und landen so auf der Rechnung des Piloten. Daten: src/Controller/BillingMonthController.php, src/Billing/MonthActions.php.
+#}
+{% extends 'modern/layout.html.twig' %}
+{% import 'modern/_pagehead.html.twig' as ph %}
+{% import 'modern/_icons.html.twig' as icon %}
+
+{% set monthName = ['Januar','Februar','März','April','Mai','Juni','Juli','August','September','Oktober','November','Dezember'][month|date('n') - 1] ~ ' ' ~ month|date('Y') %}
+{% set m = month|date('Y-m') %}
+{% set days = ['Mo','Di','Mi','Do','Fr','Sa','So'] %}
+
+{% block title %}Landegebühren {{ icao }} – FlyRes{% endblock %}
+{% block pagehead %}{% endblock %}
+
+{% block content %}
+  {{ ph.tabs([{label: 'Monatsabrechnung', icon: 'list', href: path('modern_month', {monat: m})},
+              {label: icao ~ ' · ' ~ monthName, icon: 'plane', active: true, href: path('modern_month_airfield', {icao: icao, monat: m})}]) }}
+
+  <style>
+    .lf-table td,.lf-table th{white-space:nowrap;}
+    .lf-table th.lf-num,.lf-num{text-align:right;font-variant-numeric:tabular-nums;}
+    .lf-mut{color:var(--fr-mut);font-size:12.5px;}
+    .lf-in{width:90px;text-align:right;font:inherit;padding:4px 7px;border:1px solid var(--fr-line);border-radius:6px;}
+    .lf-in.diff{border-color:#d08a00;background:#fffbea;}
+    .lf-in.need{border-color:var(--fr-red);background:#fff5f5;}
+    .lf-sat td{background:#fbfcfe;}
+    .lf-sum td{font-weight:700;border-top:2px solid var(--fr-line);}
+    .lf-doc{display:flex;gap:14px;flex-wrap:wrap;align-items:flex-end;margin:0 0 12px;}
+    .lf-doc label{display:flex;flex-direction:column;gap:4px;font-size:12px;font-weight:700;color:var(--fr-mut);}
+    .lf-doc input{font:inherit;font-size:14px;padding:6px 9px;border:1px solid var(--fr-line);border-radius:7px;}
+  </style>
+
+  {% set locked = check and check.checkedAt and info.state == 'geprüft' %}
+  <div class="fr-panel">
+    <div class="fr-phead"><span class="lf-mut"><b>{{ icao }}</b> {{ info.name }} · {{ info.landings }} {{ info.landings == 1 ? 'Landung' : 'Landungen' }} im {{ monthName }}{{ info.home ? ' · Heimatplatz (nach Gebührenordnung)' : '' }}</span></div>
+    <div class="fr-pactions">
+      {% if locked %}
+        <button class="fr-btn" type="submit" form="lf-form" name="aktion" value="aufheben">Prüfung aufheben</button>
+        <a class="fr-btn" href="{{ path('modern_month', {monat: m}) }}">Zur Monatsübersicht</a>
+      {% else %}
+        <button class="fr-btn" type="submit" form="lf-form" name="aktion" value="speichern">Speichern</button>
+        <a class="fr-btn" href="{{ path('modern_month', {monat: m}) }}">Abbrechen</a>
+        {% if not info.home %}<button class="fr-btn" type="submit" form="lf-form" name="aktion" value="pruefen" title="Speichert und markiert den Platz als geprüft – geht, wenn jede Landung einen Betrag hat">{{ icon.ic('check') }} Platz geprüft</button>{% endif %}
+      {% endif %}
+    </div>
+    <div class="fr-pbody">
+      {% include 'modern/billing/_messages.html.twig' with {errors: errors} %}
+      {% if locked %}
+        <div class="fr-msg ok" style="margin:0 0 12px;">Geprüft von {{ check.checkedBy|split(':')|last }} am {{ check.checkedAt|date('d.m.Y') }}.</div>
+      {% endif %}
+
+      <form id="lf-form" method="post" action="{{ path('modern_month_airfield_save', {icao: icao}) }}">
+        <input type="hidden" name="monat" value="{{ m }}">
+        {% if not info.home %}
+        <div class="lf-doc">
+          <label>Rechnungsnummer des Platzes<input name="doc_number" value="{{ docNumber }}" maxlength="40" {{ locked ? 'disabled' : '' }}></label>
+          <label>Betrag der Rechnung (brutto, €)<input name="doc_amount" value="{{ docAmount }}" inputmode="decimal" style="width:120px;text-align:right" {{ locked ? 'disabled' : '' }}></label>
+        </div>
+        {% endif %}
+        <table class="fr-dtable lf-table">
+          <thead><tr><th>Datum</th><th>Landung UTC</th><th>Flugzeug</th><th>Pilot</th><th class="lf-num">Ldg.</th><th class="lf-num">FlyRes (brutto)</th><th class="lf-num">laut Platz (brutto)</th><th></th></tr></thead>
+          <tbody>
+          {% set sum = 0 %}
+          {% for l in landings %}
+            {% set f = l.flight %}
+            {% set local = f.landingUtc|date('H:i', 'Europe/Berlin') %}
+            {% set val = posted.betrag[f.id] is defined ? posted.betrag[f.id] : (l.gross is not null ? l.gross|number_format(2, ',', '.') : '') %}
+            {% set sum = sum + (l.gross ?? 0) %}
+            <tr class="{{ f.flightDate|date('N') >= 6 ? 'lf-sat' : '' }}">
+              <td>{{ days[f.flightDate|date('N') - 1] }} {{ f.flightDate|date('d.m.') }}</td>
+              <td>{{ f.landingUtc|date('H:i', 'UTC') }} <span class="lf-mut">({{ local }} Ortszeit)</span></td>
+              <td>{{ planes[f.aircraftId]|default('') }}</td>
+              <td>{{ accounts[f.pilotAccountId]|default('Konto ' ~ f.pilotAccountId) }}</td>
+              <td class="lf-num">{{ f.landings }}</td>
+              <td class="lf-num">{% if l.free %}<span class="lf-mut">keine (Flugart)</span>{% elseif l.pending %}<span class="fr-ltag red">fehlt</span>{% else %}{{ l.gross|number_format(2, ',', '.') }} €{% endif %}</td>
+              <td class="lf-num">
+                {% if l.editable and not locked %}
+                  <input class="lf-in{{ l.pending ? ' need' : '' }}" name="betrag[{{ f.id }}]" value="{{ val }}" inputmode="decimal" aria-label="Betrag laut Platz für die Landung am {{ f.flightDate|date('d.m.') }} {{ f.landingUtc|date('H:i', 'UTC') }}" data-orig="{{ l.gross is not null ? l.gross|number_format(2, ',', '.') : '' }}">
+                {% elseif not l.free and f.invoiceId %}<span class="lf-mut">{{ f.status == 'abgerechnet' ? 'abgerechnet' : 'im Rechnungsentwurf' }}</span>{% endif %}
+              </td>
+              <td class="lf-mut">{{ f.landingFeeState == 'manuell' ? 'angepasst' : '' }}</td>
+            </tr>
+          {% endfor %}
+          <tr class="lf-sum"><td colspan="4">Summe</td><td class="lf-num">{{ info.landings }}</td><td class="lf-num">{{ info.gross|number_format(2, ',', '.') }} €</td>
+            <td class="lf-num">{% if check and check.docAmount is not null %}{{ check.docAmount|number_format(2, ',', '.') }} €{% endif %}</td><td></td></tr>
+          </tbody>
+        </table>
+      </form>
+      <p class="lf-mut" style="margin-top:10px;">Reihenfolge wie auf der Rechnung des Platzes: nach Tag und Uhrzeit. Trag nur dort einen anderen Betrag ein, wo der Platz
+        etwas anderes berechnet hat – er landet beim Piloten dieser Landung. Steht auf der Rechnung des Platzes eine Landung, die hier fehlt,
+        fehlt der Flug meist noch im <a href="{{ path('modern_month', {monat: m}) }}">Bordbuch</a>.</p>
+    </div>
+  </div>
+  <script>
+    /* Abweichende Beträge gelb markieren, damit man sieht, was sich ändert. */
+    document.querySelectorAll('.lf-in').forEach(function (i) {
+      var mark = function () { i.classList.toggle('diff', i.dataset.orig !== '' && i.value.trim() !== '' && i.value.trim() !== i.dataset.orig); };
+      i.addEventListener('input', mark); mark();
+    });
+  </script>
+{% endblock %}

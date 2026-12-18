@@ -13,16 +13,16 @@ use App\Tests\DatabaseTestCase;
 use Symfony\Component\DomCrawler\Crawler;
 
 /**
- * Aufgaben-Test „Monat abrechnen“ aus Sicht des Menschen: Petra erledigt den Monatsablauf (Flugbuch → Abrechnungslauf
- * → Kontrolle → Abschluss → Versand) nur über sichtbare Beschriftungen – Menüpunkte, Knöpfe, Feldbeschriftungen –,
+ * Aufgaben-Test „Monat abrechnen“ aus Sicht des Menschen: Petra erledigt den Monatsablauf (Monatsabrechnung → Bordbuch
+ * → zurück zur Übersicht → Rechnungen erstellen → alle bereiten abschließen → Versand) nur über sichtbare Beschriftungen – Menüpunkte, Knöpfe, Feldbeschriftungen –,
  * nie über Adressen. Gemessen wird je Schritt: Klicks, Eingaben, ob es eine Rückmeldung gibt und ob der nächste
  * Schritt auf der Seite angeboten wird (Wegweiser). Bericht: var/reports/ui-aufgaben.md.
  * Der Test schlägt an, wenn die Aufgabe nicht mehr lösbar ist oder mehr Bedienschritte braucht als das Budget.
  */
 final class MonthlyBillingTaskTest extends DatabaseTestCase
 {
-    /** Höchstens so viele Bedienschritte (Klicks + Eingaben) für den ganzen Monatsablauf mit einem Flug. */
-    private const BUDGET = 16;
+    /** Höchstens so viele Bedienschritte (Klicks + Eingaben) für den ganzen Monatsablauf mit einem Flug (heute 11). */
+    private const BUDGET = 12;
 
     private Crawler $page;
     private int $clicks = 0;
@@ -59,17 +59,19 @@ final class MonthlyBillingTaskTest extends DatabaseTestCase
     private function runSteps(int $plane): void
     {
 
-        // 1. Flugbuch: Flugzeug und Monat wählen, Zeiten der Reservierung eintragen, speichern
-        $this->step('Flugbuch öffnen', function () {
-            $this->clickMenu('Flugbuch');
+        // 1. Monatsabrechnung öffnen, Monat wählen, Bordbuch des Flugzeugs aus der Übersicht öffnen
+        $this->step('Monatsabrechnung öffnen', function () {
+            $this->clickMenu('Monatsabrechnung');
         }, null);
-        $this->step('Flugzeug und Monat wählen', function () use ($plane) {
+        $this->step('Monat wählen', function () {
             $form = $this->page->filter('form.fr-phead')->form();
-            $form['flugzeug']->select((string) $plane);
             $form['monat']->setValue('2026-11');
-            $this->inputs += 2;
+            $this->inputs++;
             $this->page = $this->client->submit($form);
-        }, null);
+        }, 'D-EFLB');
+        $this->step('Bordbuch des Flugzeugs öffnen', function () {
+            $this->clickLink('Bordbuch');
+        }, 'Alles speichern');
         $this->step('Zeiten eintragen und speichern', function () {
             $form  = $this->page->selectButton('Alles speichern')->form();
             $times = $this->page->filter('input.fl-times')->first()->attr('name');
@@ -79,32 +81,22 @@ final class MonthlyBillingTaskTest extends DatabaseTestCase
             $this->inputs += 2;
             $this->submit($form);
         }, 'Monat prüfen');
-        $this->step('Monat prüfen', function () {
+        $this->step('Monat prüfen (zurück zur Monatsübersicht)', function () {
             $this->submit($this->page->selectButton('Monat prüfen')->form());
-        }, 'Abrechnungslauf');
+        }, 'Rechnungen erstellen');
 
-        // 2. Abrechnungslauf: Entwürfe erstellen
-        $this->step('Abrechnungslauf öffnen', function () {
-            $this->nextOrMenu('Abrechnungslauf');
-        }, 'Entwürfe erstellen');
-        $this->step('Entwürfe erstellen', function () {
-            $this->submit($this->page->selectButton('Entwürfe erstellen')->form());
-        }, 'Kontrollieren');
-
-        // 3. Kontrolle und Abschluss
-        $this->step('Entwurf zur Kontrolle öffnen', function () {
-            $this->clickLink('Kontrollieren');
-        }, 'Kontrolliert');
-        $this->step('Als kontrolliert markieren', function () {
-            $this->submit($this->page->selectButton('Kontrolliert')->form());
-        }, 'Abschließen');
-        $this->step('Abschließen', function () {
-            $this->submit($this->page->selectButton('Abschließen')->form());
-        }, 'Versand');
+        // 2. Landegebühren: nur der Heimatplatz – nach Gebührenordnung, kein Abgleich nötig
+        // 3. Rechnungen erstellen und alle bereiten abschließen
+        $this->step('Rechnungen erstellen', function () {
+            $this->submit($this->page->selectButton('Rechnungen erstellen')->form());
+        }, 'Alle bereiten abschließen');
+        $this->step('Alle bereiten abschließen', function () {
+            $this->submit($this->page->selectButton('Alle bereiten abschließen')->form());
+        }, 'Zum Versand');
 
         // 4. Versand
         $this->step('Versand öffnen', function () {
-            $this->nextOrMenu('Versand');
+            $this->clickLink('Zum Versand');
         }, 'versenden');
         $this->step('Per Mail versenden', function () {
             $this->submit($this->page->filter('button:contains("Per Mail versenden")')->form());

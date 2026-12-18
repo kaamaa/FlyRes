@@ -109,11 +109,13 @@ final class BillingFlightLogController extends AbstractController
             return $back;
         }
         $this->audit->log('billing.flights.check', ['aircraft' => $plane->getId(), 'month' => $mon] + $res);
-        $this->addFlash('billing', sprintf('Monat geprüft: %d %s auf „geprüft“ gesetzt%s%s.', $res['checked'], $res['checked'] === 1 ? 'Flug' : 'Flüge',
-            $res['pendingFee'] ? sprintf(', %d warten noch auf die Landegebühr', $res['pendingFee']) : '',
+        $this->addFlash('billing', sprintf('%s %s ist geprüft: %d %s%s%s.', $plane->getKennung(), BillingMonthController::monthName($month),
+            $res['checked'], $res['checked'] === 1 ? 'Flug' : 'Flüge',
+            $res['pendingFee'] ? sprintf(', %d ohne Landegebühr (kommt in Schritt 2)', $res['pendingFee']) : '',
             $res['hold'] ? sprintf(', %d zur Klärung zurückgehalten', $res['hold']) : ''));
 
-        return $back;
+        // zurück zur Monatsübersicht – dort sucht sich das Team das nächste Flugzeug aus
+        return $this->redirectToRoute('modern_month', ['monat' => $mon]);
     }
 
     /** Flugliste mit Filtern (GET ?monat=&flugzeug=&status=&hinweise=1&q=): Übersicht je Flugzeug und alle Flüge des Monats. */

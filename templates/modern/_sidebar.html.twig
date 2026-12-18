@@ -43,7 +43,7 @@
     ansichten: route in ['modern_overview', 'modern_bookings'] or route starts with 'modern_fiweek' or route starts with 'modern_fiavail',
     stammdaten: route starts with 'modern_aircraft' or route starts with 'modern_actype' or route starts with 'modern_licence' or route starts with 'modern_note',
     vorbereitung: route starts with 'modern_wb' or route starts with 'modern_flightplan' or route starts with 'modern_sunrise',
-    abrechnung: nav in ['flugbuch', 'lauf', 'versand', 'rechnungen', 'lieferscheine', 'shop', 'konten', 'auswertungen', 'stammdaten', 'vergleich'],
+    abrechnung: nav in ['monat', 'rechnungen', 'lieferscheine', 'shop', 'konten', 'auswertungen', 'stammdaten', 'vergleich'],
     admin: route starts with 'modern_user' or route == 'modern_maildist' or route starts with 'modern_mandant' or route starts with 'modern_system'
   } %}
   {% macro grp(id, label, on, defaultOpen) -%}
@@ -75,13 +75,11 @@
   {{ grpEnd|raw }}
 
   {% if is_granted('BILLING_SETUP') %}
-  {# Abrechnung in Arbeitsreihenfolge: Monatsablauf (1–3), Belege, Geld, Einrichtung (Schlüssel: App\Twig\NavigationExtension) #}
+  {# Abrechnung in Arbeitsreihenfolge: Monatsablauf (eine Seite mit vier Schritten), Belege, Geld, Einrichtung (Schlüssel: App\Twig\NavigationExtension) #}
   {{ ui.grp('abrechnung', 'Abrechnung', grpOn.abrechnung, false) }}
     {% if is_granted('BILLING') %}
       <div class="fr-navsub">Monatsablauf</div>
-      <a class="fr-nav {{ nav == 'flugbuch' ? 'on' : '' }}" href="{{ path('modern_flightlog') }}">{{ ui.ic('list') }} Flugbuch</a>
-      <a class="fr-nav {{ nav == 'lauf' ? 'on' : '' }}" href="{{ path('modern_billing_run') }}">{{ ui.ic('list') }} Abrechnungslauf</a>
-      <a class="fr-nav {{ nav == 'versand' ? 'on' : '' }}" href="{{ path('modern_dispatch') }}">{{ ui.ic('mail') }} Versand</a>
+      <a class="fr-nav {{ nav == 'monat' ? 'on' : '' }}" href="{{ path('modern_month') }}">{{ ui.ic('list') }} Monatsabrechnung</a>
       <div class="fr-navsub">Belege</div>
       <a class="fr-nav {{ nav == 'rechnungen' ? 'on' : '' }}" href="{{ path('modern_invoices') }}">{{ ui.ic('file') }} Rechnungen</a>
       <a class="fr-nav {{ nav == 'lieferscheine' ? 'on' : '' }}" href="{{ path('modern_invoice_deliveries') }}">{{ ui.ic('box') }} Lieferscheine</a>

@@ -457,6 +457,34 @@ modern_billing_delete:
         kind: 'flugzeugpreis|lehrerpreis|rollzeit|landegebuehr|artikelpreis'
         id: '\d+'
 
+# --- Abrechnung: Monatsabrechnung (Übersicht Flugzeuge/Shop → Flugplätze → Rechnungen → Versand; src/Controller/BillingMonthController.php) ---
+modern_month:
+    path: /web/abrechnung/monat
+    controller: App\Controller\BillingMonthController::index
+    methods: GET
+modern_month_shop:
+    path: /web/abrechnung/monat/shop
+    controller: App\Controller\BillingMonthController::shop
+    methods: POST
+modern_month_airfield:
+    path: /web/abrechnung/monat/platz/{icao}
+    controller: App\Controller\BillingMonthController::airfield
+    methods: GET
+    requirements: { icao: '[A-Za-z0-9]{4}' }
+modern_month_airfield_save:
+    path: /web/abrechnung/monat/platz/{icao}
+    controller: App\Controller\BillingMonthController::airfieldSave
+    methods: POST
+    requirements: { icao: '[A-Za-z0-9]{4}' }
+modern_month_invoices:
+    path: /web/abrechnung/monat/rechnungen
+    controller: App\Controller\BillingMonthController::createInvoices
+    methods: POST
+modern_month_close:
+    path: /web/abrechnung/monat/abschliessen
+    controller: App\Controller\BillingMonthController::closeReady
+    methods: POST
+
 # --- Abrechnung: Flugbuch-Arbeitsliste (Stufe 2b, src/Controller/BillingFlightLogController.php) ---
 modern_flightlog:
     path: /web/abrechnung/flugbuch

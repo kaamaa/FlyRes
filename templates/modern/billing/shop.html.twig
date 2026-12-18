@@ -20,12 +20,12 @@
       <div class="fr-searchwrap">{{ icon.ic('search') }}<input class="fr-search" type="search" name="q" value="{{ q }}" placeholder="Kunde suchen: Name, Kundennummer, Firma, Ort …" autofocus></div>
     </form>
     <div class="fr-pactions">
-      <a class="fr-btn" href="{{ path('modern_billing_run') }}">{{ icon.ic('list') }} Zum Abrechnungslauf</a>
+      <a class="fr-btn" href="{{ path('modern_month') }}">{{ icon.ic('list') }} Zur Monatsabrechnung</a>
     </div>
     <div class="fr-pbody">
       {% include 'modern/billing/_messages.html.twig' with {errors: []} %}
       <p class="sh-mut" style="margin:0 0 12px;">Hier erfasst du Verkäufe, z. B. Öl, Karten oder ein Bordbuch. Sie bleiben als offene Position am Kunden
-        stehen und kommen mit dem nächsten Abrechnungslauf automatisch auf seine Monatsrechnung – auch wenn er in dem Monat nicht geflogen ist.</p>
+        stehen und kommen mit der nächsten Monatsabrechnung automatisch auf seine Monatsrechnung – auch wenn er in dem Monat nicht geflogen ist.</p>
 
       {% if q %}
         <div class="sh-sec">Kunden zu „{{ q }}“</div>

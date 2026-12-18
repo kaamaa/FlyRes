@@ -34,9 +34,7 @@ final class NavigationExtension extends AbstractExtension
 
     /** Menüpunkte der Abrechnung: Schlüssel => [Gruppe, Bezeichnung, Route der Liste]. */
     public const BILLING = [
-        'flugbuch'      => ['Monatsablauf', 'Flugbuch', 'modern_flightlog'],
-        'lauf'          => ['Monatsablauf', 'Abrechnungslauf', 'modern_billing_run'],
-        'versand'       => ['Monatsablauf', 'Versand', 'modern_dispatch'],
+        'monat'         => ['Monatsablauf', 'Monatsabrechnung', 'modern_month'],
         'rechnungen'    => ['Belege', 'Rechnungen', 'modern_invoices'],
         'lieferscheine' => ['Belege', 'Lieferscheine', 'modern_invoice_deliveries'],
         'shop'          => ['Belege', 'Shop', 'modern_shop'],
@@ -48,9 +46,9 @@ final class NavigationExtension extends AbstractExtension
 
     /** Routen-Anfänge => Menüpunkt; der längste passende Anfang gewinnt. */
     private const PREFIXES = [
-        'modern_flightlog' => 'flugbuch', 'modern_flights' => 'flugbuch',
-        'modern_billing_run' => 'lauf', 'modern_billing_draft' => 'lauf', 'modern_billing_probe' => 'lauf',
-        'modern_dispatch' => 'versand',
+        'modern_month' => 'monat', 'modern_flightlog' => 'monat', 'modern_flights' => 'monat',
+        'modern_billing_run' => 'monat', 'modern_billing_draft' => 'monat', 'modern_billing_probe' => 'monat',
+        'modern_dispatch' => 'monat',
         'modern_invoice' => 'rechnungen', 'modern_invoice_deliver' => 'lieferscheine',
         'modern_shop' => 'shop',
         'modern_ledger' => 'konten',
