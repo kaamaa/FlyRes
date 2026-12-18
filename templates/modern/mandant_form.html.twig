@@ -4,7 +4,7 @@
 {% block pagehead %}{% endblock %}
 
 {% block content %}
-  {{ ph.tabs([{label: isNew ? 'Neuer Mandant' : 'Mandant bearbeiten', icon: 'building'}]) }}
+  {{ ph.tabs([{label:'Mandanten', icon:'building', href: path('modern_mandanten')}, {label: isNew ? 'Neuer Mandant' : 'Mandant bearbeiten', icon: 'building', active: true}]) }}
   <div class="fr-panel">
     <div class="fr-pactions">
       <button type="submit" form="mnd_form" class="fr-btn">Mandant speichern</button>

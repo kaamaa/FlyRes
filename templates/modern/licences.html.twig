@@ -5,25 +5,8 @@
 {% block pagehead %}{% endblock %}
 
 {% block content %}
-  {% set ltabs = [{label:'Meine Lizenzen', icon:'award', href: path('modern_licences'), active: (scope == 'meine' and not userName)}] %}
-  {% if is_granted('ROLE_ADMIN') %}
-    {% set ltabs = ltabs|merge([
-      {label:'Alle Mitglieder',  icon:'users', href: path('modern_licences', {scope:'alle'}),       active: (scope == 'alle')},
-      {label:'Alle abgelaufene', icon:'clock', href: path('modern_licences', {scope:'abgelaufen'}), active: (scope == 'abgelaufen')}
-    ]) %}
-  {% endif %}
-  {% if is_granted('ROLE_SYSTEM_ADMIN') %}
-    {% set ltabs = ltabs|merge([
-      {label:'Lizenztypen',        icon:'award', href: path('modern_licencetypes'),      active: false}
-    ]) %}
-  {% endif %}
-  {% if is_granted('ROLE_GLOBAL_ADMIN') %}
-    {# Nutzung ueber alle Mandanten: nur Global-Admin #}
-    {% set ltabs = ltabs|merge([
-      {label:'Lizenztypennutzung', icon:'chart', href: path('modern_licencetype_usage'), active: false}
-    ]) %}
-  {% endif %}
-  {{ ph.tabs(ltabs) }}
+  {% import 'modern/_licence_tabs.html.twig' as lt %}
+  {{ lt.tabs((scope == 'meine' and userName) ? '' : scope) }}
 
   <div class="fr-panel">
     {% if userName %}

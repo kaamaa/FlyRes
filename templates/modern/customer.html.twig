@@ -11,7 +11,14 @@
 {% set mailOpts = v.isAdmin ? {'keine': 0, 'nur eigene': 1, 'alle (als Admin)': 2} : {'keine': 0, 'nur eigene': 1} %}
 {% set back = von == 'kunden' or (not v.has_login and not isNew) ? path('modern_billing', {tab: 'kunden'}) : path('modern_users') %}
 {% import _self as f %}
-  {{ ph.tabs([{label: self ? 'Meine Daten' : (isNew ? 'Neuer Kunde' : 'Kunde: ' ~ name), icon: self ? 'user' : 'users'}]) }}
+  {% set formTab = {label: self ? 'Meine Daten' : (isNew ? 'Neuer Kunde' : 'Kunde: ' ~ name), icon: self ? 'user' : 'users', active: true} %}
+  {% if not self and back == path('modern_users') %}
+    {{ ph.tabs([{label:'Nutzer', icon:'users', href: path('modern_users')}, {label:'Mailverteiler', icon:'mail', href: path('modern_maildist')}, formTab]) }}
+  {% elseif not self %}
+    {{ ph.tabs([{label:'Kunden', icon:'users', href: back}, formTab]) }}
+  {% else %}
+    {{ ph.tabs([formTab]) }}
+  {% endif %}
   <div class="fr-panel">
     <div class="fr-phead">
       {% if not isNew %}
@@ -27,7 +34,7 @@
       {% if self %}
         <a class="fr-btn" href="{{ path('modern_mydata') }}">Abbrechen</a>
       {% else %}
-        <a class="fr-btn" href="{{ back }}">{{ isNew ? 'Abbrechen' : 'Zurück zur Liste' }}</a>
+        <a class="fr-btn" href="{{ back }}">Abbrechen</a>
         {% if not isNew and v.id != app.user.id %}
           <span class="fr-pgap"></span>
           <button type="submit" form="u_delform" class="fr-btn del">{{ icon.ic('archive') }} Kunde archivieren</button>

@@ -4,7 +4,7 @@
 {% block pagehead %}{% endblock %}
 
 {% block content %}
-  {{ ph.tabs([{label: isNew ? 'Neue Schulungszeit' : 'Schulungszeit bearbeiten', icon: 'clock'}]) }}
+  {{ ph.tabs([{label:'Verfügbarkeit Fluglehrer', icon:'clock', href: path('modern_fiweek')}, {label: isNew ? 'Neue Schulungszeit' : 'Schulungszeit bearbeiten', icon: 'clock', active: true}]) }}
   <div class="fr-panel">
     <div class="fr-pactions">
       <button type="submit" form="fia_form" class="fr-btn">Speichern</button>

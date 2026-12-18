@@ -8,11 +8,9 @@
   {# MVP 2: Platzhalter "Fluglehrer zuweisen" -> Fluglehrer noch offen #}
   {% set fiOpen = 'fluglehrer' in (flightinstructor|default('')|lower) %}
 
-  {{ ph.tabs([{label: 'Buchungsdetails', icon: 'list'}]) }}
+  {{ ph.tabs([{label:'Meine', icon:'user', href: path('modern_bookings', {umfang:'meine'})}, {label:'Alle', icon:'list', href: path('modern_bookings', {umfang:'alle'})}, {label:'Historie', icon:'clock', href: path('modern_bookings', {umfang:'historie'})}, {label: 'Buchungsdetails', icon: 'list', active: true}]) }}
   <div class="fr-panel">
     <div class="fr-pactions">
-      <a class="fr-btn sec" href="javascript:history.back()">{{ icon.ic('chevleft') }} Zurück</a>
-      {% if editable or modify %}<span class="fr-pgap"></span>{% endif %}
       {% if editable %}<a class="fr-btn" href="{{ path('modern_booking_edit', {id: id}) }}">{{ icon.ic('edit') }} Bearbeiten</a>{% endif %}
       {% if modify %}<button type="button" class="fr-btn del" id="b_cancel" data-id="{{ id }}">Stornieren</button>{% endif %}
     </div>

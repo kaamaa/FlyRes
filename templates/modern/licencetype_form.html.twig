@@ -5,7 +5,8 @@
 {% block pagehead %}{% endblock %}
 
 {% block content %}
-  {{ ph.tabs([{label: isNew ? 'Neuer Lizenztyp' : 'Lizenztyp bearbeiten', icon: 'award'}]) }}
+  {% import 'modern/_licence_tabs.html.twig' as lt %}
+  {{ lt.tabs('', [{label: isNew ? 'Neuer Lizenztyp' : 'Lizenztyp bearbeiten', icon: 'award', active: true}]) }}
   <div class="fr-panel">
     <div class="fr-pactions">
       <button type="submit" form="lt_form" class="fr-btn">Lizenztyp speichern</button>

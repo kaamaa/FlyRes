@@ -43,7 +43,7 @@
     ansichten: route in ['modern_overview', 'modern_bookings'] or route starts with 'modern_fiweek' or route starts with 'modern_fiavail',
     stammdaten: route starts with 'modern_aircraft' or route starts with 'modern_actype' or route starts with 'modern_licence' or route starts with 'modern_note',
     vorbereitung: route starts with 'modern_wb' or route starts with 'modern_flightplan' or route starts with 'modern_sunrise',
-    abrechnung: nav is not null,
+    abrechnung: nav in ['flugbuch', 'lauf', 'versand', 'rechnungen', 'lieferscheine', 'shop', 'konten', 'auswertungen', 'stammdaten', 'vergleich'],
     admin: route starts with 'modern_user' or route == 'modern_maildist' or route starts with 'modern_mandant' or route starts with 'modern_system'
   } %}
   {% macro grp(id, label, on, defaultOpen) -%}

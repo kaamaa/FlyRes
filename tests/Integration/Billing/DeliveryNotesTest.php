@@ -103,7 +103,7 @@ final class DeliveryNotesTest extends DatabaseTestCase
         // Navigation: Menüpunkt Lieferscheine aktiv, Pfadzeile, einheitlicher Zurück-Knopf
         self::assertMatchesRegularExpression('#class="fr-nav on" href="/web/abrechnung/lieferscheine"#', $this->content());
         self::assertStringContainsString('<a href="/web/abrechnung/lieferscheine">Lieferscheine</a>', $this->content());
-        self::assertStringContainsString('Zurück zu Lieferscheine', $this->content());
+        self::assertStringNotContainsString('Zurück zu', $this->content(), 'kein eigener Zurück-Knopf');
         $this->get('/web/abrechnung/lieferscheine?jahr=0');
         self::assertStringContainsString('/web/abrechnung/rechnungen/' . $id . '/pdf', $this->content(), 'PDF-Spalte');
 
@@ -130,7 +130,7 @@ final class DeliveryNotesTest extends DatabaseTestCase
         self::assertSame(302, $this->get('/web/abrechnung/lieferscheine/' . $old), 'Altbeleg öffnet die Belegansicht');
         $this->get('/web/abrechnung/rechnungen/' . $old);
         self::assertStringContainsString('Als neuen Lieferschein kopieren', $this->content());
-        self::assertStringContainsString('Zurück zu Lieferscheine', $this->content(), 'alter Lieferschein führt zurück zu den Lieferscheinen');
+        self::assertStringContainsString('<a href="/web/abrechnung/lieferscheine">Lieferscheine</a>', $this->content(), 'Pfadzeile führt zu den Lieferscheinen');
         self::assertMatchesRegularExpression('#class="fr-nav on" href="/web/abrechnung/lieferscheine"#', $this->content());
         // aktiven Reiter schließen → zurück zur Liste der Pfadzeile
         $this->post('/web/reiter/schliessen', ['bereich' => 'rechnungen', 'key' => (string) $old, 'aktiv' => '1', 'liste' => '/web/abrechnung/lieferscheine']);

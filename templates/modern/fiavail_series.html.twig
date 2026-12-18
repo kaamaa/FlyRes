@@ -5,7 +5,7 @@
 
 {% block content %}
 {% set wdays = {1:'Mo', 2:'Di', 3:'Mi', 4:'Do', 5:'Fr', 6:'Sa', 7:'So'} %}
-  {{ ph.tabs([{label: 'Serie anlegen', icon: 'repeat'}]) }}
+  {{ ph.tabs([{label:'Verfügbarkeit Fluglehrer', icon:'clock', href: path('modern_fiweek')}, {label: 'Serie anlegen', icon: 'repeat', active: true}]) }}
   <div class="fr-panel">
     <div class="fr-pactions">
       <button type="submit" form="fis_form" class="fr-btn">Serie anlegen</button>

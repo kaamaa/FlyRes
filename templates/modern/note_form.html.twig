@@ -18,7 +18,8 @@
   .fr-editor a{color:var(--fr-blue,#3b6ea5);} .fr-editor mark{background:#fff3bf;padding:0 2px;border-radius:2px;}
 </style>
 
-  {{ ph.tabs([{label: isNew ? 'Neuer Pinnwandeintrag' : 'Pinnwandeintrag bearbeiten', icon: 'pin'}]) }}
+  {{ ph.tabs([{label:'Alle', icon:'pin', href: path('modern_notes')}, {label:'Meine', icon:'user', href: path('modern_notes', {scope:'meine'})},
+              {label: isNew ? 'Neuer Pinnwandeintrag' : 'Pinnwandeintrag bearbeiten', icon: 'pin', active: true}]) }}
   <div class="fr-panel">
     <div class="fr-pactions">
       <button type="submit" form="note_form" class="fr-btn">Eintrag speichern</button>

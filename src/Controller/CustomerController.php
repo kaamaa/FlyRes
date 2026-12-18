@@ -583,6 +583,10 @@ final class CustomerController extends AbstractController
         }
         $id = $u ? (int) $u->getId() : 0;
         $s  = $id ? $this->mails->settings($id) : null;
+        // Menüpunkt/Pfadzeile: aus den Kunden der Abrechnung (oder Kunde ohne Anmeldung) → Abrechnung › Stammdaten
+        if (!$self && ($von === 'kunden' || ($u !== null && !($v['has_login'] ?? true)))) {
+            $this->container->get('request_stack')->getCurrentRequest()?->attributes->set('_nav', 'stammdaten');
+        }
         $response = $this->render('modern/customer.html.twig', [
             'v' => $v, 'errors' => $errors, 'notice' => $notice, 'self' => $self, 'isNew' => $u === null, 'von' => $von,
             'canBilling' => $self ? $bil !== null : $this->isGranted(BillingVoter::BILLING),

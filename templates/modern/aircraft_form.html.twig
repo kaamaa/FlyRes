@@ -5,7 +5,7 @@
 {% block pagehead %}{% endblock %}
 
 {% block content %}
-  {{ ph.tabs([{label: isNew ? 'Neues Flugzeug' : 'Flugzeug bearbeiten', icon: 'plane'}]) }}
+  {{ ph.tabs([{label:'Flugzeuge', icon:'plane', href: path('modern_aircraft')}, {label:'Flugzeugtypen', icon:'plane', href: path('modern_aircraft', {tab:'typen'})}, {label: isNew ? 'Neues Flugzeug' : 'Flugzeug bearbeiten', icon: 'plane', active: true}]) }}
   <div class="fr-panel">
     <div class="fr-pactions">
       <button type="submit" form="ac_form" class="fr-btn">Flugzeug speichern</button>

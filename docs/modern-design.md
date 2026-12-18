@@ -37,17 +37,20 @@ Karteireiter (ph.tabs)          ← Reiter, kräftige Rahmen; aktiver = weiß
 ```
 Fehlt eine Zeile (keine Filter / keine Aktion), entfällt sie (`.fr-pactions:empty` blendet aus).
 
-## Navigation (seit 2026-12-18, zuerst in der Abrechnung)
+## Navigation (seit 2026-12-18)
 
 1. **Menü links = Bereiche.** Jede Gruppe lässt sich auf- und zuklappen (`_sidebar.html.twig`, Zustand in `localStorage`
    „fr.nav"); die Gruppe der offenen Seite ist immer offen. Die Abrechnung ist nach Arbeitsablauf geordnet:
    Monatsablauf (1 Flugbuch, 2 Abrechnungslauf, 3 Versand), Belege, Geld, Einrichtung.
 2. **Reiter oben = Geschwister.** Die Listen eines Themas stehen immer als feste Reiter in gleicher Reihenfolge,
-   z. B. `Rechnungen | Lieferscheine`, `Konten | Offene Posten | Ausgebucht`.
-3. **Einzelnes = eigener Reiter** mit × (`App\Service\OpenTabs`); schließt man den aktiven, geht es zur Liste der Pfadzeile.
-4. **Ein Zurück-Knopf:** „‹ Zurück zu …“ ganz links in der Aktionszeile, zur Liste, zu der das Ding gehört
-   (Filter/Suche gemerkt über `RemembersListQuery`). Keine Varianten wie „Zur Liste“ oder „Zur Übersicht“.
-5. **Pfadzeile** „Abrechnung › Belege › Lieferscheine“ erscheint automatisch über `ph.tabs` (`fr_nav_crumbs`).
+   z. B. `Rechnungen | Lieferscheine`, `Konten | Offene Posten | Ausgebucht`, `Flugzeuge | Flugzeugtypen`.
+   Auch Formulare und Detailseiten zeigen diese Reiter, dahinter den eigenen (aktiven) Reiter.
+3. **Einzelnes = eigener Reiter** – bei Belegen und Konten mit × (`App\Service\OpenTabs`); schließt man den aktiven,
+   geht es zur Liste der Pfadzeile.
+4. **Kein eigener Zurück-Knopf.** Zurück geht es über Menü, Reiter oder Pfadzeile (Listen merken Filter/Suche über
+   `RemembersListQuery`) oder mit der Zurück-Taste des Browsers. In Formularen steht „Abbrechen“ direkt neben „Speichern“.
+5. **Pfadzeile** „Abrechnung › Belege › Lieferscheine“ bzw. „Stammdaten › Flugzeuge“ erscheint automatisch über `ph.tabs`
+   (`fr_nav_crumbs`); Seiten ohne Bereich (Dashboard, Reservieren, Meine Daten, Anleitung) haben keine.
    Welcher Menüpunkt zu einer Route gehört, steht an **einer** Stelle: `App\Twig\NavigationExtension`.
    Ein Controller kann ihn per Request-Attribut `_nav` festlegen (z. B. alter Lieferschein in der Belegansicht).
 

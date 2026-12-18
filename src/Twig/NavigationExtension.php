@@ -8,13 +8,30 @@ use Twig\Extension\AbstractExtension;
 use Twig\TwigFunction;
 
 /**
- * Navigation des modernen Webs an einer Stelle: welcher Menüpunkt der Abrechnung zur aktuellen Seite gehört
- * (fr_nav_active) und die Pfadzeile „Abrechnung › Belege › Lieferscheine" darüber (fr_nav_crumbs).
+ * Navigation des modernen Webs an einer Stelle: welcher Menüpunkt zur aktuellen Seite gehört (fr_nav_active)
+ * und die Pfadzeile darüber (fr_nav_crumbs), z. B. „Abrechnung › Belege › Lieferscheine" oder „Stammdaten › Flugzeuge".
+ * Seiten ohne Bereich (Dashboard, Reservieren, Meine Daten, Anleitung) haben keine Pfadzeile.
  * Eine Seite kann den Menüpunkt selbst festlegen, indem der Controller das Request-Attribut „_nav" setzt
  * (z. B. ein alter Lieferschein, der in der Belegansicht angezeigt wird).
  */
 final class NavigationExtension extends AbstractExtension
 {
+    /** Menüpunkte außerhalb der Abrechnung: Schlüssel => [Bereich, Bezeichnung, Route der Liste]. */
+    public const AREAS = [
+        'uebersichten' => ['Ansichten', 'Übersichten', 'modern_overview'],
+        'buchungen'    => ['Ansichten', 'Buchungen', 'modern_bookings'],
+        'fluglehrer'   => ['Ansichten', 'Verfügbarkeit Fluglehrer', 'modern_fiweek'],
+        'flugzeuge'    => ['Stammdaten', 'Flugzeuge', 'modern_aircraft'],
+        'lizenzen'     => ['Stammdaten', 'Lizenzen', 'modern_licences'],
+        'pinnwand'     => ['Stammdaten', 'Pinnwand', 'modern_notes'],
+        'wb'           => ['Flugvorbereitung', 'Weight & Balance', 'modern_wb'],
+        'flugplanung'  => ['Flugvorbereitung', 'Flugplanung', 'modern_flightplan'],
+        'sonne'        => ['Flugvorbereitung', 'Sonnenaufgang / Untergang', 'modern_sunrise'],
+        'nutzer'       => ['Administration', 'Nutzer', 'modern_users'],
+        'mandanten'    => ['Administration', 'Mandanten', 'modern_mandanten'],
+        'diagnose'     => ['Administration', 'Diagnose', 'modern_system'],
+    ];
+
     /** Menüpunkte der Abrechnung: Schlüssel => [Gruppe, Bezeichnung, Route der Liste]. */
     public const BILLING = [
         'flugbuch'      => ['Monatsablauf', 'Flugbuch', 'modern_flightlog'],
@@ -40,6 +57,16 @@ final class NavigationExtension extends AbstractExtension
         'modern_billing_reports' => 'auswertungen',
         'modern_billing_compare' => 'vergleich',
         'modern_billing' => 'stammdaten',
+        'modern_overview' => 'uebersichten', 'modern_day' => 'uebersichten',
+        'modern_booking' => 'buchungen',
+        'modern_fiweek' => 'fluglehrer', 'modern_fiavail' => 'fluglehrer',
+        'modern_aircraft' => 'flugzeuge', 'modern_actype' => 'flugzeuge',
+        'modern_licence' => 'lizenzen',
+        'modern_note' => 'pinnwand',
+        'modern_wb' => 'wb', 'modern_flightplan' => 'flugplanung', 'modern_sunrise' => 'sonne',
+        'modern_user' => 'nutzer', 'modern_maildist' => 'nutzer',
+        'modern_mandant' => 'mandanten',
+        'modern_system' => 'diagnose',
     ];
 
     /** Bekommt die Anfrage und den URL-Erzeuger. */
@@ -53,7 +80,7 @@ final class NavigationExtension extends AbstractExtension
         return [new TwigFunction('fr_nav_active', [$this, 'active']), new TwigFunction('fr_nav_crumbs', [$this, 'crumbs'])];
     }
 
-    /** Liefert den Schlüssel des aktiven Abrechnungs-Menüpunkts (null außerhalb der Abrechnung). */
+    /** Liefert den Schlüssel des aktiven Menüpunkts (null auf Seiten ohne Bereich). */
     public function active(): ?string
     {
         $req = $this->requests->getMainRequest();
@@ -61,7 +88,7 @@ final class NavigationExtension extends AbstractExtension
             return null;
         }
         $nav = $req->attributes->get('_nav');
-        if (is_string($nav) && isset(self::BILLING[$nav])) {
+        if (is_string($nav) && (isset(self::BILLING[$nav]) || isset(self::AREAS[$nav]))) {
             return $nav;
         }
 
@@ -82,7 +109,7 @@ final class NavigationExtension extends AbstractExtension
     }
 
     /**
-     * Pfadzeile der aktuellen Seite: Bereich, Gruppe, Liste (mit Link). Leer außerhalb der Abrechnung.
+     * Pfadzeile der aktuellen Seite: Bereich, (in der Abrechnung) Gruppe, Liste mit Link. Leer auf Seiten ohne Bereich.
      * @return list<array{label: string, href: ?string}>
      */
     public function crumbs(): array
@@ -90,6 +117,11 @@ final class NavigationExtension extends AbstractExtension
         $key = $this->active();
         if ($key === null) {
             return [];
+        }
+        if (isset(self::AREAS[$key])) {
+            [$area, $label, $route] = self::AREAS[$key];
+
+            return [['label' => $area, 'href' => null], ['label' => $label, 'href' => $this->urls->generate($route)]];
         }
         [$group, $label, $route] = self::BILLING[$key];
 

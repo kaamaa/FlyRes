@@ -5,7 +5,7 @@
 {% block pagehead %}{% endblock %}
 
 {% block content %}
-  {{ ph.tabs([{label: planeName, icon: 'plane'}]) }}
+  {{ ph.tabs([{label:'Tag', icon:'chart', href: path('modern_overview', {ansicht:'tag'})}, {label:'14 Tage', icon:'chart', href: path('modern_overview', {ansicht:'14tage'})}, {label:'Monat', icon:'chart', href: path('modern_overview', {ansicht:'monat'})}, {label: planeName, icon: 'plane', active: true}]) }}
   <div class="fr-panel">
     <div class="fr-phead">
       <span class="fr-pernav">
@@ -15,8 +15,6 @@
       </span>
     </div>
     <div class="fr-pactions">
-      <a class="fr-btn sec" href="{{ path('modern_overview') }}">{{ icon.ic('chevleft') }} Übersicht</a>
-      <span class="fr-pgap"></span>
       <a class="fr-btn" href="{{ path('modern_reserve', {date: dateIso, plane: planeId}) }}">{{ icon.ic('plus') }} Reservieren</a>
     </div>
     <div class="fr-pbody">

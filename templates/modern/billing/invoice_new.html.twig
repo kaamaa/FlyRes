@@ -22,9 +22,6 @@
     <form class="fr-phead" method="get" action="{{ path('modern_invoice_new') }}">
       <div class="fr-searchwrap">{{ icon.ic('search') }}<input class="fr-search" type="search" name="q" value="{{ q }}" placeholder="Kunde suchen: Name, Kundennummer, Firma, Ort …" autofocus></div>
     </form>
-    <div class="fr-pactions">
-      <a class="fr-btn" href="{{ path('modern_invoices') }}">{{ icon.ic('chevleft') }} Zurück zu Rechnungen</a>
-    </div>
     <div class="fr-pbody">
       {% include 'modern/billing/_messages.html.twig' with {errors: []} %}
       <p class="nv-mut" style="margin:0 0 12px;">Für Rechnungen ohne Flüge, z. B. Werkstatt, Material oder Sprit. Such dir den Kunden und leg die Rechnung an –

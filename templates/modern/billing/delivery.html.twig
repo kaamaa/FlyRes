@@ -52,7 +52,6 @@
           <button class="fr-btn del" type="submit">{{ icon.ic('trash') }} Entwurf löschen</button>
         </form>
       {% else %}
-        <a class="fr-btn" href="{{ path('modern_invoice_deliveries') }}">{{ icon.ic('chevleft') }} Zurück zu Lieferscheine</a>
         {% if inv.pdf_path %}<a class="fr-btn" href="{{ path('modern_invoice_file', {id: inv.id, kind: 'pdf'}) }}" target="_blank" rel="noopener">{{ icon.ic('printer') }} PDF öffnen</a>{% endif %}
         <form method="post" action="{{ path('modern_invoice_delivery_copy', {id: inv.id}) }}" style="display:inline;margin:0;">
           <button class="fr-btn" type="submit">{{ icon.ic('repeat') }} Als neuen Lieferschein kopieren</button>
