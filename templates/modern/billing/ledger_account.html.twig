@@ -49,7 +49,10 @@
       {% set bal = probe ? st.probeBalance : st.balance %}
       {% set oldest = openItems|first %}
       <p class="lg-sum">
-        {% if bal < -0.005 %}
+        {% if not st.accountId and st.knr == '' %}
+          <b>Sammelposten ohne Kundennummer</b>: Buchungen aus dem Altsystem, die keinem Kunden zugeordnet sind (meist Barverkäufe
+          und einmalige Rechnungen). Stand: <b class="{{ bal < 0 ? 'lg-minus' : 'lg-plus' }}">{{ bal|number_format(2, ',', '.') }} €</b>.
+        {% elseif bal < -0.005 %}
           {% set nInv = openItems|filter(i => i.invoice)|length %}
           {% set nVor = openItems|filter(i => i.kind == 'vortrag')|length %}
           {% set nOther = openItems|length - nInv - nVor %}

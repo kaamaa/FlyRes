@@ -293,6 +293,21 @@ final class LedgerTest extends DatabaseTestCase
         self::assertStringContainsString('ausgeglichen', $this->content());
     }
 
+    /** Altbuchungen ohne Kundennummer: Zeile „ohne Kundennummer" in der Übersicht führt zum Sammelposten (kein 404). */
+    public function testEntriesWithoutCustomerNumber(): void
+    {
+        $conn = $this->em->getConnection();
+        $conn->insert('fres_ledger_entry', ['clientid' => $this->tenant->getId(), 'entry_date' => '2017-04-05', 'kind' => 'rechnung',
+            'amount' => '-2250.00', 'reference' => 'R170196', 'mode' => 'echt', 'source' => 'altsystem', 'legacy_key' => 'x1', 'created_at' => '2026-12-17 10:00:00']);
+        self::assertSame(200, $this->get('/web/abrechnung/konten'));
+        self::assertStringContainsString('href="/web/abrechnung/konten/k"', $this->content());
+        self::assertSame(200, $this->get('/web/abrechnung/konten/k'));
+        self::assertStringContainsString('Sammelposten ohne Kundennummer', $this->content());
+        self::assertStringContainsString('-2.250,00 €', $this->content());
+        self::assertSame(200, $this->get('/web/abrechnung/offene-posten'));
+        self::assertStringContainsString('ohne Kundennummer', $this->content());
+    }
+
     /**
      * Geöffnete Reiter: jedes angesehene Konto bekommt einen, höchstens 6 (der am längsten nicht angesehene fällt weg),
      * Reihenfolge bleibt; × schließt, beim gerade offenen geht es zur Liste.

@@ -93,9 +93,9 @@ final class OpenItems
         if ($acc === null && $knr === null) {
             return [];
         }
-        $where = $acc !== null ? 'e.account_id = ?' : 'e.account_id IS NULL AND e.customer_number = ?';
+        [$where, $params] = Ledger::accountWhere('e', $acc, $knr);
 
-        return array_reverse($this->build($cid, $where, [$acc ?? $knr])[$key] ?? []);
+        return array_reverse($this->build($cid, $where, $params)[$key] ?? []);
     }
 
     /**
@@ -116,7 +116,7 @@ final class OpenItems
                 if ($i['rest'] < 0.005 || ($filter === 'ueberfaellig' && $i['status'] !== 'ueberfaellig') || ($filter === 'teilweise' && $i['paid'] < 0.005)) {
                     continue;
                 }
-                [$name, $number] = $names[(string) $key] ?? ['Altkunde ' . substr((string) $key, 1), null];
+                [$name, $number] = $names[(string) $key] ?? ((string) $key === 'k' ? ['ohne Kundennummer', null] : ['Altkunde ' . substr((string) $key, 1), null]);
                 $out[] = $i + ['key' => (string) $key, 'name' => $name, 'number' => $number];
             }
         }
@@ -142,7 +142,7 @@ final class OpenItems
         foreach ($rows as $r) {
             $key = $r['account_id'] !== null ? (string) $r['account_id'] : 'k' . $r['customer_number'];
             $bad = str_starts_with((string) $r['text'], self::TEXT_BAD_DEBT);
-            [$name, $number] = $names[$key] ?? ['Altkunde ' . $r['customer_number'], $r['customer_number']];
+            [$name, $number] = $names[$key] ?? ($key === 'k' ? ['ohne Kundennummer', null] : ['Altkunde ' . $r['customer_number'], $r['customer_number']]);
             $out[] = ['key' => $key, 'name' => $name, 'number' => $number, 'date' => $r['entry_date'], 'amount' => (float) $r['amount'],
                 'kind' => $bad ? 'Forderung ausgebucht' : 'Rest erlassen', 'reason' => substr((string) $r['text'], strlen($bad ? self::TEXT_BAD_DEBT : self::TEXT_SMALL)),
                 'reference' => $r['reference'], 'invoice' => $r['invoice_id'] !== null ? (int) $r['invoice_id'] : null,

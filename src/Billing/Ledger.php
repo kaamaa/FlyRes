@@ -133,10 +133,10 @@ final class Ledger
             return null;
         }
         $conn = $this->em->getConnection();
-        $where = $acc !== null ? 'e.account_id = ?' : 'e.account_id IS NULL AND e.customer_number = ?';
+        [$where, $params] = self::accountWhere('e', $acc, $knr);
         $rows = $conn->fetchAllAssociative(
             "SELECT e.*, i.doc_type, i.number AS invoice_number FROM fres_ledger_entry e LEFT JOIN fres_invoice i ON i.id = e.invoice_id
-              WHERE e.clientid = ? AND {$where} ORDER BY e.entry_date, e.id", [$cid, $acc ?? $knr]);
+              WHERE e.clientid = ? AND {$where} ORDER BY e.entry_date, e.id", array_merge([$cid], $params));
         if (!$rows && ($acc === null || !$conn->fetchOne('SELECT id FROM FRes_accounts WHERE id = ? AND clientid = ?', [$acc, $cid]))) {
             return null;
         }
@@ -155,7 +155,7 @@ final class Ledger
         }
         unset($r);
         [$name, $number] = $this->names($cid, [['account_id' => $acc, 'knr' => $knr]])[$acc !== null ? (string) $acc : 'k' . $knr]
-            ?? ['Altkunde ' . $knr, $knr];
+            ?? ($knr === '' ? ['ohne Kundennummer', null] : ['Altkunde ' . $knr, $knr]);
 
         return ['key' => $key, 'name' => $name, 'number' => $number, 'accountId' => $acc, 'knr' => $knr, 'entries' => $rows,
             'balance' => round($run, 2), 'probeBalance' => round($probe, 2), 'hasProbe' => (bool) array_filter($rows, static fn ($r) => $r['mode'] === 'probe')];
@@ -331,6 +331,23 @@ final class Ledger
             ->describe(null, Invoice::TYPES[$inv->getDocType()] . ' ' . $inv->getNumber(), $inv->getDocType() . $inv->getNumber(), $inv->getId())
             ->touchBy($user);
         $this->em->persist($e);
+    }
+
+    /**
+     * SQL-Bedingung für ein Konto: FlyRes-Konto über die ID, Altkunde über die Kundennummer, „k" (leer) = Sammelposten
+     * der Altbuchungen ohne Kundennummer (meist Barverkäufe).
+     * @return array{0: string, 1: list<int|string>}
+     */
+    public static function accountWhere(string $alias, ?int $acc, ?string $knr): array
+    {
+        if ($acc !== null) {
+            return ["{$alias}.account_id = ?", [$acc]];
+        }
+        if ((string) $knr === '') {
+            return ["{$alias}.account_id IS NULL AND ({$alias}.customer_number IS NULL OR {$alias}.customer_number = '')", []];
+        }
+
+        return ["{$alias}.account_id IS NULL AND {$alias}.customer_number = ?", [$knr]];
     }
 
     /** Zerlegt den Kontoschlüssel: „123" = Konto-ID, „k456" = Altkunde mit Kundennummer 456. */
