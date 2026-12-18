@@ -67,10 +67,15 @@ final class BillingFlightLogController extends AbstractController
         }
 
         $this->audit->log('billing.flights.save', ['aircraft' => $plane->getId(), 'month' => $month,
-            'saved' => $res['saved'], 'deleted' => $res['deleted'], 'no_flight' => $res['noFlight']]);
+            'saved' => $res['saved'], 'deleted' => $res['deleted'], 'no_flight' => $res['noFlight'], 'reopened' => $res['reopened']]);
         $this->addFlash('billing', sprintf('Gespeichert: %d %s%s%s.', $res['saved'], $res['saved'] === 1 ? 'Flug' : 'Flüge',
             $res['deleted'] ? sprintf(', %d gelöscht', $res['deleted']) : '',
             $res['noFlight'] ? sprintf(', %d × „kein Flug" geändert', $res['noFlight']) : ''));
+        if ($res['reopened']) {
+            $this->addFlash('billing', sprintf('%d geprüfte%s geändert – %s wieder auf „erfasst“ und %s neu geprüft werden.',
+                $res['reopened'], $res['reopened'] === 1 ? 'r Flug wurde' : ' Flüge wurden', $res['reopened'] === 1 ? 'er steht' : 'sie stehen',
+                $res['reopened'] === 1 ? 'muss' : 'müssen'));
+        }
 
         return $this->redirectToRoute('modern_flightlog', ['flugzeug' => $plane->getId(), 'monat' => $month]);
     }

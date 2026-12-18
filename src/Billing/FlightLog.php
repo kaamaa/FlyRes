@@ -85,7 +85,7 @@ final class FlightLog
      *
      * @param list<array<string,string>> $rows     Zeilen wie aus dem Formular
      * @param array<int|string,string>   $noFlight Reservierungs-ID => Grund ('' = offen)
-     * @return array{errors: array<int,string>, general: list<string>, saved: int, deleted: int, noFlight: int}
+     * @return array{errors: array<int,string>, general: list<string>, saved: int, deleted: int, noFlight: int, reopened: int}
      */
     public function save(int $cid, FresAircraft $plane, array $rows, array $noFlight, string $username, ?int $userId, ?\DateTimeImmutable $month = null): array
     {
@@ -98,6 +98,7 @@ final class FlightLog
         $plan     = [];          // [index, Flight|null, Daten]
         $deletes  = [];
         $withFlights = [];
+        $reopened = 0;
 
         foreach ($rows as $i => $r) {
             $id  = (int) ($r['id'] ?? 0);
@@ -109,10 +110,11 @@ final class FlightLog
                     continue;
                 }
                 if (!$old->isOpenForCapture()) {
-                    continue;   // geprüfte und abgerechnete Flüge stehen nur zur Ansicht da
+                    continue;   // abgerechnete Flüge und Flüge in einem Rechnungsentwurf stehen nur zur Ansicht da
                 }
                 if (!empty($r['delete'])) {
                     $deletes[] = $old;
+                    $reopened += $old->getStatus() === Flight::STATUS_CHECKED ? 1 : 0;
                     continue;
                 }
             }
@@ -125,6 +127,13 @@ final class FlightLog
             if (is_string($err)) {
                 $errors[$i] = $err;
                 continue;
+            }
+            // geprüfter Flug: unverändert bleibt er geprüft; geändert geht nur er zurück auf „erfasst" (neu prüfen)
+            if ($old && $old->getStatus() === Flight::STATUS_CHECKED) {
+                if (!self::differs($old, $err)) {
+                    continue;
+                }
+                $reopened++;
             }
             $plan[] = [$i, $old, $err];
             if ($err['booking']) {
@@ -180,7 +189,7 @@ final class FlightLog
         if ($errors || $general) {
             ksort($errors);
 
-            return ['errors' => $errors, 'general' => $general, 'saved' => 0, 'deleted' => 0, 'noFlight' => 0];
+            return ['errors' => $errors, 'general' => $general, 'saved' => 0, 'deleted' => 0, 'noFlight' => 0, 'reopened' => 0];
         }
 
         $saved = 0;
@@ -208,7 +217,17 @@ final class FlightLog
         }
         $this->em->flush();
 
-        return ['errors' => [], 'general' => [], 'saved' => $saved, 'deleted' => count($deletes), 'noFlight' => count($noFlightChanges)];
+        return ['errors' => [], 'general' => [], 'saved' => $saved, 'deleted' => count($deletes), 'noFlight' => count($noFlightChanges), 'reopened' => $reopened];
+    }
+
+    /** Prüft, ob die Formularwerte einer Zeile vom gespeicherten Flug abweichen (Zeiten, Plätze, Personen, Flugart, Bemerkung …). */
+    private static function differs(Flight $f, array $d): bool
+    {
+        return [$d['type']->getId(), $d['pilot'], $d['instructor'], $d['invoice'], $d['dep'], $d['arr'], $d['landings'], $d['booking'],
+                $d['times']->takeoffUtc->format('Y-m-d H:i'), $d['times']->landingUtc->format('Y-m-d H:i'), $d['remark'], $d['hold'], $d['noCharge']]
+            !== [$f->getFlightTypeId(), $f->getPilotAccountId(), $f->getInstructorAccountId(), $f->getInvoiceAccountId(), $f->getDepIcao(), $f->getArrIcao(),
+                $f->getLandings(), $f->getBookingId(), $f->getTakeoffUtc()->format('Y-m-d H:i'), $f->getLandingUtc()->format('Y-m-d H:i'),
+                (string) $f->getRemark(), $f->getStatus() === Flight::STATUS_BLOCKED, $f->getNoChargeReason()];
     }
 
     /** Liefert die Konten des Mandanten (nicht gelöscht) als ID => „Nachname, Vorname" für die Auswahllisten. */

@@ -297,10 +297,14 @@ class Flight
     /** Liefert, ob der Flug noch geändert werden darf (nicht abgerechnet, in keinem Rechnungsentwurf, nicht gelöscht). */
     public function isEditable(): bool { return $this->status !== self::STATUS_BILLED && $this->invoiceId === null && !$this->isDeleted(); }
 
-    /** Liefert, ob der Flug in der Arbeitsliste bearbeitet werden kann (erfasst, Klärung, ohne Rechnung; geprüfte sind gesperrt). */
+    /**
+     * Liefert, ob der Flug in der Arbeitsliste bearbeitet werden kann: erfasst, geprüft, Klärung, ohne Rechnung – nicht,
+     * wenn er abgerechnet ist oder in einem Rechnungsentwurf steht (geprüfte gehen beim Ändern zurück auf „erfasst").
+     */
     public function isOpenForCapture(): bool
     {
-        return in_array($this->status, [self::STATUS_CAPTURED, self::STATUS_BLOCKED, self::STATUS_NO_CHARGE], true) && !$this->isDeleted();
+        return in_array($this->status, [self::STATUS_CAPTURED, self::STATUS_CHECKED, self::STATUS_BLOCKED, self::STATUS_NO_CHARGE], true)
+            && $this->invoiceId === null && !$this->isDeleted();
     }
     /** Liefert die Herkunft (erfasst/altsystem). */
     public function getSource(): string { return $this->source; }

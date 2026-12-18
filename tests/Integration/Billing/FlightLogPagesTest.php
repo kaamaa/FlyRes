@@ -277,7 +277,11 @@ final class FlightLogPagesTest extends DatabaseTestCase
         self::assertSame([Flight::STATUS_CAPTURED, null], [$f->getStatus(), $f->getNoChargeReason()], 'zurückgenommen');
     }
 
-    /** Monat prüfen: nicht bei offener Reservierung; danach geprüft und gesperrt (Speichern ändert nichts), aufheben geht. */
+    /**
+     * Monat prüfen: nicht bei offener Reservierung. Geprüfte Flüge bleiben änderbar: unverändert gespeichert bleiben sie
+     * geprüft, geändert geht nur dieser Flug zurück auf „erfasst". Flüge in einem Rechnungsentwurf sind ganz gesperrt.
+     * „Prüfung aufheben" setzt den Monat zurück.
+     */
     public function testMonthCheck(): void
     {
         $check = fn (string $a) => $this->post('/web/abrechnung/flugbuch/pruefen', ['flugzeug' => $this->plane->getId(), 'monat' => '2026-11', 'aktion' => $a]);
@@ -285,23 +289,43 @@ final class FlightLogPagesTest extends DatabaseTestCase
         $this->client->followRedirect();
         self::assertStringContainsString('Noch 1 Reservierung ist offen', $this->content());
 
+        $loose = ['booking' => '', 'type' => $this->charter->getId(), 'instructor' => ''];
         $this->save([
             $this->row(['takeoff' => '0905', 'landing' => '0950']),
-            $this->row(['booking' => '', 'date' => '2026-11-12', 'takeoff' => '1400', 'landing' => '1430', 'arr' => 'EDFM', 'type' => $this->charter->getId(), 'instructor' => '']),
+            $this->row($loose + ['date' => '2026-11-12', 'takeoff' => '1400', 'landing' => '1430']),
+            $this->row($loose + ['date' => '2026-11-13', 'takeoff' => '1400', 'landing' => '1430']),
         ]);
         self::assertSame(302, $check('pruefen'));
         $this->client->followRedirect();
-        self::assertStringContainsString('Monat geprüft: 1 Flug auf „geprüft“ gesetzt, 1 warten noch auf die Landegebühr', $this->content());
-        [$a, $b] = $this->flights();
-        self::assertSame([Flight::STATUS_CHECKED, Flight::STATUS_CAPTURED], [$a->getStatus(), $b->getStatus()]);
+        self::assertStringContainsString('Monat geprüft: 3 Flüge auf „geprüft“ gesetzt', $this->content());
         self::assertStringContainsString('Prüfung aufheben', $this->content());
-        self::assertMatchesRegularExpression('/name="rows\[0\]\[times\]" value="09:05 09:50"[^>]*disabled/', $this->content(), 'geprüfter Flug ist gesperrt');
+        self::assertMatchesRegularExpression('/name="rows\[0\]\[times\]" value="09:05 09:50"(?![^>]*disabled)[^>]*>/', $this->content(), 'geprüfter Flug ist änderbar');
+        [$a, $b, $c] = $this->flights();
+        $same = fn (Flight $f, array $over = []) => $this->row($over + ['id' => (string) $f->getId(), 'booking' => (string) ($f->getBookingId() ?? ''),
+            'date' => $f->getTakeoffUtc()->format('Y-m-d'), 'takeoff' => $f->getTakeoffUtc()->format('Hi'), 'landing' => $f->getLandingUtc()->format('Hi'),
+            'type' => (string) $f->getFlightTypeId(), 'instructor' => (string) ($f->getInstructorAccountId() ?? '')]);
 
-        $this->save([$this->row(['id' => $a->getId(), 'takeoff' => '1000', 'landing' => '1050'])]);
-        self::assertSame('09:05', $this->flights()[0]->getTakeoffUtc()->format('H:i'), 'geprüfter Flug bleibt unverändert');
+        // ganze Liste gespeichert, nur bei einem Flug die Zeit korrigiert → nur der geht zurück auf „erfasst"
+        self::assertSame(302, $this->save([$same($a, ['takeoff' => '0910']), $same($b), $same($c)]));
+        $this->client->followRedirect();
+        self::assertStringContainsString('1 geprüfter Flug wurde geändert', $this->content());
+        [$a, $b, $c] = $this->flights();
+        self::assertSame('09:10', $a->getTakeoffUtc()->format('H:i'));
+        self::assertSame([Flight::STATUS_CAPTURED, Flight::STATUS_CHECKED, Flight::STATUS_CHECKED], [$a->getStatus(), $b->getStatus(), $c->getStatus()]);
+
+        // im Rechnungsentwurf: gesperrt, Änderung wird nicht übernommen
+        $conn = $this->em->getConnection();
+        $conn->insert('fres_invoice', ['clientid' => $this->plane->getClientid(), 'doc_type' => 'R', 'status' => 'entwurf', 'mode' => 'probe', 'name1' => 'Test', 'invoice_date' => '2026-12-01',
+            'net_total' => '0.00', 'gross_total' => '0.00', 'source' => 'flyres', 'created_at' => '2026-12-01 10:00:00']);
+        $conn->executeStatement('UPDATE fres_flight SET invoice_id = ? WHERE id = ?', [(int) $conn->lastInsertId(), $c->getId()]);
+        $this->get($this->url());
+        self::assertStringContainsString('im Entwurf', $this->content());
+        self::assertStringContainsString('Steht in einem Rechnungsentwurf', $this->content());
+        $this->save([$same($c, ['takeoff' => '1300'])]);
+        self::assertSame('14:00', $this->flights()[2]->getTakeoffUtc()->format('H:i'), 'Flug im Entwurf bleibt unverändert');
 
         self::assertSame(302, $check('aufheben'));
-        self::assertSame(Flight::STATUS_CAPTURED, $this->flights()[0]->getStatus());
+        self::assertSame(Flight::STATUS_CAPTURED, $this->flights()[1]->getStatus());
     }
 
     /** Flugliste: Monatsstand je Flugzeug, Filter nach Status und Suche, nur mit Recht. */
