@@ -105,7 +105,7 @@ final class BillingInvoiceController extends AbstractController
         $page  = min($page, $pages);
         $rows  = $this->conn->fetchAllAssociative(
             'SELECT i.id, i.number, i.doc_type, i.mode, i.invoice_date, i.name1, i.name2, i.city, i.net_total, i.gross_total, i.account_id,
-                    i.legacy_customer_number, i.pdf_path IS NOT NULL AS has_pdf, i.xml_path IS NOT NULL AS has_xml,
+                    i.legacy_customer_number, i.pdf_path IS NOT NULL AS has_pdf, (i.xml_path IS NOT NULL AND i.doc_type <> \'L\') AS has_xml,
                     a.firstname, a.lastname' . $from
             . ' ORDER BY ' . $order . ' LIMIT ' . self::PER_PAGE . ' OFFSET ' . (($page - 1) * self::PER_PAGE), $params);
 

@@ -128,8 +128,11 @@ final class DeliveryNotesTest extends DatabaseTestCase
         $conn = $this->em->getConnection();
         $old = (int) $conn->fetchOne("SELECT id FROM fres_invoice WHERE clientid = ? AND doc_type = 'L'", [$this->tenant->getId()]);
         self::assertSame(302, $this->get('/web/abrechnung/lieferscheine/' . $old), 'Altbeleg öffnet die Belegansicht');
+        // Das Altsystem hat zu Lieferscheinen eine 0-€-XRechnung abgelegt: wird nicht angeboten
+        $conn->executeStatement("UPDATE fres_invoice SET xml_path = 'x/L.xml' WHERE id = ?", [$old]);
         $this->get('/web/abrechnung/rechnungen/' . $old);
         self::assertStringContainsString('Als neuen Lieferschein kopieren', $this->content());
+        self::assertStringNotContainsString('E-Rechnung', $this->content(), 'kein E-Rechnungs-Knopf beim Lieferschein');
         self::assertStringContainsString('<a href="/web/abrechnung/lieferscheine">Lieferscheine</a>', $this->content(), 'Pfadzeile führt zu den Lieferscheinen');
         self::assertMatchesRegularExpression('#class="fr-nav on" href="/web/abrechnung/lieferscheine"#', $this->content());
         // aktiven Reiter schließen → zurück zur Liste der Pfadzeile
