@@ -1,0 +1,63 @@
+# Bekannte Oberflächen-Befunde (Regel | Seite | Detail) – siehe UiRulesTest
+U03 | /web/abrechnung/stammdaten | Speichern ohne Abbrechen („einstellungen speichern“)
+U03 | /web/abrechnung/stammdaten/sonderpreise | Speichern ohne Abbrechen („sonderpreis speichern“)
+U04 | /web/abrechnung/stammdaten | Feld ohne Beschriftung: briefpapier
+U04 | /web/abrechnung/stammdaten | Feld ohne Beschriftung: footer_text
+U04 | /web/abrechnung/stammdaten | nur Platzhalter als Beschriftung: noise_classes
+U04 | /web/buchung/{n}/bearbeiten | nur Platzhalter als Beschriftung: description
+U04 | /web/flight-planning | Feld ohne Beschriftung: p-add-alt
+U04 | /web/flight-planning | Feld ohne Beschriftung: p-add-land
+U04 | /web/flight-planning | Feld ohne Beschriftung: p-add-start
+U04 | /web/flight-planning | Feld ohne Beschriftung: p-fuel
+U04 | /web/flight-planning | Feld ohne Beschriftung: p-region
+U04 | /web/flight-planning | Feld ohne Beschriftung: p-tas
+U04 | /web/flight-planning | Feld ohne Beschriftung: p-types
+U04 | /web/flight-planning | Feld ohne Beschriftung: p-wdir
+U04 | /web/flight-planning | Feld ohne Beschriftung: p-wspd
+U04 | /web/lizenz/neu | nur Platzhalter als Beschriftung: comment
+U04 | /web/lizenz/neu?user | nur Platzhalter als Beschriftung: comment
+U04 | /web/lizenz/{n} | nur Platzhalter als Beschriftung: comment
+U04 | /web/lizenztyp/neu | nur Platzhalter als Beschriftung: description
+U04 | /web/lizenztyp/{n} | nur Platzhalter als Beschriftung: description
+U04 | /web/reservieren | nur Platzhalter als Beschriftung: description
+U04 | /web/reservieren?date&plane | nur Platzhalter als Beschriftung: description
+U04 | /web/schulungszeit/neu | nur Platzhalter als Beschriftung: comment
+U04 | /web/schulungszeit/serie | nur Platzhalter als Beschriftung: comment
+U04 | /web/weight-balance | Feld ohne Beschriftung: wb-ac
+U04 | /web/weight-balance | Feld ohne Beschriftung: wb-ea
+U04 | /web/weight-balance | Feld ohne Beschriftung: wb-em
+U04 | /web/weight-balance | Feld ohne Beschriftung: wb-trip
+U05 | /web/abrechnung/konten/{n} | nichtssagender Knopftext „OK“
+U05 | /web/abrechnung/konten/{n}?dir&sort | nichtssagender Knopftext „OK“
+U07 | /web/abrechnung/stammdaten | Umschrift statt Umlaut: „faellig“
+U09 | /web/abrechnung/stammdaten/flugzeuge?neu | Eingabe pro Minute: „Preis pro Minute (netto, €)“
+U09 | /web/abrechnung/stammdaten/lehrer?neu | Eingabe pro Minute: „Preis pro Minute (netto, €)“
+U10 | /web | Emoji im Text
+U10 | /web/anleitung | Emoji im Text
+U10 | /web/auslastung | Emoji im Text
+U10 | /web/auslastung?ansicht | Emoji im Text
+U10 | /web/auslastung?ansicht&off | Emoji im Text
+U10 | /web/buchungen?umfang | Emoji im Text
+U10 | /web/flight-planning | Emoji im Text
+U10 | /web/flugzeuge | Emoji im Text
+U10 | /web/lizenzen?user | Emoji im Text
+U10 | /web/lizenztypen | Emoji im Text
+U10 | /web/mandanten | Emoji im Text
+U10 | /web/nutzer | Emoji im Text
+U10 | /web/pinnwand | Emoji im Text
+U10 | /web/pinnwand/neu | Emoji im Text
+U10 | /web/pinnwand/{n} | Emoji im Text
+U10 | /web/system | Emoji im Text
+U10 | /web/system?tab | Emoji im Text
+U13 | /web/abrechnung/ausgebucht | leer ohne Hinweis auf den nächsten Schritt: „Bisher wurde nichts ausgebucht.“
+U13 | /web/abrechnung/auswertungen/guthaben-ohne-rabatt | leer ohne Hinweis auf den nächsten Schritt: „Keine Kunden in dieser Liste.“
+U13 | /web/abrechnung/auswertungen/rabatt-ohne-guthaben | leer ohne Hinweis auf den nächsten Schritt: „Keine Kunden in dieser Liste.“
+U13 | /web/abrechnung/fluege?monat | leer ohne Hinweis auf den nächsten Schritt: „Keine Flüge für diese Auswahl.“
+U13 | /web/buchungen | leer ohne Hinweis auf den nächsten Schritt: „Keine Buchungen für diese Filter.“
+U13 | /web/buchungen?umfang | leer ohne Hinweis auf den nächsten Schritt: „Keine Buchungen für diese Filter.“
+U13 | /web/lizenzen | leer ohne Hinweis auf den nächsten Schritt: „Keine Lizenzen.“
+U13 | /web/lizenzen?scope | leer ohne Hinweis auf den nächsten Schritt: „Keine Lizenzen abgelaufen.“
+U13 | /web/lizenzen?user | leer ohne Hinweis auf den nächsten Schritt: „Keine Lizenzen.“
+U13 | /web/nutzer | leer ohne Hinweis auf den nächsten Schritt: „Keine Treffer.“
+U13 | /web/pinnwand?scope | leer ohne Hinweis auf den nächsten Schritt: „Keine eigenen Pinnwandeinträge.“
+U13 | /web/tag?date&plane | leer ohne Hinweis auf den nächsten Schritt: „Keine Reservierungen an diesem Tag.“

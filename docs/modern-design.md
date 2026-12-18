@@ -4,6 +4,8 @@ Verbindliche Regeln für alle Seiten unter `/web/*` (Twig, Layout `modern/layout
 Neue Seiten und Änderungen **müssen** diesen Konventionen folgen. Das Design steckt
 größtenteils schon in wiederverwendbaren Bausteinen – diese nutzen, nicht neu erfinden.
 
+Ob eine Seite **verständlich** ist, regelt `docs/ui-checkliste.md` (Grundsätze, Regeltest, Aufgaben-Tests).
+
 ## Bausteine (immer verwenden)
 
 - **Kopfzeile / Reiter:** `templates/modern/_pagehead.html.twig`
