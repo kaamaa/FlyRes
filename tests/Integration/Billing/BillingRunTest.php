@@ -93,13 +93,28 @@ final class BillingRunTest extends DatabaseTestCase
             $this->em->persist((new AircraftRate($cid, $this->plane->getId(), $g, 'charter', new \DateTimeImmutable('2025-05-24'), $p))->touchBy('test'));
         }
         $this->em->flush();
+        // Preisberechnung ohne gemerkte Entities (der Container kann nach Requests ein eigenes EntityManager-Exemplar haben)
+        $calc = function (int $account): array {
+            static::getContainer()->get('doctrine')->getManager()->clear();
+            $f = $this->flight()->setPilotAccountId($account)->setInstructorAccountId(null);
+
+            return static::getContainer()->get(\App\Billing\FlightCost::class)->forFlights($this->tenant->getId(), [$f], [$f->getFlightTypeId() => 'charter'], true)[0];
+        };
         $cost = function (int $account): float {
+            static::getContainer()->get('doctrine')->getManager()->clear();
             $f = $this->flight()->setPilotAccountId($account)->setInstructorAccountId(null);
             $kinds = [$f->getFlightTypeId() => 'charter'];
 
             return static::getContainer()->get(\App\Billing\FlightCost::class)->forFlights($this->tenant->getId(), [$f], $kinds, true)[0]['aircraft']['net'];
         };
         self::assertSame(50.0, $cost($this->fi->getId()), 'Fluglehrer: 50 Min. × 1,00');
+        $this->em->persist((new AccountBilling($this->fi->getId(), $cid))->setDiscountPct('5.00'));
+        $this->em->flush();
+        $disc = $calc($this->fi->getId());
+        self::assertSame([50.0, null], [$disc['aircraft']['net'], $disc['discount']], 'Fluglehrer-Preis statt Kundenrabatt, nicht beides');
+        $this->em->getConnection()->executeStatement('DELETE FROM fres_account_billing WHERE account_id = ?', [$this->fi->getId()]);
+        $this->em->clear();
+        self::assertSame(-10.0, $calc($this->pilot->getId())['discount']['aircraft'], 'Pilot zum Standardpreis: Rabatt 10 % bleibt');
         self::assertSame(100.0, $cost($this->pilot->getId()), 'Pilot: Standardpreis');
 
         $this->em->persist((new AccountBilling($this->fi->getId(), $cid))->setPriceGroup($this->em->find(\App\Entity\Billing\PriceGroup::class, $other->getId())));

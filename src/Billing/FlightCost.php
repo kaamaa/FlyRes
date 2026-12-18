@@ -49,6 +49,7 @@ final class FlightCost
         $accIds    = array_values(array_unique(array_map(static fn (Flight $f) => $f->getBilledAccountId(), $flights)));
         $customers = $this->customers($cid, $accIds);
         $specials  = $this->specialRates($cid, $accIds);
+        $fiGroup   = $this->instructorGroup($cid);
         $feeVat    = $this->feeVat($cid, array_values(array_unique(array_filter(array_map(static fn (Flight $f) => $f->getLandingFeeRuleId(), $flights)))));
 
         $out = [];
@@ -64,6 +65,7 @@ final class FlightCost
             }
             $c    = ['aircraft' => null, 'discount' => null, 'instructor' => null, 'fee' => null, 'net' => 0.0, 'gross' => 0.0, 'missing' => []];
 
+            $rate = $sp = null;
             if ($kind !== 'none') {
                 $rate = $this->aircraftRate($rates, $f->getAircraftId(), $kind, $cust['group'], $day);
                 $sp   = $this->specialOn($specials[$f->getAircraftId() . '|' . $f->getBilledAccountId()] ?? [], $day);
@@ -93,6 +95,11 @@ final class FlightCost
                 } else {
                     $c['missing'][] = sprintf('Kein Lehrerpreis am %s.', $day->format('d.m.Y'));
                 }
+            }
+
+            // Fluglehrer-Preis ersetzt den Kundenrabatt (nur ein Vorteil, nicht beides – anders als früher im Altsystem)
+            if ($fiGroup !== null && $rate && !$sp && $rate->getPriceGroup()?->getId() === $fiGroup) {
+                $cust['discount'] = 0.0;
             }
 
             // Kundenrabatt auf Flugzeug und Lehrer (wie im Altsystem auf den ganzen Schulungspreis), nicht auf Landegebühren
@@ -245,7 +252,7 @@ final class FlightCost
             $out[$h->getAccountId()] ??= ['group' => null, 'discount' => 0.0, 'history' => []];
             $out[$h->getAccountId()]['history'][] = $h;
         }
-        if ($fiGroup = $this->instructorGroup($cid)) {
+        if ($fiGroup = $this->instructorGroup($cid)) { // eigener Abruf, damit customers() allein vollständig bleibt
             foreach ($this->instructors($cid, $accountIds) as $acc) {
                 $out[$acc] ??= ['group' => null, 'discount' => 0.0, 'history' => []];
                 $out[$acc]['group'] ??= $fiGroup;
