@@ -28,6 +28,10 @@ final class OpenTabsController extends AbstractController
         $tabs->close($area, $key);
         $back = (string) $request->request->get('zurueck', '');
         $wasActive = $request->request->getBoolean('aktiv');
+        $list = (string) $request->request->get('liste', '');
+        if ($wasActive && preg_match('#^/web/[^\s]*$#', $list) && !str_starts_with($list, '//')) {
+            return $this->redirect($list);   // aktiver Reiter zu: zurück zur Liste, zu der die Seite gehört (Pfadzeile)
+        }
         if ($wasActive || !preg_match('#^/web/[^\s]*$#', $back) || str_starts_with($back, '//')) {
             return $this->redirectToRoute(self::LIST_ROUTES[$area]);
         }

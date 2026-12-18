@@ -90,7 +90,7 @@ final class InvoicePagesTest extends DatabaseTestCase
         self::assertResponseStatusCodeSame(404);
     }
 
-    /** Sortierung nach Spalten; Filter und Sortierung gehen beim Öffnen eines Belegs mit und kommen bei „Zur Liste" zurück. */
+    /** Sortierung nach Spalten; Filter und Sortierung gehen beim Öffnen eines Belegs mit und kommen bei „Zurück zu Rechnungen" zurück. */
     public function testSortAndListStateSurviveDetail(): void
     {
         $this->loginAs($this->admin);
@@ -106,14 +106,14 @@ final class InvoicePagesTest extends DatabaseTestCase
         self::assertCount(1, $link);
         $crawler = $this->client->request('GET', $link->attr('href'));
         self::assertResponseIsSuccessful();
-        $back = $crawler->selectLink('Zur Liste')->attr('href');
+        $back = $crawler->selectLink('Zurück zu Rechnungen')->attr('href');
         parse_str((string) parse_url($back, PHP_URL_QUERY), $q);
         self::assertSame(['jahr' => '2026', 'q' => 'Worms', 'sort' => 'nummer', 'dir' => 'desc'], $q);
         self::assertSame('/web/abrechnung/rechnungen', parse_url($back, PHP_URL_PATH));
 
         // fremde Parameter werden nicht durchgereicht
         $crawler = $this->client->request('GET', '/web/abrechnung/rechnungen/' . $this->invoiceId . '?jahr=2026&boese=1');
-        self::assertStringNotContainsString('boese', (string) $crawler->selectLink('Zur Liste')->attr('href'));
+        self::assertStringNotContainsString('boese', (string) $crawler->selectLink('Zurück zu Rechnungen')->attr('href'));
     }
 
     /** Suche wortweise (Reihenfolge, ue/ü egal); die Liste merkt sich die Auswahl, „Alle anzeigen" setzt sie zurück. */

@@ -10,7 +10,8 @@
 {% block pagehead %}{% endblock %}
 
 {% block content %}
-  {{ ph.tabs([{label: 'Rechnungen', icon: 'file', href: path('modern_invoices', listQuery)}]|merge(openTabs)) }}
+  {{ ph.tabs([{label: 'Rechnungen', icon: 'file', href: path('modern_invoices', listQuery)},
+              {label: 'Lieferscheine', icon: 'box', href: path('modern_invoice_deliveries')}]|merge(openTabs)) }}
 
   <style>
     .iv-send{border:1px solid var(--fr-line);background:#f6f8fb;border-radius:8px;padding:10px 14px;margin:0 0 14px;}
@@ -47,8 +48,8 @@
   <div class="fr-panel">
     <div class="fr-pactions">
       {% if inv.status == 'entwurf' %}
-        {% if inv.run_id %}<a class="fr-btn" href="{{ path('modern_billing_run') }}">{{ icon.ic('chevleft') }} Zum Abrechnungslauf</a>
-        {% else %}<a class="fr-btn" href="{{ path('modern_invoices', listQuery) }}">{{ icon.ic('chevleft') }} Zur Liste</a>{% endif %}
+        {% if inv.run_id %}<a class="fr-btn" href="{{ path('modern_billing_run') }}">{{ icon.ic('chevleft') }} Zurück zum Abrechnungslauf</a>
+        {% else %}<a class="fr-btn" href="{{ path('modern_invoices', listQuery) }}">{{ icon.ic('chevleft') }} Zurück zu Rechnungen</a>{% endif %}
         <a class="fr-btn" id="iv-prev" href="{{ path('modern_invoice_preview', {id: inv.id}) }}" target="_blank" rel="noopener">{{ icon.ic('file') }} Vorschau (PDF)</a>
         {% if control %}
           <button class="fr-btn" type="submit" form="iv-lines">{{ icon.ic('edit') }} Positionen speichern</button>
@@ -76,7 +77,8 @@
           <button class="fr-btn del" type="submit">{{ icon.ic('trash') }} Entwurf löschen</button>
         </form>
       {% else %}
-      <a class="fr-btn" href="{{ path('modern_invoices', listQuery) }}">{{ icon.ic('chevleft') }} Zur Liste</a>
+      {% if inv.doc_type == 'L' %}<a class="fr-btn" href="{{ path('modern_invoice_deliveries') }}">{{ icon.ic('chevleft') }} Zurück zu Lieferscheine</a>
+      {% else %}<a class="fr-btn" href="{{ path('modern_invoices', listQuery) }}">{{ icon.ic('chevleft') }} Zurück zu Rechnungen</a>{% endif %}
       {% if inv.doc_type == 'L' %}<form method="post" action="{{ path('modern_invoice_delivery_copy', {id: inv.id}) }}" style="display:inline;margin:0;">
         <button class="fr-btn" type="submit">{{ icon.ic('repeat') }} Als neuen Lieferschein kopieren</button></form>{% endif %}
       {% if cancelBlocker is same as('') %}<button class="fr-btn del" type="button" id="iv-stornobtn">{{ icon.ic('trash') }} Stornieren …</button>{% endif %}

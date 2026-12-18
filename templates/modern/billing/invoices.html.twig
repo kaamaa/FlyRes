@@ -16,7 +16,8 @@
 {% block pagehead %}{% endblock %}
 
 {% block content %}
-  {{ ph.tabs([{label: 'Rechnungen', icon: 'file', active: true, href: path('modern_invoices')}]|merge(openTabs)) }}
+  {{ ph.tabs([{label: 'Rechnungen', icon: 'file', active: true, href: path('modern_invoices')},
+              {label: 'Lieferscheine', icon: 'box', href: path('modern_invoice_deliveries')}]|merge(openTabs)) }}
 
   <style>
     .iv-table td,.iv-table th{white-space:nowrap;}
@@ -48,7 +49,6 @@
     </form>
     <div class="fr-pactions">
       <a class="fr-btn" href="{{ path('modern_invoice_new') }}">{{ icon.ic('plus') }} Neue Rechnung</a>
-      <a class="fr-btn" href="{{ path('modern_invoice_deliveries') }}">{{ icon.ic('archive') }} Lieferscheine</a>
     </div>
 
     <div class="fr-pbody">

@@ -5,6 +5,10 @@ namespace App\Controller;
 use App\Billing\DeliveryNotes;
 use App\Entity\Billing\Invoice;
 use App\Security\Voter\BillingVoter;
+use App\Service\OpenTabs;
+use Doctrine\DBAL\ArrayParameterType;
+use Doctrine\DBAL\Connection;
+use Doctrine\DBAL\ParameterType;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
 use Symfony\Component\HttpFoundation\HeaderUtils;
 use Symfony\Component\HttpFoundation\Request;
@@ -13,11 +17,14 @@ use Symfony\Component\HttpFoundation\Response;
 /**
  * Abrechnung → Rechnungen → Lieferscheine: Liste, Entwurf anlegen/bearbeiten/löschen, Vorschau, Abschließen, Kopieren.
  * Lieferscheine sind Versandpapiere ohne Preise und ohne Buchung (siehe App\Billing\DeliveryNotes). Nur Recht BILLING.
+ * Geöffnete Lieferscheine erscheinen als Reiter neben „Rechnungen | Lieferscheine" (gemeinsam mit den Belegen, Bereich „rechnungen").
  */
 final class BillingDeliveryController extends AbstractController
 {
-    /** Bekommt den Lieferschein-Dienst. */
-    public function __construct(private readonly DeliveryNotes $notes)
+    use RemembersListQuery;
+
+    /** Bekommt Lieferschein-Dienst, geöffnete Reiter und Datenbank. */
+    public function __construct(private readonly DeliveryNotes $notes, private readonly OpenTabs $tabs, private readonly Connection $conn)
     {
     }
 
@@ -25,6 +32,9 @@ final class BillingDeliveryController extends AbstractController
     public function index(Request $request): Response
     {
         $this->denyAccessUnlessGranted(BillingVoter::BILLING);
+        if ($back = $this->rememberListQuery($request, 'deliveries', ['jahr', 'q'], 'modern_invoice_deliveries')) {
+            return $back;   // Zurück zur Liste: Jahr und Suche von vorher
+        }
         $cid   = $this->clientid();
         $years = $this->notes->years($cid);
         $year  = $request->query->has('jahr') ? (int) $request->query->get('jahr') : ((int) date('Y'));
@@ -32,6 +42,7 @@ final class BillingDeliveryController extends AbstractController
 
         return $this->render('modern/billing/deliveries.html.twig', [
             'rows' => $this->notes->list($cid, $year ?: null, $q), 'years' => $years, 'year' => $year, 'q' => $q,
+            'openTabs' => $this->openTabs(null),
         ]);
     }
 
@@ -66,7 +77,12 @@ final class BillingDeliveryController extends AbstractController
             return $this->redirectToRoute('modern_invoice_show', ['id' => $id]);
         }
 
+        $name = trim((string) $inv['name1']);
+        $this->tabs->touch('rechnungen', (string) $id, ($inv['number'] ?? 'Entwurf') . ($name !== '' ? ' · ' . mb_strimwidth($name, 0, 20, '…') : ''),
+            $this->generateUrl('modern_invoice_delivery_show', ['id' => $id]));
+
         return $this->render('modern/billing/delivery.html.twig', [
+            'openTabs' => $this->openTabs((string) $id),
             'inv' => $inv, 'lines' => $this->notes->lines($id), 'draft' => $inv['status'] === Invoice::STATUS_DRAFT,
             'recipients' => $inv['status'] === Invoice::STATUS_DRAFT ? $this->notes->recipients($this->clientid()) : [],
         ]);
@@ -120,6 +136,18 @@ final class BillingDeliveryController extends AbstractController
         $this->addFlash($ok ? 'billing' : 'billing_error', $ok ? 'Entwurf gelöscht.' : 'Diesen Entwurf gibt es nicht (mehr).');
 
         return $this->redirectToRoute('modern_invoice_deliveries');
+    }
+
+    /** Geöffnete Belege als Reiter (gelöschte Entwürfe fallen weg); $active = ID des gerade angezeigten. */
+    private function openTabs(?string $active): array
+    {
+        if ($keys = $this->tabs->keys('rechnungen')) {
+            $this->tabs->keepOnly('rechnungen', $this->conn->fetchFirstColumn('SELECT id FROM fres_invoice WHERE clientid = ? AND id IN (?)',
+                [$this->clientid(), array_map('intval', $keys)], [ParameterType::INTEGER, ArrayParameterType::INTEGER]));
+        }
+
+        return array_map(static fn (array $t) => $t + ['icon' => 'file', 'close' => ['area' => 'rechnungen', 'key' => $t['key']]],
+            $this->tabs->items('rechnungen', $active));
     }
 
     /** Liefert die Mandanten-ID des angemeldeten Nutzers. */

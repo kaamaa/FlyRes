@@ -8,7 +8,7 @@
 
 {% block content %}
   {{ ph.tabs([{label: 'Rechnungen', icon: 'file', href: path('modern_invoices')},
-              {label: 'Lieferscheine', icon: 'archive', active: true, href: path('modern_invoice_deliveries')}]) }}
+              {label: 'Lieferscheine', icon: 'box', active: true, href: path('modern_invoice_deliveries')}]|merge(openTabs)) }}
 
   <style>
     .dl-mut{color:var(--fr-mut);}
@@ -40,7 +40,7 @@
         Lieferschein und nimm „Als neuen Lieferschein kopieren“.</p>
       {% if rows %}
         <table class="fr-dtable dl-table fr-sortable">
-          <thead><tr><th>Nummer</th><th>Datum</th><th>Empfänger</th><th>Inhalt</th><th class="num">Pos.</th></tr></thead>
+          <thead><tr><th>Nummer</th><th>Datum</th><th>Empfänger</th><th>Inhalt</th><th class="num">Pos.</th><th>PDF</th></tr></thead>
           <tbody>
           {% for r in rows %}
             {% set href = r.source == 'flyres' ? path('modern_invoice_delivery_show', {id: r.id}) : path('modern_invoice_show', {id: r.id}) %}
@@ -51,6 +51,7 @@
               <td>{{ r.name1 ?: '–' }}{% if r.city %} <span class="dl-mut">· {{ r.city }}</span>{% endif %}</td>
               <td class="dl-first" title="{{ r.subject ?: r.first_text }}">{{ r.subject ?: r.first_text }}</td>
               <td class="num">{{ r.positions }}</td>
+              <td>{% if r.pdf_path %}<a href="{{ path('modern_invoice_file', {id: r.id, kind: 'pdf'}) }}" target="_blank" rel="noopener">PDF</a>{% else %}<span class="dl-mut" title="Zu älteren Lieferscheinen aus dem Altsystem gibt es nur die Daten.">–</span>{% endif %}</td>
             </tr>
           {% endfor %}
           </tbody>

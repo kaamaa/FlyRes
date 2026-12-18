@@ -78,7 +78,8 @@ final class DeliveryNotesTest extends DatabaseTestCase
 
         // Lieferschein-Entwurf taucht nicht bei den Rechnungs-Entwürfen auf; Rechnungs-Abschluss lehnt ihn ab
         $this->get('/web/abrechnung/rechnungen/neu');
-        self::assertStringNotContainsString('Motorenbau GmbH', $this->content());
+        self::assertStringContainsString('<p class="nv-mut">Keine.</p>', $this->content(), 'keine angefangenen Einzelrechnungen');
+        self::assertStringContainsString('Entwurf · Motorenbau GmbH', $this->content(), 'als geöffneter Reiter neben Rechnungen | Lieferscheine');
         $r = static::getContainer()->get(\App\Billing\InvoiceCloser::class)->close($cid, $id, 'test');
         self::assertFalse($r['ok']);
         $this->get('/web/abrechnung/rechnungen/' . $id);
@@ -98,6 +99,13 @@ final class DeliveryNotesTest extends DatabaseTestCase
         self::assertStringContainsString('Lieferschein L' . date('y') . '0023 abgeschlossen', $this->content());
         self::assertStringContainsString('Zündkerze', $this->content());
         self::assertStringNotContainsString('name="rows[', $this->content(), 'abgeschlossen = nur ansehen');
+
+        // Navigation: Menüpunkt Lieferscheine aktiv, Pfadzeile, einheitlicher Zurück-Knopf
+        self::assertMatchesRegularExpression('#class="fr-nav on" href="/web/abrechnung/lieferscheine"#', $this->content());
+        self::assertStringContainsString('<a href="/web/abrechnung/lieferscheine">Lieferscheine</a>', $this->content());
+        self::assertStringContainsString('Zurück zu Lieferscheine', $this->content());
+        $this->get('/web/abrechnung/lieferscheine?jahr=0');
+        self::assertStringContainsString('/web/abrechnung/rechnungen/' . $id . '/pdf', $this->content(), 'PDF-Spalte');
 
         // nicht mehr änderbar, nicht löschbar
         $this->post("/web/abrechnung/lieferscheine/{$id}/speichern", ['kopf' => ['name1' => 'Andere'], 'rows' => []]);
@@ -122,6 +130,11 @@ final class DeliveryNotesTest extends DatabaseTestCase
         self::assertSame(302, $this->get('/web/abrechnung/lieferscheine/' . $old), 'Altbeleg öffnet die Belegansicht');
         $this->get('/web/abrechnung/rechnungen/' . $old);
         self::assertStringContainsString('Als neuen Lieferschein kopieren', $this->content());
+        self::assertStringContainsString('Zurück zu Lieferscheine', $this->content(), 'alter Lieferschein führt zurück zu den Lieferscheinen');
+        self::assertMatchesRegularExpression('#class="fr-nav on" href="/web/abrechnung/lieferscheine"#', $this->content());
+        // aktiven Reiter schließen → zurück zur Liste der Pfadzeile
+        $this->post('/web/reiter/schliessen', ['bereich' => 'rechnungen', 'key' => (string) $old, 'aktiv' => '1', 'liste' => '/web/abrechnung/lieferscheine']);
+        self::assertSame('/web/abrechnung/lieferscheine', $this->client->getResponse()->headers->get('Location'));
         $this->post('/web/abrechnung/lieferscheine/' . $old . '/kopieren');
         $copy = (int) basename((string) $this->client->getResponse()->headers->get('Location'));
         self::assertSame(['Motor zur Überholung', 'S/N 4711', '1.000'],

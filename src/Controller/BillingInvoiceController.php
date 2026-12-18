@@ -184,6 +184,12 @@ final class BillingInvoiceController extends AbstractController
         if ($inv['doc_type'] === \App\Billing\DeliveryNotes::TYPE && $inv['source'] === Invoice::SOURCE_FLYRES) {
             return $this->redirectToRoute('modern_invoice_delivery_show', ['id' => $id]);   // eigene Lieferschein-Seite
         }
+        // Menüpunkt: alter Lieferschein → Lieferscheine, Entwurf eines Abrechnungslaufs → Abrechnungslauf
+        if ($inv['doc_type'] === \App\Billing\DeliveryNotes::TYPE) {
+            $request->attributes->set('_nav', 'lieferscheine');
+        } elseif ($inv['run_id'] && $inv['status'] === Invoice::STATUS_DRAFT) {
+            $request->attributes->set('_nav', 'lauf');
+        }
         $lines = $this->conn->fetchAllAssociative(
             'SELECT l.*, f.id AS flight, s.valid_from AS sp_from, s.valid_to AS sp_to, s.price_per_min AS sp_min, s.vat_rate AS sp_vat
                FROM fres_invoice_line l LEFT JOIN fres_flight f ON f.id = l.flight_id LEFT JOIN fres_special_rate s ON s.id = l.special_rate_id

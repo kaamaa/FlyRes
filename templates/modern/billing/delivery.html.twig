@@ -24,8 +24,7 @@
 
 {% block content %}
   {{ ph.tabs([{label: 'Rechnungen', icon: 'file', href: path('modern_invoices')},
-              {label: 'Lieferscheine', icon: 'archive', href: path('modern_invoice_deliveries')},
-              {label: label, icon: 'file', active: true, href: path('modern_invoice_delivery_show', {id: inv.id})}]) }}
+              {label: 'Lieferscheine', icon: 'box', href: path('modern_invoice_deliveries')}]|merge(openTabs)) }}
 
   <style>
     .dl-mut{color:var(--fr-mut);}
@@ -53,7 +52,7 @@
           <button class="fr-btn del" type="submit">{{ icon.ic('trash') }} Entwurf löschen</button>
         </form>
       {% else %}
-        <a class="fr-btn" href="{{ path('modern_invoice_deliveries') }}">{{ icon.ic('chevleft') }} Zur Liste</a>
+        <a class="fr-btn" href="{{ path('modern_invoice_deliveries') }}">{{ icon.ic('chevleft') }} Zurück zu Lieferscheine</a>
         {% if inv.pdf_path %}<a class="fr-btn" href="{{ path('modern_invoice_file', {id: inv.id, kind: 'pdf'}) }}" target="_blank" rel="noopener">{{ icon.ic('printer') }} PDF öffnen</a>{% endif %}
         <form method="post" action="{{ path('modern_invoice_delivery_copy', {id: inv.id}) }}" style="display:inline;margin:0;">
           <button class="fr-btn" type="submit">{{ icon.ic('repeat') }} Als neuen Lieferschein kopieren</button>

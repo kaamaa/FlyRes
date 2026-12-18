@@ -8,10 +8,24 @@
    active (bool), badge. Ein Reiter ohne href wird als nicht-klickbarer
    Solo-Reiter (Seitentitel) dargestellt. Mit close: {area, key} bekommt der
    Reiter ein × (geöffnete Kunden/Belege, siehe App\Service\OpenTabs).
+   Darüber steht automatisch die Pfadzeile (fr_nav_crumbs), wo die Seite einem Menüpunkt zugeordnet ist.
 #}
 {% macro tabs(items) %}
   {# Makros haben eine isolierte Scope – Icon-Makro hier drin importieren. #}
   {% import 'modern/_icons.html.twig' as icon %}
+  {# Pfadzeile (bisher nur Abrechnung, siehe App\Twig\NavigationExtension): Bereich › Gruppe › Liste › geöffneter Reiter #}
+  {% set crumbs = fr_nav_crumbs() %}
+  {% if crumbs %}
+    {% set act = items|filter(t => t.active|default(false))|first %}
+    {% set more = act and act.label != (crumbs|last).label %}
+    <nav class="fr-crumbs" aria-label="Pfad">
+      {%- for c in crumbs -%}
+        {%- if not loop.first %}<span class="sep" aria-hidden="true">›</span>{% endif -%}
+        {%- if c.href and (more or not loop.last) %}<a href="{{ c.href }}">{{ c.label }}</a>{% else %}<span>{{ c.label }}</span>{% endif -%}
+      {%- endfor -%}
+      {%- if more %}<span class="sep" aria-hidden="true">›</span><span aria-current="page">{{ act.label }}</span>{% endif -%}
+    </nav>
+  {% endif %}
   <div class="fr-tabrow">
     {% for t in items %}
       {% set cls = 'fr-tab' ~ (t.active|default(false) ? ' on' : '') %}
@@ -24,6 +38,7 @@
           <form method="post" action="{{ path('modern_tab_close') }}" class="fr-tabclose">
             <input type="hidden" name="bereich" value="{{ t.close.area }}"><input type="hidden" name="key" value="{{ t.close.key }}">
             <input type="hidden" name="zurueck" value="{{ app.request.requestUri }}"><input type="hidden" name="aktiv" value="{{ t.active|default(false) ? 1 : 0 }}">
+            {%- if crumbs %}<input type="hidden" name="liste" value="{{ (crumbs|last).href }}">{% endif %}
             <button type="submit" title="Reiter schließen" aria-label="Reiter {{ t.label }} schließen">×</button>
           </form>
         </span>

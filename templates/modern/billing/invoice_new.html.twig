@@ -8,6 +8,7 @@
 
 {% block content %}
   {{ ph.tabs([{label: 'Rechnungen', icon: 'file', href: path('modern_invoices')},
+              {label: 'Lieferscheine', icon: 'box', href: path('modern_invoice_deliveries')},
               {label: 'Neue Rechnung', icon: 'plus', active: true, href: path('modern_invoice_new')}]|merge(openTabs)) }}
 
   <style>
@@ -22,7 +23,7 @@
       <div class="fr-searchwrap">{{ icon.ic('search') }}<input class="fr-search" type="search" name="q" value="{{ q }}" placeholder="Kunde suchen: Name, Kundennummer, Firma, Ort …" autofocus></div>
     </form>
     <div class="fr-pactions">
-      <a class="fr-btn" href="{{ path('modern_invoices') }}">{{ icon.ic('chevleft') }} Zur Liste</a>
+      <a class="fr-btn" href="{{ path('modern_invoices') }}">{{ icon.ic('chevleft') }} Zurück zu Rechnungen</a>
     </div>
     <div class="fr-pbody">
       {% include 'modern/billing/_messages.html.twig' with {errors: []} %}

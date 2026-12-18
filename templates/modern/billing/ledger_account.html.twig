@@ -7,7 +7,8 @@
 {% block pagehead %}{% endblock %}
 
 {% block content %}
-  {{ ph.tabs([{label: 'Konten', icon: 'euro', href: path('modern_ledger', listQuery)}]|merge(openTabs)) }}
+  {{ ph.tabs([{label: 'Konten', icon: 'euro', href: path('modern_ledger', listQuery)}, {label: 'Offene Posten', icon: 'file', href: path('modern_ledger_open')},
+              {label: 'Ausgebucht', icon: 'archive', href: path('modern_ledger_written_off')}]|merge(openTabs)) }}
 
   <style>
     .lg-table td,.lg-table th{vertical-align:top;}
@@ -37,7 +38,7 @@
 
   <div class="fr-panel">
     <div class="fr-pactions">
-      <a class="fr-btn" href="{{ path('modern_ledger', listQuery) }}">{{ icon.ic('chevleft') }} Zur Übersicht</a>
+      <a class="fr-btn" href="{{ path('modern_ledger', listQuery) }}">{{ icon.ic('chevleft') }} Zurück zu Konten</a>
       {% if (probe ? st.probeBalance : st.balance) > 0.005 %}<button class="fr-btn" type="button" onclick="var f=document.getElementById('lg-refund');f.hidden=!f.hidden;if(!f.hidden)f.scrollIntoView({block:'center'});">{{ icon.ic('euro') }} Guthaben auszahlen</button>{% endif %}
       {% if st.accountId %}<button class="fr-btn" type="submit" form="lg-newinv">{{ icon.ic('file') }} Neue Rechnung</button>
         <a class="fr-btn" href="{{ path('modern_shop_account', {konto: st.accountId}) }}">{{ icon.ic('plus') }} Verkauf erfassen</a>{% endif %}

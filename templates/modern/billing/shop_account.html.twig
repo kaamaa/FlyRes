@@ -28,7 +28,7 @@
       <button class="fr-btn" type="submit" form="sh-form">{{ icon.ic('check') }} {{ edit ? 'Änderung speichern' : 'Verkauf erfassen' }}</button>
       {% if edit %}<a class="fr-btn" href="{{ path('modern_shop_account', {konto: acc.id}) }}">Abbrechen</a>{% endif %}
       <a class="fr-btn" href="{{ path('modern_ledger_show', {konto: acc.id}) }}">{{ icon.ic('euro') }} Kontoauszug</a>
-      <a class="fr-btn" href="{{ path('modern_shop') }}">{{ icon.ic('chevleft') }} Zur Übersicht</a>
+      <a class="fr-btn" href="{{ path('modern_shop') }}">{{ icon.ic('chevleft') }} Zurück zum Shop</a>
     </div>
     <div class="fr-pbody">
       {% include 'modern/billing/_messages.html.twig' with {errors: []} %}
