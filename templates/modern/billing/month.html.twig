@@ -15,7 +15,8 @@
 {% block pagehead %}{% endblock %}
 
 {% block content %}
-  {{ ph.tabs([{label: 'Monatsabrechnung', icon: 'list', active: true, href: path('modern_month', {monat: m})}]) }}
+  {{ ph.tabs([{label: 'Monatsabrechnung', icon: 'list', active: true, href: path('modern_month', {monat: m})},
+              {label: 'Flugliste', icon: 'chart', href: path('modern_flights', {monat: m})}]|merge(openTabs)) }}
 
   <style>
     .mo-steps{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:0 0 16px;}
@@ -29,6 +30,7 @@
     .mo-table td.wrap{white-space:normal;}
     .mo-table th.mo-num,.mo-num{text-align:right;font-variant-numeric:tabular-nums;}
     .mo-mut{color:var(--fr-mut);font-size:12.5px;}
+    .mo-hint{font-weight:400;text-transform:none;letter-spacing:0;}
     .mo-table a:not(.fr-btn){color:var(--fr-blue,#155189);font-weight:700;}
     .mo-next{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin:10px 0 0;font-size:13px;color:var(--fr-mut);}
     .mo-inline{display:inline;margin:0;}
@@ -38,11 +40,18 @@
 
   <div class="fr-panel">
     <form class="fr-phead" method="get" action="{{ path('modern_month') }}">
-      <label class="fr-fl">Abrechnung für
-        <input type="month" name="monat" value="{{ m }}" onchange="this.form.submit()">
+      <label class="fr-fl">Jahr
+        <select name="jahr" onchange="this.form.submit()">
+          {% for y in years|reverse %}<option value="{{ y }}" {{ y == month|date('Y') ? 'selected' : '' }}>{{ y }}</option>{% endfor %}
+        </select>
       </label>
-      <a class="fr-btn" href="{{ path('modern_month', {monat: prev|date('Y-m')}) }}" title="Monat davor" aria-label="Monat davor">{{ icon.ic('chevleft') }}</a>
-      <a class="fr-btn" href="{{ path('modern_month', {monat: next|date('Y-m')}) }}" title="Monat danach" aria-label="Monat danach" style="transform:scaleX(-1)">{{ icon.ic('chevleft') }}</a>
+      <label class="fr-fl">Monat
+        <select name="mon" onchange="this.form.submit()">
+          {% for n, name in ['Januar','Februar','März','April','Mai','Juni','Juli','August','September','Oktober','November','Dezember'] %}
+            <option value="{{ n + 1 }}" {{ n + 1 == month|date('n') ? 'selected' : '' }}>{{ name }}</option>
+          {% endfor %}
+        </select>
+      </label>
     </form>
 
     {% if steps.current == 3 and enabled and (candidates and not drafts) %}
@@ -84,7 +93,7 @@
       <div class="mo-sec" id="schritt1">1 · Flugzeuge <span class="sub">{{ doneAc }} von {{ aircraft|length }} geprüft</span></div>
       {% if aircraft %}
         <table class="fr-dtable mo-table">
-          <thead><tr><th>Flugzeug</th><th class="mo-num">Reservierungen</th><th class="mo-num">Flüge</th><th>Stand</th><th>zuletzt</th><th></th></tr></thead>
+          <thead><tr><th>Flugzeug <span class="mo-hint">– anklicken öffnet das Bordbuch</span></th><th class="mo-num">Reservierungen</th><th class="mo-num">Flüge</th><th>Stand</th><th>zuletzt bearbeitet</th></tr></thead>
           <tbody>
           {% for a in aircraft %}
             <tr>
@@ -101,7 +110,6 @@
                 {% if a.hold %} <span class="mo-mut">· {{ a.hold }} zur Klärung</span>{% endif %}
               </td>
               <td class="mo-mut">{{ a.by ? a.by|split(':')|last : '' }}</td>
-              <td><a href="{{ path('modern_flightlog', {flugzeug: a.plane.id, monat: m}) }}">{{ a.state == 'geprüft' ? 'ansehen' : 'Bordbuch' }}</a></td>
             </tr>
           {% endfor %}
           </tbody>
@@ -143,7 +151,7 @@
       <div class="mo-sec" id="schritt2">2 · Flugplätze <span class="sub">{{ doneAf }} von {{ airfields|length }} geprüft · die Rechnung jedes Platzes Zeile für Zeile abgleichen</span></div>
       {% if airfields %}
         <table class="fr-dtable mo-table">
-          <thead><tr><th>Platz</th><th class="mo-num">Landungen</th><th class="mo-num">laut FlyRes</th><th class="mo-num">Rechnung des Platzes</th><th>Stand</th><th></th></tr></thead>
+          <thead><tr><th>Platz <span class="mo-hint">– anklicken öffnet den Abgleich</span></th><th class="mo-num">Landungen</th><th class="mo-num">laut FlyRes</th><th class="mo-num">Rechnung des Platzes</th><th>Stand</th></tr></thead>
           <tbody>
           {% for a in airfields %}
             {% set link = path('modern_month_airfield', {icao: a.icao, monat: m}) %}
@@ -160,7 +168,6 @@
                 {% elseif a.state == 'geändert' %}<span class="fr-ltag amber">seit der Prüfung geändert</span>
                 {% else %}<span class="fr-ltag amber">offen</span>{% endif %}
               </td>
-              <td><a href="{{ link }}">{{ a.state == 'geprüft' ? 'ansehen' : 'abgleichen' }}</a></td>
             </tr>
           {% endfor %}
           </tbody>
@@ -188,7 +195,7 @@
             <a href="{{ path('modern_billing', {tab: 'einstellungen'}) }}">Zu den Einstellungen</a></div>
         {% endif %}
         <table class="fr-dtable mo-table">
-          <thead><tr><th>Kunde</th><th>enthält</th><th class="mo-num">brutto</th><th>Versand</th><th>Stand</th><th></th></tr></thead>
+          <thead><tr><th>Kunde <span class="mo-hint">– anklicken öffnet die Rechnung</span></th><th>enthält</th><th class="mo-num">brutto</th><th>Versand</th><th>Stand</th><th></th></tr></thead>
           <tbody>
           {% for i in invoices %}
             <tr>
@@ -201,10 +208,7 @@
                 {% elseif i.problems %}{% for p in i.problems %}<span class="fr-ltag red" {% if p == 'Mail-Adresse fehlt' and i.mailReason is defined %}title="{{ i.mailReason }}"{% endif %}>{{ p }}</span> {% endfor %}
                 {% else %}<span class="fr-ltag ok">bereit</span>{% endif %}
               </td>
-              <td>
-                {% if i.status == 'entwurf' and i.problems and i.account_id %}<a href="{{ path('modern_billing', {tab: 'kunden', bearbeiten: i.account_id}) }}">Kunde ergänzen</a> · {% endif %}
-                <a href="{{ path('modern_invoice_show', {id: i.id}) }}">öffnen</a>
-              </td>
+              <td>{% if i.status == 'entwurf' and i.problems and i.account_id %}<a href="{{ path('modern_billing', {tab: 'kunden', bearbeiten: i.account_id}) }}">Kunde ergänzen</a>{% endif %}</td>
             </tr>
           {% endfor %}
           </tbody>

@@ -65,12 +65,13 @@ final class MonthlyBillingTaskTest extends DatabaseTestCase
         }, null);
         $this->step('Monat wählen', function () {
             $form = $this->page->filter('form.fr-phead')->form();
-            $form['monat']->setValue('2026-11');
-            $this->inputs++;
+            $form['jahr']->select('2026');
+            $form['mon']->select('11');
+            $this->inputs += 2;
             $this->page = $this->client->submit($form);
         }, 'D-EFLB');
-        $this->step('Bordbuch des Flugzeugs öffnen', function () {
-            $this->clickLink('Bordbuch');
+        $this->step('Bordbuch des Flugzeugs öffnen (Klick aufs Kennzeichen)', function () {
+            $this->clickLink('D-EFLB');
         }, 'Alles speichern');
         $this->step('Zeiten eintragen und speichern', function () {
             $form  = $this->page->selectButton('Alles speichern')->form();

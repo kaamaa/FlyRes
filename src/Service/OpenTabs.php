@@ -6,7 +6,7 @@ use Symfony\Bundle\SecurityBundle\Security;
 use Symfony\Component\HttpFoundation\RequestStack;
 
 /**
- * Geöffnete Reiter je Bereich (z. B. Konten, Rechnungen): Wer einen Kunden oder Beleg öffnet, bekommt dafür einen Reiter,
+ * Geöffnete Reiter je Bereich (z. B. Konten, Rechnungen, Bordbücher und Plätze der Monatsabrechnung): Wer einen Kunden oder Beleg öffnet, bekommt dafür einen Reiter,
  * der bis zum Abmelden bleibt (Sitzung). Höchstens 6 je Bereich; beim siebten fällt der am längsten nicht angesehene weg.
  * Die Reiter stehen in der Reihenfolge des Öffnens, damit sie nicht herumspringen. Getrennt je Mandant.
  */
@@ -16,7 +16,7 @@ final class OpenTabs
     public const MAX = 6;
 
     /** Bereiche, die Reiter führen. */
-    public const AREAS = ['konten', 'rechnungen'];
+    public const AREAS = ['konten', 'rechnungen', 'monat'];
 
     /** Bekommt Sitzung und Anmeldung (für den Mandanten). */
     public function __construct(private readonly RequestStack $requests, private readonly Security $security)

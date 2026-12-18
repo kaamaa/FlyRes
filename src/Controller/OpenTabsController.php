@@ -14,7 +14,7 @@ use Symfony\Component\HttpFoundation\Request;
 final class OpenTabsController extends AbstractController
 {
     /** Liste je Bereich, auf die nach dem Schließen des gerade angesehenen Reiters gesprungen wird. */
-    private const LIST_ROUTES = ['konten' => 'modern_ledger', 'rechnungen' => 'modern_invoices'];
+    private const LIST_ROUTES = ['konten' => 'modern_ledger', 'rechnungen' => 'modern_invoices', 'monat' => 'modern_month'];
 
     /** Schließt den Reiter und leitet zurück. */
     public function close(Request $request, OpenTabs $tabs): RedirectResponse

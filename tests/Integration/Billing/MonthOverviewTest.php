@@ -107,8 +107,18 @@ final class MonthOverviewTest extends DatabaseTestCase
         self::assertSame(['Anschrift fehlt'], $inv[$this->pilotB]['problems']);
         self::assertSame(['2', '1'], [(string) $inv[$this->pilotA]['flights'], (string) $inv[$this->pilotA]['items']]);
 
-        $this->client->request('GET', '/web/abrechnung/monat?monat=2026-11');
+        $this->client->request('GET', '/web/abrechnung/monat/platz/EDFE?monat=2026-11');
+        $this->client->request('GET', '/web/abrechnung/monat?jahr=2026&mon=11');
         self::assertSelectorTextContains('.fr-pactions', 'Alle bereiten abschließen (1)');
+        // geöffnete Plätze bleiben als Reiter stehen (mehrere gleichzeitig) und lassen sich mit × schließen
+        $tabs = $this->client->getCrawler()->filter('.fr-tabrow .fr-tab')->each(static fn ($n) => trim(str_replace('×', '', $n->text())));
+        self::assertContains('EDRY · November 2026', $tabs);
+        self::assertContains('EDFE · November 2026', $tabs);
+        $this->client->request('POST', '/web/reiter/schliessen', ['bereich' => 'monat', 'key' => 'PEDFE-2026-11', 'zurueck' => '/web/abrechnung/monat?monat=2026-11', 'aktiv' => '0']);
+        $this->client->followRedirect();
+        $tabs = $this->client->getCrawler()->filter('.fr-tabrow .fr-tab')->each(static fn ($n) => trim(str_replace('×', '', $n->text())));
+        self::assertNotContains('EDFE · November 2026', $tabs);
+        self::assertContains('EDRY · November 2026', $tabs);
         self::assertStringContainsString('Kunde ergänzen', $this->client->getResponse()->getContent());
         $this->snap('monat');
         $this->client->request('GET', '/web/abrechnung/monat/platz/EDRY?monat=2026-11');
@@ -132,6 +142,34 @@ final class MonthOverviewTest extends DatabaseTestCase
             @mkdir($dir, 0775, true);
             file_put_contents($dir . '/' . $name . '.html', $this->client->getResponse()->getContent());
         }
+    }
+
+    /**
+     * Plätze mit Rechnung (Abbuchungsauftrag): nur dort Landegebühr und Abgleich – auch am Heimatplatz; an anderen Plätzen
+     * zahlt der Pilot vor Ort, der Flug wartet auf nichts. Merker in Stammdaten → Landegebühren.
+     */
+    public function testOnlyAirfieldsThatSendInvoices(): void
+    {
+        $this->seed();
+        foreach (['EDFV', 'EDRY'] as $icao) {
+            $this->client->request('POST', '/web/abrechnung/platz/rechnung', ['platz' => $icao, 'rechnung' => '1']);
+            self::assertResponseRedirects();
+        }
+        $this->client->request('GET', '/web/abrechnung/stammdaten/landegebuehren?platz=EDRY');
+        self::assertStringContainsString('EDRY schickt uns eine Rechnung', $this->client->getResponse()->getContent());
+
+        $this->flights($this->planeB, [['2026-11-08', '1000', '1045', 'EDFV', 'EDFE', $this->pilotB], ['2026-11-08', '1200', '1240', 'EDFE', 'EDRY', $this->pilotB]]);
+        $this->clearEm();
+        self::assertSame(Flight::FEE_NONE, $this->flightAt('EDFE')->getLandingFeeState(), 'Egelsbach schickt keine Rechnung: Pilot zahlt vor Ort');
+        self::assertSame(Flight::FEE_RULE, $this->flightAt('EDRY')->getLandingFeeState());
+        $nov = new \DateTimeImmutable('2026-11-01');
+        $af = array_column($this->overview()->airfields($this->cid, $nov), null, 'icao');
+        self::assertSame(['EDRY'], array_keys($af), 'nur Plätze mit Rechnung (EDFV hier ohne Landung)');
+
+        // Merker zurücknehmen: dann auch an EDRY keine Gebühr mehr (beim nächsten Speichern)
+        $this->client->request('POST', '/web/abrechnung/platz/rechnung', ['platz' => 'EDRY', 'rechnung' => '0']);
+        $this->clearEm();
+        self::assertSame([], $this->overview()->airfields($this->cid, $nov));
     }
 
     /** Hinweis im Bordbuch: Medical am Flugtag abgelaufen (Flug ohne Lehrer), gültiges Medical ohne Hinweis. */

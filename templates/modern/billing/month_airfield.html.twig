@@ -16,7 +16,7 @@
 
 {% block content %}
   {{ ph.tabs([{label: 'Monatsabrechnung', icon: 'list', href: path('modern_month', {monat: m})},
-              {label: icao ~ ' · ' ~ monthName, icon: 'plane', active: true, href: path('modern_month_airfield', {icao: icao, monat: m})}]) }}
+              {label: 'Flugliste', icon: 'chart', href: path('modern_flights', {monat: m})}]|merge(openTabs)) }}
 
   <style>
     .lf-table td,.lf-table th{white-space:nowrap;}
@@ -90,7 +90,7 @@
       </form>
       <p class="lf-mut" style="margin-top:10px;">Reihenfolge wie auf der Rechnung des Platzes: nach Tag und Uhrzeit. Trag nur dort einen anderen Betrag ein, wo der Platz
         etwas anderes berechnet hat – er landet beim Piloten dieser Landung. Steht auf der Rechnung des Platzes eine Landung, die hier fehlt,
-        fehlt der Flug meist noch im <a href="{{ path('modern_month', {monat: m}) }}">Bordbuch</a>.</p>
+        fehlt der Flug meist noch im <a href="{{ path('modern_month', {monat: m}) }}">Bordbuch (Monatsabrechnung)</a>.</p>
     </div>
   </div>
   <script>

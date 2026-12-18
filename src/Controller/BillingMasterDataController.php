@@ -410,6 +410,25 @@ final class BillingMasterDataController extends AbstractController
 
     // ------------------------------------------------------------------ Landegebühren
 
+    /** Setzt den Merker „schickt uns eine Rechnung“ für einen Platz (POST platz, rechnung=1|0). */
+    public function airfieldSave(Request $request): Response
+    {
+        $this->denyAccessUnlessGranted(BillingVoter::BILLING);
+        $icao = strtoupper(trim((string) $request->request->get('platz')));
+        if (!preg_match('/^[A-Z0-9]{4}$/', $icao)) {
+            $this->addFlash('billing_error', 'Bitte einen Platz mit ICAO-Kennung (4 Zeichen) wählen.');
+
+            return $this->redirectToRoute('modern_billing', ['tab' => 'landegebuehren']);
+        }
+        $on = $request->request->get('rechnung') === '1';
+        $this->data->setAirfieldInvoicing($this->clientid(), $icao, $on, $this->username());
+        $this->addFlash('billing', $on
+            ? sprintf('%s schickt eine Rechnung: Landegebühren werden berechnet und im Monatsablauf abgeglichen.', $icao)
+            : sprintf('%s schickt keine Rechnung: dort zahlt der Pilot vor Ort, FlyRes berechnet keine Landegebühr.', $icao));
+
+        return $this->redirectToRoute('modern_billing', ['tab' => 'landegebuehren', 'platz' => $icao]);
+    }
+
     /** Legt eine neue Landegebühr-Regel an (Platz, Bedingungen, Gültigkeit, Betrag netto oder brutto). */
     public function landingFeeSave(Request $request): Response
     {
@@ -730,7 +749,9 @@ final class BillingMasterDataController extends AbstractController
     {
         $icao                 = strtoupper(trim((string) ($query['platz'] ?? '')));
         $vars['platz']        = $icao;
-        $vars['airports']     = $this->data->landingFeeAirports($cid);
+        $vars['billingAirfields'] = $this->data->billingAirfields($cid);
+        $vars['airports']     = array_values(array_unique(array_merge($this->data->landingFeeAirports($cid), array_keys($vars['billingAirfields']))));
+        sort($vars['airports']);
         $all                  = $this->data->landingFeeRules($cid, $icao ?: null);
         // beendete Regeln (ersetzt durch eine Entgeltordnung oder "gueltig bis" vorbei) nur auf Wunsch zeigen
         $today                = new \DateTimeImmutable('today');

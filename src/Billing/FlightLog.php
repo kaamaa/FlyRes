@@ -530,7 +530,7 @@ final class FlightLog
     {
         $type ??= $this->typesById($cid)[$f->getFlightTypeId()] ?? null;
         $plane = $this->em->find(FresAircraft::class, $f->getAircraftId());
-        if (!$type || !$plane || $type->isNoLandingFee() || $f->getLandings() === 0) {
+        if (!$type || !$plane || $type->isNoLandingFee() || $f->getLandings() === 0 || !$this->invoicing($cid, $f->getArrIcao())) {
             return null;
         }
         $res = LandingFeeCalculator::calculate($this->data->landingFeeRules($cid, $f->getArrIcao()), FlightTimes::toLocal($f->getLandingUtc()),
@@ -545,8 +545,8 @@ final class FlightLog
         if ($f->getLandingFeeState() === Flight::FEE_MANUAL) {
             return;
         }
-        if ($type->isNoLandingFee() || $f->getLandings() === 0) {
-            $f->setLandingFee(null, Flight::FEE_NONE);
+        if ($type->isNoLandingFee() || $f->getLandings() === 0 || !$this->invoicing($cid, $f->getArrIcao())) {
+            $f->setLandingFee(null, Flight::FEE_NONE);   // auch: Platz schickt keine Rechnung – der Pilot zahlt vor Ort
 
             return;
         }
@@ -628,6 +628,20 @@ final class FlightLog
         }
 
         return (int) $qb->getQuery()->getSingleScalarResult() > 0;
+    }
+
+    /** @var array<int, list<string>|null> Plätze mit Rechnung je Mandant (Zwischenspeicher) */
+    private array $invoicingCache = [];
+
+    /** Liefert, ob am Platz Landegebühren berechnet werden (Platz schickt Rechnung; ohne Liste: immer). */
+    public function invoicing(int $cid, string $icao): bool
+    {
+        if (!array_key_exists($cid, $this->invoicingCache)) {
+            $this->invoicingCache[$cid] = $this->data->invoicingAirfields($cid);
+        }
+        $list = $this->invoicingCache[$cid];
+
+        return $list === null || in_array(strtoupper($icao), $list, true);
     }
 
     /** Heimatplatz = häufigster Flugplatz der Reservierungen des Mandanten (Vorbelegung von Start/Landung). */

@@ -7,6 +7,7 @@ use App\Entities\SoftDelete;
 use App\Entity\Billing\AircraftRate;
 use App\Entity\Billing\Article;
 use App\Entity\Billing\ArticlePrice;
+use App\Entity\Billing\BillingAirfield;
 use App\Entity\Billing\LandingFeeRule;
 use App\Entity\Billing\ClientBilling;
 use App\Entity\Billing\FlightType;
@@ -224,6 +225,45 @@ final class MasterData
             ->select('DISTINCT r.airportIcao')->from(LandingFeeRule::class, 'r')
             ->where('r.clientid = :c')->setParameter('c', $clientid)
             ->orderBy('r.airportIcao')->getQuery()->getSingleColumnResult();
+    }
+
+    /** @return array<string, BillingAirfield> Plätze mit Merker „schickt Rechnung" (ICAO => Platz), nach ICAO sortiert */
+    public function billingAirfields(int $clientid): array
+    {
+        $out = [];
+        foreach ($this->em->getRepository(BillingAirfield::class)->findBy(['clientid' => $clientid], ['icao' => 'ASC']) as $a) {
+            $out[$a->getIcao()] = $a;
+        }
+
+        return $out;
+    }
+
+    /**
+     * ICAO-Kennungen der Plätze, die eine Rechnung schicken – nur dort berechnet FlyRes Landegebühren.
+     * Null, wenn der Mandant keinen Platz eingetragen hat (dann gelten allein die Gebührenregeln).
+     * @return list<string>|null
+     */
+    public function invoicingAirfields(int $clientid): ?array
+    {
+        $all = $this->billingAirfields($clientid);
+        if (!$all) {
+            return null;
+        }
+
+        return array_values(array_map(static fn (BillingAirfield $a) => $a->getIcao(), array_filter($all, static fn (BillingAirfield $a) => $a->isSendsInvoice())));
+    }
+
+    /** Setzt den Merker „schickt Rechnung" für einen Platz (legt ihn bei Bedarf an). */
+    public function setAirfieldInvoicing(int $clientid, string $icao, bool $on, string $user): void
+    {
+        $icao = strtoupper(trim($icao));
+        $a = $this->billingAirfields($clientid)[$icao] ?? null;
+        if (!$a) {
+            $a = new BillingAirfield($clientid, $icao);
+            $this->em->persist($a);
+        }
+        $a->setSendsInvoice($on)->touchBy($user);
+        $this->em->flush();
     }
 
     /** Liefert eine Landegebuehr-Regel des Mandanten oder null. */

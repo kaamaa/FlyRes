@@ -608,7 +608,7 @@
       <label class="fr-fl">Flugplatz
         <select onchange="location.href=this.value">
           <option value="{{ path('modern_billing', {tab: tab}) }}">Alle Plätze</option>
-          {% for ap in airports %}<option value="{{ path('modern_billing', {tab: tab, platz: ap}) }}" {{ platz == ap ? 'selected' : '' }}>{{ ap }}</option>{% endfor %}
+          {% for ap in airports %}{% set ba = billingAirfields[ap] ?? null %}<option value="{{ path('modern_billing', {tab: tab, platz: ap}) }}" {{ platz == ap ? 'selected' : '' }}>{{ ap }}{{ ba and ba.name ? ' ' ~ ba.name : '' }}{{ billingAirfields and not (ba and ba.sendsInvoice) ? ' (zahlt Pilot vor Ort)' : '' }}</option>{% endfor %}
         </select>
       </label>
       <label class="fr-fl">Anzeigen
@@ -631,6 +631,19 @@
     <div class="fr-pbody">
       {% include 'modern/billing/_messages.html.twig' %}
       {% set p = posted %}
+      {% if platz and not neu %}
+        {% set ba = billingAirfields[platz] ?? null %}
+        <form method="post" action="{{ path('modern_billing_airfield_save') }}" class="fr-card" style="margin:0 0 14px;padding:10px 14px;display:flex;gap:12px;align-items:center;flex-wrap:wrap;">
+          <input type="hidden" name="platz" value="{{ platz }}">
+          <input type="hidden" name="rechnung" value="0">
+          <label class="fr-check" style="margin:0;"><input type="checkbox" name="rechnung" value="1" {{ (ba ? ba.sendsInvoice : not billingAirfields) ? 'checked' : '' }} onchange="this.form.submit()">
+            <span><b>{{ platz }} schickt uns eine Rechnung</b> (Abbuchungsauftrag) – nur dann berechnet FlyRes die Landegebühr und gleicht sie im Monatsablauf ab. Sonst zahlt der Pilot vor Ort.</span></label>
+          <noscript><button class="fr-btn" type="submit">Merker speichern</button></noscript>
+        </form>
+      {% elseif not platz and billingAirfields %}
+        <p class="fr-hint" style="margin:0 0 12px;">Plätze mit Rechnung (Abbuchungsauftrag): {% for ba in billingAirfields|filter(b => b.sendsInvoice) %}{{ ba.icao }}{{ ba.name ? ' ' ~ ba.name : '' }}{{ not loop.last ? ', ' }}{% endfor %}.
+          An allen anderen Plätzen zahlt der Pilot vor Ort. Ändern: Platz oben wählen.</p>
+      {% endif %}
       {% if neu %}
         {% set pd = p.weekdays is defined ? p.weekdays : ['1','2','3','4','5','6','7'] %}
         <form id="bill_ldg" class="fr-form wide" method="post" action="{{ path('modern_billing_landingfee_save') }}" style="margin-bottom:18px;">

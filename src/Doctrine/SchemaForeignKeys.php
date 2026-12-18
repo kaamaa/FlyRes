@@ -108,6 +108,9 @@ final class SchemaForeignKeys
         'fres_billing_run'      => [
             'fk_billing_run_clientid' => ['clientid', self::CLIENT],
         ],
+        'fres_billing_airfield' => [
+            'fk_billing_airfield_clientid' => ['clientid', self::CLIENT],
+        ],
         'fres_month_check'      => [
             'fk_month_check_clientid' => ['clientid', self::CLIENT],
         ],

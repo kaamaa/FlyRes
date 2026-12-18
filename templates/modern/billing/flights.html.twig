@@ -8,8 +8,7 @@
 
 {% block content %}
   {{ ph.tabs([{label: 'Monatsabrechnung', icon: 'list', href: path('modern_month', {monat: month|date('Y-m')})},
-              {label: 'Bordbuch', icon: 'plane', href: path('modern_flightlog', {monat: month|date('Y-m')})},
-              {label: 'Flüge & Prüfung', icon: 'chart', active: true, href: path('modern_flights', {monat: month|date('Y-m')})}]) }}
+              {label: 'Flugliste', icon: 'chart', active: true, href: path('modern_flights', {monat: month|date('Y-m')})}]|merge(openTabs)) }}
 
   <style>
     .fp-table td,.fp-table th{white-space:nowrap;}

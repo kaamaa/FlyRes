@@ -122,16 +122,24 @@ final class MonthOverview
 
     /**
      * Landungen des Monats je Platz (alle Flugzeuge): Anzahl, Betrag laut FlyRes (brutto), fehlende Beträge, Bestätigung.
-     * Der Heimatplatz rechnet nach eigener Gebührenordnung ab und braucht keinen Abgleich mit einer Platzrechnung.
+     * Nur Plätze, die eine Rechnung schicken (Stammdaten → Landegebühren). Ohne eingetragene Plätze: alle, und der
+     * Heimatplatz rechnet nach eigener Gebührenordnung ab (kein Abgleich).
      * @return list<array{icao: string, name: string, home: bool, landings: int, flights: int, gross: float, pending: int, state: string, check: ?MonthCheck}>
      */
     public function airfields(int $cid, \DateTimeImmutable $month): array
     {
-        $home  = $this->log->homeIcao($cid);
+        $list  = $this->data->invoicingAirfields($cid);
+        $home  = $list === null ? $this->log->homeIcao($cid) : '';   // mit Platzliste schickt auch der Heimatplatz eine Rechnung
         $names = $this->airfieldNames();
+        foreach ($this->data->billingAirfields($cid) as $icao => $a) {
+            $names[$icao] = $a->getName() ?? $names[$icao] ?? '';
+        }
         $out   = [];
         foreach ($this->landings($cid, $month) as $l) {
             $icao = $l['flight']->getArrIcao();
+            if ($list !== null && !in_array($icao, $list, true)) {
+                continue;   // Pilot zahlt vor Ort – für die Abrechnung ohne Bedeutung
+            }
             $out[$icao] ??= ['icao' => $icao, 'name' => $names[$icao] ?? '', 'home' => $icao === $home, 'landings' => 0, 'flights' => 0,
                 'gross' => 0.0, 'pending' => 0, 'state' => self::STATE_OPEN, 'check' => null, 'diff' => null];
             $out[$icao]['landings'] += $l['flight']->getLandings();

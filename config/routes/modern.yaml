@@ -434,6 +434,11 @@ modern_billing_taxirule_save:
     controller: App\Controller\BillingMasterDataController::taxiRuleSave
     methods: POST
 
+modern_billing_airfield_save:
+    path: /web/abrechnung/platz/rechnung
+    controller: App\Controller\BillingMasterDataController::airfieldSave
+    methods: POST
+
 modern_billing_landingfee_save:
     path: /web/abrechnung/landegebuehr/speichern
     controller: App\Controller\BillingMasterDataController::landingFeeSave

@@ -8,6 +8,7 @@ use App\Billing\FlightLog;
 use App\Entity\Billing\Flight;
 use App\Billing\MasterData;
 use App\Security\Voter\BillingVoter;
+use App\Service\OpenTabs;
 use App\Service\AuditLogger;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
 use Symfony\Component\HttpFoundation\Request;
@@ -28,6 +29,7 @@ final class BillingFlightLogController extends AbstractController
         private readonly BillingVoter $voter,
         private readonly FlightChecks $checks,
         private readonly FlightCost $cost,
+        private readonly OpenTabs $tabs,
     ) {
     }
 
@@ -184,6 +186,7 @@ final class BillingFlightLogController extends AbstractController
         }
 
         return $this->render('modern/billing/flights.html.twig', [
+            'openTabs' => BillingMonthController::tabItems($this->tabs, null),
             'enabled' => $this->voter->isEnabled($cid), 'month' => $month, 'prev' => $month->modify('-1 month'), 'next' => $month->modify('+1 month'),
             'aircraft' => $aircraft, 'planes' => $planes, 'planeId' => $planeId, 'status' => $status, 'onlyWarn' => $onlyWarn, 'search' => $search, 'noChargeReasons' => Flight::NO_CHARGE_REASONS,
             'summary' => $summary, 'list' => $list, 'warn' => $warn, 'types' => $types, 'accounts' => $accounts,
@@ -251,8 +254,15 @@ final class BillingFlightLogController extends AbstractController
         }
 
         $accounts = $this->log->accounts($cid);
+        $tabKey   = null;
+        if ($plane) {   // Bordbuch als Reiter der Monatsabrechnung merken
+            $tabKey = BillingMonthController::tabKey('F', (int) $plane->getId(), $month);
+            $this->tabs->touch('monat', $tabKey, $plane->getKennung() . ' · ' . BillingMonthController::monthName($month),
+                $this->generateUrl('modern_flightlog', ['flugzeug' => $plane->getId(), 'monat' => $month->format('Y-m')]));
+        }
 
         return $this->render('modern/billing/flightlog.html.twig', [
+            'openTabs'  => BillingMonthController::tabItems($this->tabs, $tabKey),
             'enabled'   => $this->voter->isEnabled($cid),
             'aircraft'  => $aircraft,
             'plane'     => $plane,
