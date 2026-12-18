@@ -6,13 +6,15 @@ use Doctrine\ORM\EntityManagerInterface;
 
 /**
  * Auswertungen der Abrechnung. Rabatt gibt es nur bei Vorauszahlung (Martin 2026-12-17): „Rabatt ohne Guthaben" zeigt
- * Kunden mit eingetragenem Rabatt, deren Konto nicht im Plus ist (Rabatt prüfen bzw. austragen); „Guthaben ohne Rabatt"
+ * Kunden mit eingetragenem Rabatt, deren Konto nicht im Plus ist; „Rabattkunden" zeigt alle Rabattkunden mit ihrem
+ * Guthaben (= Rahmen, bis zu dem der nächste Lauf noch Rabatt gibt), kleinstes zuerst. Davor: „Rabatt ohne Guthaben" zeigt (Rabatt prüfen bzw. austragen); „Guthaben ohne Rabatt"
  * zeigt Kunden mit Guthaben ohne Rabatt (zur Kontrolle). Kontostand = echte, gültige Buchungen des Kundenkontos.
  */
 final class Reports
 {
     /** Verfügbare Auswertungen: Schlüssel => Titel. */
     public const REPORTS = [
+        'rabattkunden'         => 'Rabattkunden',
         'rabatt-ohne-guthaben' => 'Rabatt ohne Guthaben',
         'guthaben-ohne-rabatt' => 'Guthaben ohne Rabatt',
     ];
@@ -29,6 +31,7 @@ final class Reports
     public function rows(int $cid, string $report): array
     {
         $cond = match ($report) {
+            'rabattkunden'         => 'b.discount_pct > 0',
             'rabatt-ohne-guthaben' => 'b.discount_pct > 0 AND COALESCE(k.balance, 0) < 0.005',
             'guthaben-ohne-rabatt' => 'b.discount_pct = 0 AND COALESCE(k.balance, 0) >= 0.005',
             default => throw new \InvalidArgumentException('Unbekannte Auswertung'),
@@ -42,7 +45,7 @@ final class Reports
                                  MAX(IF(kind = 'rechnung' AND mode = 'echt', entry_date, NULL)) AS last_invoice
                             FROM fres_ledger_entry WHERE clientid = ? AND account_id IS NOT NULL GROUP BY account_id) k ON k.account_id = a.id
               WHERE b.clientid = ? AND (a.is_deleted = 0 OR a.is_deleted IS NULL) AND {$cond}
-              ORDER BY a.lastname, a.firstname", [$cid, $cid]);
+              ORDER BY " . ($report === 'rabattkunden' ? 'COALESCE(k.balance, 0), a.lastname' : 'a.lastname, a.firstname'), [$cid, $cid]);
 
         return array_map(static fn (array $r) => ['account' => (int) $r['id'], 'name' => $r['name'], 'number' => $r['customer_number'],
             'discount' => (float) $r['discount_pct'], 'balance' => round((float) $r['balance'], 2), 'lastPayment' => $r['last_payment'],

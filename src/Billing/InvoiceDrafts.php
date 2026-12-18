@@ -31,6 +31,7 @@ final class InvoiceDrafts
         private readonly AuditLogger $audit,
         private readonly InvoiceArchive $archive,
         private readonly ShopItems $shop,
+        private readonly Ledger $ledger,
     ) {
     }
 
@@ -112,6 +113,8 @@ final class InvoiceDrafts
             $n = 0;
             $fl = 0;
             foreach ($cand as $acc => $c) {
+                // Rabatt nur, solange Guthaben da ist: Rahmen = Kontostand vor der Rechnung (über alle Rechnungen des Laufs)
+                $credit = max(0.0, $this->ledger->balanceOf($cid, $acc, null));
                 $groups = $c['collective'] ? ['all' => $c['ok']] : [];
                 if (!$c['collective']) {
                     foreach ($c['ok'] as $f) {
@@ -129,6 +132,7 @@ final class InvoiceDrafts
                             $lines[] = $l;
                         }
                     }
+                    $credit = self::limitDiscountToCredit($lines, $credit);
                     // Shop-Verkäufe auf die (letzte) Rechnung des Kunden
                     $shop = $key === $last ? $c['items'] : [];
                     foreach ($shop as $i) {
@@ -314,7 +318,7 @@ final class InvoiceDrafts
             $a = $c['aircraft'];
             $p = $texts['plane'][$f->getAircraftId()] ?? ['short' => '?', 'name' => ''];
             $out[] = $common + ['kind' => 'F1', 'unit' => 'Min.', 'qty' => $a['minutes'], 'price' => $a['perMin'], 'vat' => $a['vat'],
-                'discount' => $c['discount']['pct'] ?? 0, 'net' => round($a['net'] + ($c['discount']['aircraft'] ?? 0), 2),
+                'discount' => $c['discount']['pct'] ?? 0, 'net' => round($a['net'] + ($c['discount']['aircraft'] ?? 0), 2), 'netFull' => $a['net'],
                 'text1' => sprintf('Flug %s(%s) von %s (%s) nach', $p['short'], $p['name'], $f->getDepIcao(), $f->getTakeoffUtc()->format('H:i')),
                 'text2' => sprintf('%s (%s)  am %s', $f->getArrIcao(), $f->getLandingUtc()->format('H:i'), $date->format('d.m.Y')),
                 'special' => $a['special'] ?? null];
@@ -322,7 +326,7 @@ final class InvoiceDrafts
         if ($c['instructor']) {
             $i = $c['instructor'];
             $out[] = $common + ['kind' => 'FT', 'unit' => 'Min.', 'qty' => $i['minutes'], 'price' => $i['perMin'], 'vat' => $i['vat'],
-                'discount' => ($c['discount']['instructor'] ?? 0) != 0 ? $c['discount']['pct'] : 0, 'net' => round($i['net'] + ($c['discount']['instructor'] ?? 0), 2), 'text1' => 'Fluglehrer: ' . ($texts['person'][$f->getInstructorAccountId() ?? 0] ?? ''), 'text2' => null];
+                'discount' => ($c['discount']['instructor'] ?? 0) != 0 ? $c['discount']['pct'] : 0, 'net' => round($i['net'] + ($c['discount']['instructor'] ?? 0), 2), 'netFull' => $i['net'], 'text1' => 'Fluglehrer: ' . ($texts['person'][$f->getInstructorAccountId() ?? 0] ?? ''), 'text2' => null];
         }
         if ($c['fee'] && $c['fee']['net'] != 0.0) {
             $qty = max(1, $f->getLandings());
@@ -331,6 +335,33 @@ final class InvoiceDrafts
         }
 
         return $out;
+    }
+
+    /**
+     * Vorauszahlungsrabatt (Martin/Petra 2026-12-18): Rabatt gibt es nur, solange Guthaben da ist – immer für ganze
+     * Positionen. Die Positionen (Flugzeug, Lehrer) werden der Reihe nach geprüft: passt ihr Betrag mit Rabatt (brutto)
+     * noch ins restliche Guthaben, bleibt der Rabatt und das Guthaben sinkt; sonst entfällt der Rabatt für diese
+     * Position, und eine spätere, kleinere Position kann wieder hineinpassen. Positionen ohne Rabatt zählen nicht.
+     * @param list<array<string, mixed>> $lines
+     * @return float restliches Guthaben für die nächste Rechnung desselben Laufs
+     */
+    public static function limitDiscountToCredit(array &$lines, float $credit): float
+    {
+        foreach ($lines as &$l) {
+            if ((float) $l['discount'] <= 0 || !isset($l['netFull'])) {
+                continue;
+            }
+            $gross = round($l['net'] * (1 + $l['vat'] / 100), 2);
+            if ($gross <= $credit + 0.005) {
+                $credit = round($credit - $gross, 2);
+            } else {
+                $l['discount'] = 0;
+                $l['net']      = $l['netFull'];
+            }
+        }
+        unset($l);
+
+        return $credit;
     }
 
     /** Position aus einem Shop-Verkauf (Artikel bzw. freie Position, mit Verkaufsdatum). */

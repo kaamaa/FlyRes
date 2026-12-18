@@ -294,20 +294,25 @@ final class DraftEditor
         if ((float) $inv->getGrossTotal() * ($inv->isCredit() ? -1 : 1) <= 0) {
             $out[] = ['text' => $inv->isCredit() ? 'Die Gutschrift ist 0 € oder kehrt sich um (Positionen bitte positiv eingeben).' : 'Die Summe ist 0 € oder negativ.', 'platz' => null];
         }
-        // Rabatt gibt es nur bei Vorauszahlung: Rabatt auf Flugpositionen, aber Kundenkonto nicht im Plus
-        $pct = 0.0;
-        foreach ($this->lines($inv) as $l) {
-            if (in_array($l->getKind(), ['F1', 'FT'], true)) {
-                $pct = max($pct, (float) $l->getDiscountPct());
-            }
-        }
-        if ($pct > 0 && $inv->getAccountId()) {
+        // Rabatt gibt es nur bei Vorauszahlung (ganze Positionen, solange das Guthaben reicht) – zeigen, was davon fehlt
+        if ($inv->getAccountId()) {
+            $custPct = (float) $this->em->getConnection()->fetchOne(
+                'SELECT discount_pct FROM fres_account_billing WHERE account_id = ? AND clientid = ?', [$inv->getAccountId(), $inv->getClientid()]);
             $bal = (float) $this->em->getConnection()->fetchOne(
                 "SELECT COALESCE(SUM(amount), 0) FROM fres_ledger_entry WHERE clientid = ? AND account_id = ? AND mode = 'echt' AND cancelled_at IS NULL",
                 [$inv->getClientid(), $inv->getAccountId()]);
-            if ($bal < 0.005) {
-                $out[] = ['text' => sprintf('Rabatt %s %%, aber kein Guthaben (Kontostand %s €) – Rabatt gibt es nur bei Vorauszahlung. Bitte prüfen.',
-                    rtrim(rtrim(number_format($pct, 2, ',', ''), '0'), ','), number_format($bal, 2, ',', '.')), 'platz' => null];
+            $with = $without = 0;
+            foreach ($this->lines($inv) as $l) {
+                if (in_array($l->getKind(), ['F1', 'FT'], true) && $l->getFlightId() !== null && (float) $l->getNet() != 0.0) {
+                    (float) $l->getDiscountPct() > 0 ? $with++ : $without++;
+                }
+            }
+            if ($custPct > 0 && $without > 0) {
+                $out[] = ['text' => sprintf('Rabatt %s %%: %d von %d Flugpositionen ohne Rabatt – das Guthaben (Kontostand %s €) reicht nur für ganze Positionen bis zu diesem Betrag.',
+                    rtrim(rtrim(number_format($custPct, 2, ',', ''), '0'), ','), $without, $with + $without, number_format($bal, 2, ',', '.')), 'platz' => null];
+            } elseif ($with > 0 && $bal < 0.005) {
+                $out[] = ['text' => sprintf('Rabatt auf %d Positionen, aber kein Guthaben (Kontostand %s €) – Rabatt gibt es nur bei Vorauszahlung. Bitte prüfen.',
+                    $with, number_format($bal, 2, ',', '.')), 'platz' => null];
             }
         }
         $airports = $this->airports($this->lines($inv));

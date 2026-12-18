@@ -56,6 +56,9 @@ final class BillingRunTest extends DatabaseTestCase
         $this->em->flush();
 
         $conn = $this->em->getConnection();
+        // Vorauszahlung 1.000 € (Rabatt gibt es nur mit Guthaben)
+        $conn->insert('fres_ledger_entry', ['clientid' => $cid, 'account_id' => $this->pilot->getId(), 'entry_date' => '2026-10-01',
+            'kind' => 'zahlung', 'amount' => '1000.00', 'mode' => 'echt', 'created_at' => '2026-10-01 10:00:00']);
         $conn->insert('FRes_airfield', ['airfield' => 'Worms', 'kennung' => 'EDFV']);
         $conn->insert('FRes_booking', ['clientid' => $cid, 'aircraftID' => $this->plane->getId(), 'itemstart' => '2026-11-10 10:00:00',
             'itemstop' => '2026-11-10 12:00:00', 'status' => '0', 'createdDate' => '2026-11-01 08:00:00',
@@ -108,7 +111,7 @@ final class BillingRunTest extends DatabaseTestCase
 
         self::assertSame(302, $this->post('/web/abrechnung/lauf/' . $inv['run_id'] . '/rueckgaengig'));
         self::assertSame(0, (int) $conn->fetchOne("SELECT COUNT(*) FROM fres_invoice WHERE source = 'flyres'"));
-        self::assertSame(0, (int) $conn->fetchOne('SELECT COUNT(*) FROM fres_ledger_entry'));
+        self::assertSame(0, (int) $conn->fetchOne("SELECT COUNT(*) FROM fres_ledger_entry WHERE kind <> 'zahlung'"));
         self::assertSame(0, (int) $conn->fetchOne('SELECT COUNT(*) FROM fres_billing_run'));
         self::assertNull($this->flight()->getInvoiceId());
         self::assertSame(1, (int) $conn->fetchOne("SELECT COUNT(*) FROM fres_invoice WHERE number = '260001'"), 'Altbeleg bleibt');
@@ -621,7 +624,7 @@ final class BillingRunTest extends DatabaseTestCase
 
         self::assertSame(200, $this->get('/web/abrechnung/rechnungen/' . $id));
         self::assertStringContainsString('Noch nicht kontrolliert', $this->content());
-        self::assertStringContainsString('Rabatt 10 %, aber kein Guthaben', $this->content(), 'einziger Hinweis: Rabatt ohne Vorauszahlung');
+        self::assertStringContainsString('Keine Auffälligkeiten', $this->content(), 'Rabatt mit Guthaben: kein Hinweis');
         self::assertStringContainsString('Regel 10,00', $this->content());
         $this->post('/web/abrechnung/entwurf/' . $id . '/kontrolle', ['kontrolliert' => '1']);
         self::assertNotNull($conn->fetchOne('SELECT checked_at FROM fres_invoice WHERE id = ?', [$id]));
@@ -642,7 +645,6 @@ final class BillingRunTest extends DatabaseTestCase
         self::assertSame(['150.00', '178.50', null], [$inv['net_total'], $inv['gross_total'], $inv['checked_at']]);
         $this->client->followRedirect();
         self::assertStringContainsString('Landegebühr von Hand geändert (Regel 10,00 €, jetzt 12,50 € je Landung)', $this->content());
-        self::assertStringContainsString('Rabatt 10 %, aber kein Guthaben (Kontostand 0,00 €)', $this->content(), 'Rabatt nur bei Vorauszahlung');
         self::assertStringContainsString('Regeln EDFV ansehen', $this->content());
         self::assertSame('30.00000', $this->flight()->getLandingFee(), 'Probebetrieb: Flug bleibt unverändert');
 
@@ -719,6 +721,10 @@ final class BillingRunTest extends DatabaseTestCase
     {
         $conn = $this->em->getConnection();
         $cid = $this->tenant->getId();
+        // ohne Vorauszahlung und ohne Rabatt: Kontostand startet bei 0
+        $conn->executeStatement("DELETE FROM fres_ledger_entry WHERE kind = 'zahlung'");
+        $conn->executeStatement('UPDATE fres_account_billing SET discount_pct = 0 WHERE account_id = ?', [$this->pilot->getId()]);
+        $this->em->clear();
         // Gestern reserviert, Flug noch nicht eingetragen
         $y = new \DateTimeImmutable('yesterday');
         $conn->insert('FRes_booking', ['clientid' => $cid, 'aircraftID' => $this->plane->getId(), 'itemstart' => $y->format('Y-m-d 10:00:00'),
@@ -740,12 +746,12 @@ final class BillingRunTest extends DatabaseTestCase
         self::assertSame(200, $this->get('/web/mein-konto'));
         $c = $this->content();
         self::assertStringNotContainsString('Vorschau', $c);
-        self::assertStringContainsString('169,58 €', $c, 'geprüfter Flug mit Kosten (brutto)');
-        self::assertStringContainsString('-169,58 €', $c, 'danach voraussichtlich');
+        self::assertStringContainsString('184,45 €', $c, 'geprüfter Flug mit Kosten (brutto)');
+        self::assertStringContainsString('-184,45 €', $c, 'danach voraussichtlich');
         self::assertStringContainsString('der Flug ist noch nicht eingetragen', $c);
         self::assertStringContainsString('ohne die Reservierungen', $c);
 
-        // Echt abschließen: Kontostand alt 0,00 / neu −169,58 am Beleg und im Konto
+        // Echt abschließen: Kontostand alt 0,00 / neu −184,45 am Beleg und im Konto
         $this->loginAs($this->admin);
         $this->completeSettings();
         $conn->executeStatement("UPDATE fres_client_billing SET invoice_mode = 'echt' WHERE clientid = ?", [$cid]);
@@ -755,7 +761,7 @@ final class BillingRunTest extends DatabaseTestCase
         $this->post('/web/abrechnung/entwurf/' . $id . '/kontrolle', ['kontrolliert' => '1']);
         $this->post('/web/abrechnung/entwurf/' . $id . '/abschliessen');
         $inv = $conn->fetchAssociative('SELECT number, status, balance_before, balance_after FROM fres_invoice WHERE id = ?', [$id]);
-        self::assertSame(['abgeschlossen', '0.00', '-169.58'], [$inv['status'], $inv['balance_before'], $inv['balance_after']]);
+        self::assertSame(['abgeschlossen', '0.00', '-184.45'], [$inv['status'], $inv['balance_before'], $inv['balance_after']]);
 
         $this->loginAs($this->pilot);
         $this->get('/web/mein-konto');

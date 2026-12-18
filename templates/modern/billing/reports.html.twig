@@ -16,10 +16,13 @@
     </div>
     <div class="fr-pbody">
       <div class="fr-msg" style="margin:0 0 14px;">
-        {% if report == 'rabatt-ohne-guthaben' %}
+        {% if report == 'rabattkunden' %}
+          Alle Kunden mit Rabatt und ihr Guthaben. Rabatt gibt es nur, solange Guthaben da ist – im nächsten Lauf für ganze
+          Positionen, bis das Guthaben aufgebraucht ist. Kleinstes Guthaben zuerst: wer hier unten steht, sollte wieder einzahlen.
+        {% elseif report == 'rabatt-ohne-guthaben' %}
           Rabatt gibt es nur bei Vorauszahlung. Diese Kunden haben einen Rabatt eingetragen, ihr Konto ist aber nicht im Plus –
           prüf, ob der Rabatt noch gilt, und trag ihn sonst auf der Kundenseite aus (die Rabatt-Geschichte bleibt erhalten).
-          Im Rechnungsentwurf weist FlyRes ebenfalls darauf hin.
+          Ohne Guthaben gibt FlyRes im Lauf keinen Rabatt; der Entwurf weist darauf hin.
         {% else %}
           Diese Kunden haben ein Guthaben, aber keinen Rabatt eingetragen – zur Kontrolle, ob ein Vorauszahlungsrabatt fehlt.
         {% endif %}
@@ -32,7 +35,7 @@
               <td><a href="{{ path('modern_user_edit', {id: r.account, von: 'kunden'}) }}">{{ r.name }}</a></td>
               <td>{{ r.number ?? '–' }}</td>
               <td class="num">{{ r.discount > 0 ? r.discount|number_format(2, ',', '.') ~ ' %' : '–' }}</td>
-              <td class="num">{{ r.balance|number_format(2, ',', '.') }} €</td>
+              <td class="num">{{ r.balance|number_format(2, ',', '.') }} €{% if report == 'rabattkunden' %}<div class="fr-hint">{{ r.balance >= 0.005 ? 'Rabatt bis ' ~ r.balance|number_format(2, ',', '.') ~ ' €' : 'kein Rabatt' }}</div>{% endif %}</td>
               <td>{{ r.lastPayment ? r.lastPayment|date('d.m.Y') : '–' }}</td>
               <td>{{ r.lastInvoice ? r.lastInvoice|date('d.m.Y') : '–' }}</td>
               <td class="act"><a class="fr-iconbtn" href="{{ path('modern_ledger_show', {konto: r.account}) }}" title="Kontoauszug">{{ icon.ic('euro') }}</a></td>

@@ -662,7 +662,7 @@ modern_billing_reports:
     path: /web/abrechnung/auswertungen/{bericht}
     controller: App\Controller\BillingReportController::index
     methods: GET
-    defaults: { bericht: 'rabatt-ohne-guthaben' }
+    defaults: { bericht: 'rabattkunden' }
     requirements: { bericht: '[a-z-]+' }
 
 modern_customer_discount_add:
