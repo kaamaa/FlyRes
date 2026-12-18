@@ -15,8 +15,7 @@
 {% block pagehead %}{% endblock %}
 
 {% block content %}
-  {{ ph.tabs([{label: 'Monatsabrechnung', icon: 'list', href: path('modern_month', {monat: m})},
-              {label: 'Flugliste', icon: 'chart', href: path('modern_flights', {monat: m})}]|merge(openTabs)) }}
+  {{ ph.tabs(fr_month_tabs(null, tabKey, month)) }}
 
   <style>
     .lf-table td,.lf-table th{white-space:nowrap;}
@@ -38,10 +37,10 @@
     <div class="fr-pactions">
       {% if locked %}
         <button class="fr-btn" type="submit" form="lf-form" name="aktion" value="aufheben">Prüfung aufheben</button>
-        <a class="fr-btn" href="{{ path('modern_month', {monat: m}) }}">Zur Monatsübersicht</a>
+        <a class="fr-btn" href="{{ path('modern_month', {monat: m, schritt: 2}) }}">Zu den Flugplätzen</a>
       {% else %}
         <button class="fr-btn" type="submit" form="lf-form" name="aktion" value="speichern">Speichern</button>
-        <a class="fr-btn" href="{{ path('modern_month', {monat: m}) }}">Abbrechen</a>
+        <a class="fr-btn" href="{{ path('modern_month', {monat: m, schritt: 2}) }}">Abbrechen</a>
         {% if not info.home %}<button class="fr-btn" type="submit" form="lf-form" name="aktion" value="pruefen" title="Speichert und markiert den Platz als geprüft – geht, wenn jede Landung einen Betrag hat">{{ icon.ic('check') }} Platz geprüft</button>{% endif %}
       {% endif %}
     </div>

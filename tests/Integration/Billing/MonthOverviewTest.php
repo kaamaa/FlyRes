@@ -68,7 +68,8 @@ final class MonthOverviewTest extends DatabaseTestCase
 
         $this->client->request('GET', '/web/abrechnung/monat?monat=2026-11');
         self::assertResponseIsSuccessful();
-        self::assertSelectorTextContains('.mo-steps .on', '2 · Landegebühren');
+        self::assertSelectorTextContains('.fr-tabrow .fr-tab.on', '2 Flugplätze', 'ohne ?schritt= öffnet der Schritt, der dran ist');
+        self::assertCount(1, $this->client->getCrawler()->filter('.fr-tabrow .fr-tab .fr-ic'), 'Schritt 1 erledigt: Haken am Reiter');
 
         // EDRY: Platz hat 14,00 statt 11,90 berechnet → landet beim Piloten, Platz geprüft ohne Unterschied
         $this->client->request('GET', '/web/abrechnung/monat/platz/EDRY?monat=2026-11');

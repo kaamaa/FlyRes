@@ -238,6 +238,15 @@ final class MonthOverview
     }
 
     /**
+     * Schritte des Monats nach aktuellem Stand (für die Reiter).
+     * @return array{current: int, done: list<int>}
+     */
+    public function stepsFor(int $cid, \DateTimeImmutable $month): array
+    {
+        return self::steps($this->aircraft($cid, $month), $this->shop($cid, $month), $this->airfields($cid, $month), $this->invoices($cid, $month));
+    }
+
+    /**
      * Fasst die vier Schritte zusammen: welcher ist dran, was ist erledigt.
      * @return array{current: int, done: list<int>}
      */

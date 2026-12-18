@@ -116,7 +116,8 @@ final class BillingFlightLogController extends AbstractController
             $res['pendingFee'] ? sprintf(', %d ohne Landegebühr (kommt in Schritt 2)', $res['pendingFee']) : '',
             $res['hold'] ? sprintf(', %d zur Klärung zurückgehalten', $res['hold']) : ''));
 
-        // zurück zur Monatsübersicht – dort sucht sich das Team das nächste Flugzeug aus
+        // zurück zur Monatsabrechnung, und zwar zum Schritt, der dran ist: solange Flugzeuge offen sind Schritt 1 –
+        // dort sucht sich das Team das nächste Flugzeug aus
         return $this->redirectToRoute('modern_month', ['monat' => $mon]);
     }
 
@@ -186,7 +187,6 @@ final class BillingFlightLogController extends AbstractController
         }
 
         return $this->render('modern/billing/flights.html.twig', [
-            'openTabs' => BillingMonthController::tabItems($this->tabs, null),
             'enabled' => $this->voter->isEnabled($cid), 'month' => $month, 'prev' => $month->modify('-1 month'), 'next' => $month->modify('+1 month'),
             'aircraft' => $aircraft, 'planes' => $planes, 'planeId' => $planeId, 'status' => $status, 'onlyWarn' => $onlyWarn, 'search' => $search, 'noChargeReasons' => Flight::NO_CHARGE_REASONS,
             'summary' => $summary, 'list' => $list, 'warn' => $warn, 'types' => $types, 'accounts' => $accounts,
@@ -262,7 +262,7 @@ final class BillingFlightLogController extends AbstractController
         }
 
         return $this->render('modern/billing/flightlog.html.twig', [
-            'openTabs'  => BillingMonthController::tabItems($this->tabs, $tabKey),
+            'tabKey'    => $tabKey,
             'enabled'   => $this->voter->isEnabled($cid),
             'aircraft'  => $aircraft,
             'plane'     => $plane,

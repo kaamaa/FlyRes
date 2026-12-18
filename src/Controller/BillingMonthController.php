@@ -9,6 +9,7 @@ use App\Entity\Billing\ClientBilling;
 use App\Entity\Billing\MonthCheck;
 use App\Security\Voter\BillingVoter;
 use App\Service\OpenTabs;
+use App\Twig\MonthTabsExtension;
 use Doctrine\ORM\EntityManagerInterface;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
 use Symfony\Component\HttpFoundation\Request;
@@ -28,6 +29,7 @@ final class BillingMonthController extends AbstractController
         private readonly EntityManagerInterface $em,
         private readonly BillingVoter $voter,
         private readonly OpenTabs $tabs,
+        private readonly MonthTabsExtension $monthTabs,
     ) {
     }
 
@@ -36,18 +38,24 @@ final class BillingMonthController extends AbstractController
     {
         $this->denyAccessUnlessGranted(BillingVoter::BILLING);
         $cid       = $this->clientid();
-        $month     = self::monthFrom($request);
+        $month     = $this->monthFrom($request);
+        $this->monthTabs->remember($month);
         $aircraft  = $this->overview->aircraft($cid, $month);
         $shop      = $this->overview->shop($cid, $month);
         $airfields = $this->overview->airfields($cid, $month);
         $invoices  = $this->overview->invoices($cid, $month);
         $steps     = MonthOverview::steps($aircraft, $shop, $airfields, $invoices);
         $s         = $this->em->find(ClientBilling::class, $cid);
+        $step      = (int) $request->query->get('schritt') ?: ($steps['current'] ?: 3);
+        if ($step === 4) {
+            return $this->redirectToRoute('modern_dispatch');
+        }
+        $step      = max(1, min(3, $step));
         $cand      = in_array(2, $steps['done'], true) ? array_filter($this->overview->candidates($cid, $month), static fn ($c) => $c['ok'] || $c['items']) : [];
 
         return $this->render('modern/billing/month.html.twig', [
             'enabled' => $this->voter->isEnabled($cid), 'settings' => $s, 'missing' => $s ? InvoiceCloser::missingSettings($s) : [],
-            'month' => $month, 'years' => range((int) date('Y') - 4, (int) date('Y')), 'openTabs' => self::tabItems($this->tabs, null),
+            'month' => $month, 'years' => range((int) date('Y') - 4, (int) date('Y')), 'step' => $step,
             'aircraft' => $aircraft, 'shop' => $shop, 'airfields' => $airfields, 'invoices' => $invoices, 'steps' => $steps,
             'candidates' => $cand, 'drafts' => array_filter($invoices, static fn ($i) => $i['status'] === 'entwurf'),
             'ready' => array_filter($invoices, static fn ($i) => $i['status'] === 'entwurf' && !$i['problems']),
@@ -64,7 +72,7 @@ final class BillingMonthController extends AbstractController
         $this->actions->confirmShop($this->clientid(), $month, $on, $this->user());
         $this->addFlash('billing', $on ? sprintf('Shop für %s als vollständig bestätigt.', self::monthName($month)) : 'Bestätigung des Shops aufgehoben.');
 
-        return $this->redirectToRoute('modern_month', ['monat' => $month->format('Y-m')]);
+        return $this->redirectToRoute('modern_month', ['monat' => $month->format('Y-m')]);   // zum Schritt, der dran ist
     }
 
     /** Abgleich der Landegebühren eines Platzes: alle Landungen des Monats chronologisch (GET ?monat=). */
@@ -90,7 +98,7 @@ final class BillingMonthController extends AbstractController
         return $this->render('modern/billing/month_airfield.html.twig', [
             'month' => $month, 'icao' => $icao, 'info' => $info, 'check' => $check,
             'landings' => $this->overview->landings($cid, $month, $icao), 'accounts' => $this->accounts($cid), 'planes' => $this->planes($cid),
-            'posted' => $posted, 'errors' => $errors, 'openTabs' => self::tabItems($this->tabs, $key),
+            'posted' => $posted, 'errors' => $errors, 'tabKey' => $key,
             'docNumber' => $posted['doc_number'] ?? $check?->getDocNumber(), 'docAmount' => $posted['doc_amount'] ?? ($check?->getDocAmount() !== null ? number_format((float) $check->getDocAmount(), 2, ',', '.') : ''),
         ]);
     }
@@ -124,7 +132,7 @@ final class BillingMonthController extends AbstractController
         $c = $this->actions->confirmAirfield($cid, $month, $icao, true, $this->user());
         $this->addFlash($c['ok'] ? 'billing' : 'billing_error', $c['message']);
 
-        return $c['ok'] ? $this->redirectToRoute('modern_month', ['monat' => $month->format('Y-m')]) : $back;
+        return $c['ok'] ? $this->redirectToRoute('modern_month', ['monat' => $month->format('Y-m')]) : $back;   // zum Schritt, der dran ist
     }
 
     /** Erstellt die Rechnungsentwürfe des Monats für alle abrechenbaren Kunden (POST monat). */
@@ -144,7 +152,7 @@ final class BillingMonthController extends AbstractController
                 : 'Es gab nichts abzurechnen.');
         }
 
-        return $this->redirectToRoute('modern_month', ['monat' => $month->format('Y-m'), '_fragment' => 'rechnungen']);
+        return $this->redirectToRoute('modern_month', ['monat' => $month->format('Y-m'), 'schritt' => 3]);
     }
 
     /** Schließt alle Rechnungen des Monats ohne Problem ab (POST monat; Recht BILLING_CHECK). */
@@ -164,11 +172,11 @@ final class BillingMonthController extends AbstractController
             $this->addFlash('billing_error', 'Keine Rechnung ohne Problem zum Abschließen.');
         }
 
-        return $this->redirectToRoute('modern_month', ['monat' => $month->format('Y-m'), '_fragment' => 'rechnungen']);
+        return $this->redirectToRoute('modern_month', ['monat' => $month->format('Y-m'), 'schritt' => 3]);
     }
 
     /** Monat aus ?jahr=&mon= (Auswahlboxen) oder ?monat=JJJJ-MM, sonst der vorgeschlagene. */
-    private static function monthFrom(Request $request): \DateTimeImmutable
+    private function monthFrom(Request $request): \DateTimeImmutable
     {
         $y = (int) $request->query->get('jahr');
         $m = (int) $request->query->get('mon');
@@ -176,20 +184,15 @@ final class BillingMonthController extends AbstractController
             return new \DateTimeImmutable(sprintf('%04d-%02d-01', $y, $m));
         }
 
-        return MonthOverview::parseMonth($request->query->get('monat'));
+        $q = (string) $request->query->get('monat');
+
+        return $q !== '' ? MonthOverview::parseMonth($q) : $this->monthTabs->month();
     }
 
     /** Schlüssel eines Reiters der Monatsabrechnung: F = Bordbuch eines Flugzeugs, P = Landegebühren eines Platzes. */
     public static function tabKey(string $kind, string|int $id, \DateTimeImmutable $month): string
     {
         return $kind . $id . '-' . $month->format('Y-m');
-    }
-
-    /** Geöffnete Reiter der Monatsabrechnung (Bordbücher, Plätze) für die Kopfzeile, mit × zum Schließen. */
-    public static function tabItems(OpenTabs $tabs, ?string $active): array
-    {
-        return array_map(static fn (array $t) => $t + ['icon' => str_starts_with($t['key'], 'P') ? 'pin' : 'plane', 'close' => ['area' => 'monat', 'key' => $t['key']]],
-            $tabs->items('monat', $active));
     }
 
     /** Monatsname wie „November 2026". */

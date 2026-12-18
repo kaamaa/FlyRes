@@ -7,8 +7,7 @@
 {% block pagehead %}{% endblock %}
 
 {% block content %}
-  {{ ph.tabs([{label: 'Monatsabrechnung', icon: 'list', href: path('modern_month', {monat: month|date('Y-m')})},
-              {label: 'Flugliste', icon: 'chart', active: true, href: path('modern_flights', {monat: month|date('Y-m')})}]|merge(openTabs)) }}
+  {{ ph.tabs(fr_month_tabs(null, null, month)|merge([{label: 'Flugliste', icon: 'chart', active: true, href: path('modern_flights', {monat: month|date('Y-m')})}])) }}
 
   <style>
     .fp-table td,.fp-table th{white-space:nowrap;}

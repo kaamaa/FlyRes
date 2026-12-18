@@ -93,11 +93,11 @@ final class MonthlyBillingTaskTest extends DatabaseTestCase
         }, 'Alle bereiten abschließen');
         $this->step('Alle bereiten abschließen', function () {
             $this->submit($this->page->selectButton('Alle bereiten abschließen')->form());
-        }, 'Zum Versand');
+        }, 'Weiter mit 4 Versand');
 
         // 4. Versand
         $this->step('Versand öffnen', function () {
-            $this->clickLink('Zum Versand');
+            $this->clickLink('Weiter mit 4 Versand');
         }, 'versenden');
         $this->step('Per Mail versenden', function () {
             $this->submit($this->page->filter('button:contains("Per Mail versenden")')->form());

@@ -7,7 +7,7 @@
 {% block pagehead %}{% endblock %}
 
 {% block content %}
-  {{ ph.tabs([{label: 'Versand', icon: 'mail', active: true, href: path('modern_dispatch')}]) }}
+  {{ ph.tabs(fr_month_tabs(4)) }}
 
   <style>
     .sd-h{font-size:15px;margin:18px 0 8px;} .sd-h:first-child{margin-top:0;}
