@@ -447,7 +447,7 @@ final class FlightLogPagesTest extends DatabaseTestCase
     {
         $this->get($this->url());
         self::assertStringContainsString('fl-nfbtn', $this->content(), 'offene Reservierung: Knopf „nicht geflogen"');
-        self::assertStringContainsString('<option value="Wetter">Wetter</option>', $this->content(), 'Sammelknopf fragt nach dem Grund');
+        self::assertStringNotContainsString('Grund:', $this->content(), 'ohne Grund (kennt die Buchhaltung nicht)');
 
         $this->save([$this->row(['takeoff' => '0905', 'landing' => '0950'])]);
         $f = $this->flights()[0];
@@ -455,9 +455,31 @@ final class FlightLogPagesTest extends DatabaseTestCase
         self::assertStringContainsString('Flug hat nicht stattgefunden', $this->content());
 
         self::assertSame(302, $this->save([$this->row(['id' => (string) $f->getId(), 'takeoff' => '0905', 'landing' => '0950', 'delete' => '1'])],
-            [$this->booking => 'Wetter']));
+            [$this->booking => 'nicht geflogen']));
         self::assertSame([], $this->flights());
-        self::assertSame(['kein_flug', 'Wetter'], [$this->bookingCol('capture_state'), $this->bookingCol('capture_note')]);
+        self::assertSame('kein_flug', $this->bookingCol('capture_state'));
+    }
+
+    /**
+     * Fehler vom 18.12.: Seite mit geprüftem Flug ohne Reservierung wie im Browser abschicken – dessen Flugart muss
+     * mitkommen, sonst scheitert jedes Speichern („Bitte wähle die Flugart"). Geänderter Abschnitt wird gespeichert.
+     */
+    public function testEditCheckedPageWithLooseFlight(): void
+    {
+        $this->save([
+            $this->row(['takeoff' => '1154', 'landing' => '1203']),
+            $this->row(['takeoff' => '1203', 'landing' => '1300']),
+            $this->row(['booking' => '', 'date' => '2026-11-10', 'takeoff' => '1422', 'landing' => '1452']),
+        ]);
+        $this->post('/web/abrechnung/flugbuch/pruefen', ['flugzeug' => $this->plane->getId(), 'monat' => '2026-11', 'aktion' => 'pruefen']);
+        self::assertSame([Flight::STATUS_CHECKED, Flight::STATUS_CHECKED, Flight::STATUS_CHECKED], array_map(static fn ($f) => $f->getStatus(), $this->flights()));
+        $form = $this->client->request('GET', $this->url())->filter('#fl_form')->form();
+        $form['rows[0][times]'] = '10:54 1158';
+        $this->client->submit($form);
+        self::assertSame(302, $this->client->getResponse()->getStatusCode(), 'gespeichert, keine Fehlerzeile');
+        $f = $this->flights();
+        self::assertSame(['10:54', '11:58'], [$f[0]->getTakeoffUtc()->format('H:i'), $f[0]->getLandingUtc()->format('H:i')]);
+        self::assertSame([Flight::STATUS_CAPTURED, Flight::STATUS_CHECKED, Flight::STATUS_CHECKED], array_map(static fn ($x) => $x->getStatus(), $f));
     }
 
     // ------------------------------------------------------------------ Helfer

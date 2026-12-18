@@ -17,9 +17,6 @@ use Doctrine\ORM\EntityManagerInterface;
  */
 final class FlightLog
 {
-    /** Gründe für „kein Flug" an einer Reservierung. */
-    public const NO_FLIGHT_REASONS = ['Wetter', 'Technik', 'Krankheit', 'Abgesagt', 'Sonstiges'];
-
     /** Bekommt Datenbank und Stammdaten-Zugriff. */
     public function __construct(
         private readonly EntityManagerInterface $em,

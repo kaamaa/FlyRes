@@ -263,7 +263,6 @@ final class BillingFlightLogController extends AbstractController
             'accounts'  => $accounts,
             'accountList' => array_map(static fn ($id, $n) => [(string) $id, $n], array_keys($accounts), $accounts),
             'instructors' => array_intersect_key($accounts, $this->data->instructors($cid)),
-            'reasons'   => FlightLog::NO_FLIGHT_REASONS,
             'errors'    => $errors,
             'stats'     => ['flights' => $flights, 'block' => $block, 'open' => $open, 'bookings' => $booked, 'done' => $booked - $open] + $count,
             'emptyRow'  => FlightLog::emptyRow(),
