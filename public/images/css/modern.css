@@ -27,11 +27,8 @@ body.fr-modern{margin:0;background:var(--fr-bg);
 .fr-navgrp > .fr-navsec .lab{flex:1;}
 .fr-navgrp > .fr-navsec .chev{width:6px;height:6px;border-right:2px solid currentColor;border-bottom:2px solid currentColor;transform:rotate(45deg);margin:0 3px 3px 1px;transition:transform .12s;}
 .fr-navgrp.closed > .fr-navsec .chev{transform:rotate(-45deg);margin:0 3px 0 0;}
-.fr-navgrp > .fr-navsec .cnt{display:none;font-size:10px;font-weight:600;letter-spacing:0;color:#7f93a8;background:#1d3142;border-radius:9px;padding:1px 7px;}
-.fr-navgrp.closed > .fr-navsec .cnt{display:inline;}
 .fr-navgrp.closed > .fr-navitems{display:none;}
 .fr-navsub{font-size:10.5px;color:#8fa3b7;margin:8px 10px 2px 12px;}
-.fr-side .fr-nav .fr-navstep{margin-left:auto;font-size:10px;font-weight:700;color:#13212f;background:#8fc2ea;border-radius:9px;padding:0 6px;line-height:16px;}
 /* Pfadzeile über den Karteireitern */
 .fr-crumbs{font-size:12px;color:var(--fr-mut);margin:0 0 8px 8px;}
 .fr-crumbs a{color:var(--fr-blue);text-decoration:none;} .fr-crumbs a:hover{text-decoration:underline;}

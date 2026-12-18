@@ -48,7 +48,7 @@
   } %}
   {% macro grp(id, label, on, defaultOpen) -%}
     <div class="fr-navgrp{{ on or defaultOpen ? '' : ' closed' }}" data-grp="{{ id }}" data-on="{{ on ? 1 : 0 }}">
-      <button type="button" class="fr-navsec" aria-expanded="{{ on or defaultOpen ? 'true' : 'false' }}"><span class="chev" aria-hidden="true"></span><span class="lab">{{ label }}</span><span class="cnt"></span></button>
+      <button type="button" class="fr-navsec" aria-expanded="{{ on or defaultOpen ? 'true' : 'false' }}"><span class="chev" aria-hidden="true"></span><span class="lab">{{ label }}</span></button>
       <div class="fr-navitems">
   {%- endmacro %}
   {% set grpEnd = '</div></div>' %}
@@ -79,9 +79,9 @@
   {{ ui.grp('abrechnung', 'Abrechnung', grpOn.abrechnung, false) }}
     {% if is_granted('BILLING') %}
       <div class="fr-navsub">Monatsablauf</div>
-      <a class="fr-nav {{ nav == 'flugbuch' ? 'on' : '' }}" href="{{ path('modern_flightlog') }}">{{ ui.ic('list') }} Flugbuch<span class="fr-navstep">1</span></a>
-      <a class="fr-nav {{ nav == 'lauf' ? 'on' : '' }}" href="{{ path('modern_billing_run') }}">{{ ui.ic('list') }} Abrechnungslauf<span class="fr-navstep">2</span></a>
-      <a class="fr-nav {{ nav == 'versand' ? 'on' : '' }}" href="{{ path('modern_dispatch') }}">{{ ui.ic('mail') }} Versand<span class="fr-navstep">3</span></a>
+      <a class="fr-nav {{ nav == 'flugbuch' ? 'on' : '' }}" href="{{ path('modern_flightlog') }}">{{ ui.ic('list') }} Flugbuch</a>
+      <a class="fr-nav {{ nav == 'lauf' ? 'on' : '' }}" href="{{ path('modern_billing_run') }}">{{ ui.ic('list') }} Abrechnungslauf</a>
+      <a class="fr-nav {{ nav == 'versand' ? 'on' : '' }}" href="{{ path('modern_dispatch') }}">{{ ui.ic('mail') }} Versand</a>
       <div class="fr-navsub">Belege</div>
       <a class="fr-nav {{ nav == 'rechnungen' ? 'on' : '' }}" href="{{ path('modern_invoices') }}">{{ ui.ic('file') }} Rechnungen</a>
       <a class="fr-nav {{ nav == 'lieferscheine' ? 'on' : '' }}" href="{{ path('modern_invoice_deliveries') }}">{{ ui.ic('box') }} Lieferscheine</a>
@@ -107,13 +107,12 @@
   {% endif %}
 
   <script>
-    /* Menügruppen: gemerkten Zustand anwenden (die Gruppe der offenen Seite bleibt offen), Klick klappt um, Anzahl bei zu. */
+    /* Menügruppen: gemerkten Zustand anwenden (die Gruppe der offenen Seite bleibt offen), Klick klappt um. */
     (function () {
       var KEY = 'fr.nav', saved = {};
       try { saved = JSON.parse(localStorage.getItem(KEY) || '{}') || {}; } catch (e) { saved = {}; }
       document.querySelectorAll('.fr-navgrp').forEach(function (g) {
         var b = g.querySelector('.fr-navsec'), id = g.dataset.grp;
-        g.querySelector('.cnt').textContent = g.querySelectorAll('.fr-navitems a.fr-nav').length;
         var set = function (open) { g.classList.toggle('closed', !open); b.setAttribute('aria-expanded', open ? 'true' : 'false'); };
         if (g.dataset.on !== '1' && typeof saved[id] === 'boolean') { set(saved[id]); }
         b.addEventListener('click', function () {

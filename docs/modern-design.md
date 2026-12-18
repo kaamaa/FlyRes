@@ -41,7 +41,8 @@ Fehlt eine Zeile (keine Filter / keine Aktion), entfällt sie (`.fr-pactions:emp
 
 1. **Menü links = Bereiche.** Jede Gruppe lässt sich auf- und zuklappen (`_sidebar.html.twig`, Zustand in `localStorage`
    „fr.nav"); die Gruppe der offenen Seite ist immer offen. Die Abrechnung ist nach Arbeitsablauf geordnet:
-   Monatsablauf (1 Flugbuch, 2 Abrechnungslauf, 3 Versand), Belege, Geld, Einrichtung.
+   Monatsablauf (Flugbuch, Abrechnungslauf, Versand), Belege, Geld, Einrichtung. Keine Zahlen im Menü (weder
+   Schrittnummern noch Anzahl bei zugeklappten Gruppen) – die Reihenfolge spricht für sich.
 2. **Reiter oben = Geschwister.** Die Listen eines Themas stehen immer als feste Reiter in gleicher Reihenfolge,
    z. B. `Rechnungen | Lieferscheine`, `Konten | Offene Posten | Ausgebucht`, `Flugzeuge | Flugzeugtypen`.
    Auch Formulare und Detailseiten zeigen diese Reiter, dahinter den eigenen (aktiven) Reiter.
