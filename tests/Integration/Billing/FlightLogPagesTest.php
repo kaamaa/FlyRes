@@ -439,6 +439,27 @@ final class FlightLogPagesTest extends DatabaseTestCase
         self::assertSame(18, $this->flights()[3]->getBlockMinutes(), '16 Min. Flug + 2 nach der Landung');
     }
 
+    /**
+     * Flug hat nicht stattgefunden (z. B. Wetter): offene Reservierung hat den Knopf „nicht geflogen"; ein gespeicherter
+     * Flug wird gelöscht und die Reservierung im selben Speichern auf „nicht geflogen" gesetzt – nichts wird berechnet.
+     */
+    public function testFlightDidNotTakePlace(): void
+    {
+        $this->get($this->url());
+        self::assertStringContainsString('fl-nfbtn', $this->content(), 'offene Reservierung: Knopf „nicht geflogen"');
+        self::assertStringContainsString('<option value="Wetter">Wetter</option>', $this->content(), 'Sammelknopf fragt nach dem Grund');
+
+        $this->save([$this->row(['takeoff' => '0905', 'landing' => '0950'])]);
+        $f = $this->flights()[0];
+        $this->get($this->url());
+        self::assertStringContainsString('Flug hat nicht stattgefunden', $this->content());
+
+        self::assertSame(302, $this->save([$this->row(['id' => (string) $f->getId(), 'takeoff' => '0905', 'landing' => '0950', 'delete' => '1'])],
+            [$this->booking => 'Wetter']));
+        self::assertSame([], $this->flights());
+        self::assertSame(['kein_flug', 'Wetter'], [$this->bookingCol('capture_state'), $this->bookingCol('capture_note')]);
+    }
+
     // ------------------------------------------------------------------ Helfer
 
     /** Adresse der Arbeitsliste für November 2026. */

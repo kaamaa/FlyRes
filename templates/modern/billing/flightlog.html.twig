@@ -88,7 +88,7 @@
       {%- endif -%}
     </td>
     <td class="num fl-cost" {% if r.costText %}title="{{ r.costText }}"{% endif %}>{% if r.cost %}{{ r.cost.gross|number_format(2, ',', '.') }} €{% endif %}</td>
-    <td class="act"><button type="button" class="fr-iconbtn fl-addleg" title="Abschnitt darunter einfügen (Taste +)" aria-label="Abschnitt einfügen" tabindex="-1" {{ dis }}>{{ icon.ic('plus') }}</button>
+    <td class="act">{% if b and first and not r.id and not r.locked %}<button type="button" class="fr-btn fl-nfbtn" tabindex="-1" title="Reservierung ohne Flug, z. B. wegen Wetter – es wird nichts berechnet. Den Grund kannst du danach ändern.">nicht geflogen</button>{% endif %}<button type="button" class="fr-iconbtn fl-addleg" title="Abschnitt darunter einfügen (Taste +)" aria-label="Abschnitt einfügen" tabindex="-1" {{ dis }}>{{ icon.ic('plus') }}</button>
       <button type="button" class="fr-iconbtn fl-dettoggle" title="Details: Datum, Flugart, Pilot, Lehrer …" aria-label="Details" tabindex="-1">{{ icon.ic('edit') }}</button></td>
   </tr>
   <tr class="fl-det" {% if not (err or (b and r.pilot == '' and not r.locked)) %}hidden{% endif %}>
@@ -107,7 +107,7 @@
           {% for k, l in noChargeReasons %}<option value="{{ k }}" {{ r.noCharge == k ? 'selected' : '' }}>ohne Rechnung: {{ l }}</option>{% endfor %}
         </select></label>{% endif %}
         {% if r.locked %}<span class="fl-lockmsg">{{ r.status == 'abgerechnet' ? 'Abgerechnet – ändern geht nur über ein Storno der Rechnung.' : 'Steht in einem Rechnungsentwurf – zum Ändern erst den Entwurf löschen.' }}</span>
-        {% elseif r.id %}<label class="fl-chk fl-delete"><input type="checkbox" name="rows[{{ n }}][delete]" value="1"> {{ icon.ic('trash') }} Flug löschen</label>
+        {% elseif r.id %}{% if b %}<button type="button" class="fr-btn del fl-didnt" title="Der Flug wird gelöscht und die Reservierung auf „nicht geflogen“ gesetzt (Grund danach wählbar). Wirksam mit „Alles speichern“.">{{ icon.ic('x') }} Flug hat nicht stattgefunden</button>{% endif %}<label class="fl-chk fl-delete"><input type="checkbox" name="rows[{{ n }}][delete]" value="1"> {{ icon.ic('trash') }} Flug löschen</label>
         {% else %}<button type="button" class="fr-btn del fl-remove">{{ icon.ic('x') }} Zeile entfernen</button>{% endif %}
       </div>
     </td>
@@ -157,6 +157,9 @@
     .fl-ac div.on,.fl-ac div:hover{background:var(--fr-blue-l);color:var(--fr-blue-d);}
     .fl-ac .none{color:var(--fr-mut);cursor:default;} .fl-detbox .fl-type{width:150px;} .fl-remark{width:180px;}
     .fl-detbox label.fl-delete{color:var(--fr-red);}
+    .fl-nfbtn{padding:3px 9px !important;font-size:12px !important;margin-right:4px;white-space:nowrap;}
+    tbody.fl-noflight .fl-nfbtn{display:none;}
+    #fl_nfbulk[hidden]{display:none;} #fl_nfbulk{display:inline-flex;gap:6px;align-items:center;}
     tbody.fl-noflight tr.fl-row,tbody.fl-noflight tr.fl-det,tbody.fl-noflight tr.fl-errmsg{display:none;}
     tbody:not(.fl-noflight) tr.fl-nfrow{display:none;}
     tr.fl-nfrow td{color:var(--fr-mut);}
@@ -191,7 +194,9 @@
       <button type="submit" form="fl_form" class="fr-btn">Alles speichern</button>
       <a class="fr-btn" href="{{ path('modern_flightlog', {flugzeug: plane.id, monat: month|date('Y-m')}) }}">Abbrechen</a>
       <button type="button" class="fr-btn" id="fl_addloose">{{ icon.ic('plus') }} Flug ohne Reservierung</button>
-      <button type="button" class="fr-btn" id="fl_allnone">Alle offenen als „nicht geflogen“</button>
+      <button type="button" class="fr-btn" id="fl_allnone" title="Alle Reservierungen ohne eingetragene Zeiten auf „nicht geflogen“ setzen – den Grund wählst du gleich danach">Alle offenen als „nicht geflogen“ …</button>
+      <span id="fl_nfbulk" hidden>Grund: <select id="fl_nfreason" aria-label="Grund für alle offenen">{% for rs in reasons %}<option value="{{ rs }}">{{ rs }}</option>{% endfor %}</select>
+        <button type="button" class="fr-btn" id="fl_nfapply">Übernehmen</button> <button type="button" class="fr-btn" id="fl_nfcancel">Abbrechen</button></span>
       <button type="submit" form="fl_check" class="fr-btn" title="Setzt alle erfassten Flüge des Monats auf „geprüft“ (außer Klärung und offener Landegebühr). Geht erst, wenn keine Reservierung mehr offen ist.">Monat prüfen</button>
       {% if stats.geprueft %}<button type="submit" form="fl_reopen" class="fr-btn">Prüfung aufheben</button>{% endif %}
     </div>
@@ -436,6 +441,7 @@
               sel.value = reason;
               tbody.classList.toggle('fl-noflight', reason !== '');
               if (reason === '') {
+                Array.prototype.forEach.call(tbody.querySelectorAll('input[name$="[delete]"]'), function (d) { d.checked = false; });
                 if (!tbody.querySelector('tr.fl-row')) newRow(tbody, null, 'booking');
                 else tbody.querySelector('tr.fl-row .fl-times').focus();
               }
@@ -480,7 +486,7 @@
               if (e.key === 'Delete' && t.value === '' && tr.dataset.saved !== '1' && tbody.dataset.booking && isOpen(tbody)) {
                 e.preventDefault();
                 var before = timeFields(), j = before.indexOf(t);
-                setNoFlight(tbody, 'Sonstiges');
+                setNoFlight(tbody, 'Wetter');
                 var nx = timeFields().filter(function (x) { return before.indexOf(x) > j; })[0];
                 if (nx) nx.focus();
               }
@@ -523,6 +529,23 @@
               if (b.classList.contains('fl-addleg') && b.closest('tr.fl-row')) { var src = b.closest('tr.fl-row'); newRow(src.closest('tbody'), src, 'leg'); return; }
               if (b.classList.contains('fl-dettoggle')) { var d = b.closest('tr').nextElementSibling; d.hidden = !d.hidden; }
               if (b.classList.contains('fl-undo')) setNoFlight(b.closest('tbody'), '');
+              /* Einzelne Reservierung „nicht geflogen" (Grund Wetter vorgewählt, danach änderbar); getippte Zeiten fallen weg */
+              if (b.classList.contains('fl-nfbtn')) {
+                var tbn = b.closest('tbody');
+                Array.prototype.forEach.call(tbn.querySelectorAll('tr.fl-row'), function (r) { if (r.dataset.saved !== '1') r.querySelector('.fl-times').value = ''; });
+                setNoFlight(tbn, 'Wetter');
+              }
+              /* Gespeicherter Flug hat nicht stattgefunden: löschen; ist danach kein Flug mehr übrig → Reservierung „nicht geflogen" */
+              if (b.classList.contains('fl-didnt')) {
+                var tbd = b.closest('tbody'), del = b.closest('tr.fl-det').querySelector('input[name$="[delete]"]');
+                if (del) del.checked = true;
+                var left = Array.prototype.some.call(tbd.querySelectorAll('tr.fl-row'), function (r) {
+                  var det = r.nextElementSibling, d = det && det.querySelector('input[name$="[delete]"]');
+                  return r.dataset.saved === '1' ? !(d && d.checked) : r.querySelector('.fl-times').value.trim() !== '';
+                });
+                dirty = true;
+                if (!left && tbd.dataset.booking) setNoFlight(tbd, 'Wetter');
+              }
               if (b.classList.contains('fl-remove')) {
                 var det = b.closest('tr.fl-det'), row = det.previousElementSibling, err = det.nextElementSibling;
                 if (err && err.classList.contains('fl-errmsg')) err.remove();
@@ -539,10 +562,15 @@
               if (e.altKey && e.code === 'KeyN') { e.preventDefault(); addLoose(); }
             });
             /* Alle noch offenen Reservierungen auf „nicht geflogen" setzen (gespeichert wird erst mit „Alles speichern"). */
-            document.getElementById('fl_allnone').addEventListener('click', function () {
+            var nfBulk = document.getElementById('fl_nfbulk');
+            document.getElementById('fl_allnone').addEventListener('click', function () { nfBulk.hidden = !nfBulk.hidden; if (!nfBulk.hidden) document.getElementById('fl_nfreason').focus(); });
+            document.getElementById('fl_nfcancel').addEventListener('click', function () { nfBulk.hidden = true; });
+            document.getElementById('fl_nfapply').addEventListener('click', function () {
+              var reason = document.getElementById('fl_nfreason').value;
               Array.prototype.forEach.call(table.querySelectorAll('tbody[data-booking]'), function (tb) {
-                if (!tb.classList.contains('fl-noflight') && isOpen(tb)) setNoFlight(tb, 'Sonstiges');
+                if (!tb.classList.contains('fl-noflight') && isOpen(tb)) setNoFlight(tb, reason);
               });
+              nfBulk.hidden = true;
             });
             /* Auf dem Mac heißt Alt „Wahltaste" (⌥), Entf ist fn + ⌫: Hinweise entsprechend anzeigen. */
             if (/Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent)) {
