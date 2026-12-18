@@ -14,6 +14,9 @@ use Doctrine\ORM\Mapping as ORM;
 #[ORM\HasLifecycleCallbacks]
 class PriceGroup
 {
+    /** Name der Preisgruppe, die automatisch für alle als Fluglehrer markierten Nutzer gilt (wenn sie aktiv ist und kein anderer Preis zugeordnet ist). */
+    public const INSTRUCTORS = 'Fluglehrer';
+
     use BillingAuditTrait;
 
     #[ORM\Id]

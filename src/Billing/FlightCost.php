@@ -8,6 +8,7 @@ use App\Entity\Billing\AircraftRate;
 use App\Entity\Billing\Flight;
 use App\Entity\Billing\InstructorRate;
 use App\Entity\Billing\LandingFeeRule;
+use App\Entity\Billing\PriceGroup;
 use Doctrine\ORM\EntityManagerInterface;
 
 /**
@@ -229,7 +230,8 @@ final class FlightCost
     }
 
     /**
-     * Preisgruppe, aktueller Rabatt und frühere Rabatte (Zeiträume) der Rechnungsempfänger.
+     * Preisgruppe, aktueller Rabatt und frühere Rabatte (Zeiträume) der Rechnungsempfänger. Fluglehrer (Rolle Fluglehrer)
+     * ohne eigene Preisgruppe bekommen automatisch die aktive Preisgruppe „Fluglehrer", falls es sie gibt.
      *
      * @return array<int, array{group: ?int, discount: float, history: list<AccountDiscount>}>
      */
@@ -243,8 +245,40 @@ final class FlightCost
             $out[$h->getAccountId()] ??= ['group' => null, 'discount' => 0.0, 'history' => []];
             $out[$h->getAccountId()]['history'][] = $h;
         }
+        if ($fiGroup = $this->instructorGroup($cid)) {
+            foreach ($this->instructors($cid, $accountIds) as $acc) {
+                $out[$acc] ??= ['group' => null, 'discount' => 0.0, 'history' => []];
+                $out[$acc]['group'] ??= $fiGroup;
+            }
+        }
 
         return $out;
+    }
+
+    /** ID der aktiven Preisgruppe „Fluglehrer" des Mandanten (null, wenn es keine gibt). */
+    public function instructorGroup(int $cid): ?int
+    {
+        $id = $this->em->getConnection()->fetchOne('SELECT id FROM fres_price_group WHERE clientid = ? AND name = ? AND active = 1 ORDER BY id LIMIT 1',
+            [$cid, PriceGroup::INSTRUCTORS]);
+
+        return $id !== false ? (int) $id : null;
+    }
+
+    /**
+     * Welche der Konten als Fluglehrer markiert sind (Funktion mit Rolle ROLE_FI).
+     * @param list<int> $accountIds
+     * @return list<int>
+     */
+    private function instructors(int $cid, array $accountIds): array
+    {
+        if (!$accountIds) {
+            return [];
+        }
+
+        return array_map('intval', $this->em->getConnection()->fetchFirstColumn(
+            "SELECT DISTINCT a.id FROM FRes_accounts a JOIN FRes_user2Functions uf ON uf.userid = a.id JOIN FRes_function f ON f.id = uf.functionid
+              WHERE a.clientid = ? AND f.role = 'ROLE_FI' AND a.id IN (?)",
+            [$cid, $accountIds], [\Doctrine\DBAL\ParameterType::INTEGER, \Doctrine\DBAL\ArrayParameterType::INTEGER]));
     }
 
     /** MwSt-Satz je Landegebühr-Regel. */

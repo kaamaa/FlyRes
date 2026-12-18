@@ -383,6 +383,10 @@
     </div>
     <div class="fr-pbody">
       {% include 'modern/billing/_messages.html.twig' %}
+      {% if groups|filter(g => g.active and g.name == 'Fluglehrer') is not empty %}
+        <p class="fr-hint" style="margin:0 0 12px;">Die Preisgruppe <b>Fluglehrer</b> gilt automatisch für alle, die als Fluglehrer markiert sind –
+          für ihre eigenen Flüge. Wo es für ein Flugzeug keinen Fluglehrer-Preis gibt, gilt der Standardpreis.</p>
+      {% endif %}
       {% if neu %}
         <form id="bill_acrate" class="fr-form wide" method="post" action="{{ path('modern_billing_aircraftrate_save') }}" style="margin-bottom:18px;">
           <div class="fr-formsec">Neuer Flugzeugpreis</div>
@@ -396,6 +400,10 @@
                 {% for k, l in kinds %}<option value="{{ k }}" {{ p.rate_kind|default('charter') == k ? 'selected' : '' }}>{{ l }}</option>{% endfor %}
               </select></div></div>
               <div class="fr-frow"><label>Gültig ab</label><div class="fr-ctrl"><input type="date" name="valid_from" value="{{ p.valid_from|default(today|date('Y-m-d')) }}"></div></div>
+              <div class="fr-frow"><label>Preisgruppe</label><div class="fr-ctrl"><select name="price_group_id">
+                <option value="0">Standard (alle)</option>
+                {% for g in groups|filter(g => g.active) %}<option value="{{ g.id }}" {{ p.price_group_id|default(0) == g.id ? 'selected' : '' }}>{{ g.name }}</option>{% endfor %}
+              </select></div></div>
             </div>
             <div class="fr-f4">
               <div class="fr-frow"><label>Preis pro Minute (netto, €)</label><div class="fr-ctrl"><input type="text" name="price_per_min" value="{{ p.price_per_min|default('') }}" placeholder="z. B. 2,913"></div>
@@ -424,13 +432,14 @@
         {% set groupsOfPlane = rates[a.id] %}
         {% if groupsOfPlane %}
           <table class="fr-dtable">
-            <tr><th>Preisart</th><th>Gültig</th><th class="num">€/Min netto</th><th class="num">€/h netto</th><th class="num">€/h brutto</th><th class="num">MwSt</th><th>Grundlage</th><th>Status</th><th></th></tr>
+            <tr><th>Preisart</th><th>Preisgruppe</th><th>Gültig</th><th class="num">€/Min netto</th><th class="num">€/h netto</th><th class="num">€/h brutto</th><th class="num">MwSt</th><th>Grundlage</th><th>Status</th><th></th></tr>
             {% for key, rows in groupsOfPlane %}
               {% for row in rows %}
-                {% if (showAll or row.status != 'abgeloest') and not row.entry.priceGroup %}
+                {% if (showAll or row.status != 'abgeloest') and (not row.entry.priceGroup or row.entry.priceGroup.active) %}
                   {% set r = row.entry %}
                   <tr class="{{ row.status == 'abgeloest' ? 'old' : '' }}">
                     <td>{{ kinds[r.rateKind] }}</td>
+                    <td>{{ r.priceGroup ? r.priceGroup.name : 'Standard' }}</td>
                     <td>{{ m.range(row) }}</td>
                     <td class="num"><b>{{ m.num(r.pricePerMin, 5) }}</b></td>
                     <td class="num">{{ m.num(r.pricePerMin * 60, 2) }}</td>

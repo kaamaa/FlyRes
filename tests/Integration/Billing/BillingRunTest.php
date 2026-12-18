@@ -77,6 +77,40 @@ final class BillingRunTest extends DatabaseTestCase
         self::assertSame(Flight::STATUS_CHECKED, $this->flight()->getStatus());
     }
 
+    /**
+     * Preisgruppe „Fluglehrer": gilt automatisch für Fluglehrer ohne eigene Preisgruppe (Charter 1,00 statt 2,00 €/Min.),
+     * nicht für normale Piloten; eine ausdrücklich zugeordnete andere Gruppe hat Vorrang; inaktiv = Standardpreis.
+     */
+    public function testInstructorPriceGroup(): void
+    {
+        $cid   = $this->tenant->getId();
+        $group = new \App\Entity\Billing\PriceGroup($cid, \App\Entity\Billing\PriceGroup::INSTRUCTORS);
+        $other = new \App\Entity\Billing\PriceGroup($cid, 'Verein');
+        $this->em->persist($group);
+        $this->em->persist($other);
+        $this->em->flush();
+        foreach ([[$group, '1.00000'], [$other, '1.50000']] as [$g, $p]) {
+            $this->em->persist((new AircraftRate($cid, $this->plane->getId(), $g, 'charter', new \DateTimeImmutable('2025-05-24'), $p))->touchBy('test'));
+        }
+        $this->em->flush();
+        $cost = function (int $account): float {
+            $f = $this->flight()->setPilotAccountId($account)->setInstructorAccountId(null);
+            $kinds = [$f->getFlightTypeId() => 'charter'];
+
+            return static::getContainer()->get(\App\Billing\FlightCost::class)->forFlights($this->tenant->getId(), [$f], $kinds, true)[0]['aircraft']['net'];
+        };
+        self::assertSame(50.0, $cost($this->fi->getId()), 'Fluglehrer: 50 Min. × 1,00');
+        self::assertSame(100.0, $cost($this->pilot->getId()), 'Pilot: Standardpreis');
+
+        $this->em->persist((new AccountBilling($this->fi->getId(), $cid))->setPriceGroup($this->em->find(\App\Entity\Billing\PriceGroup::class, $other->getId())));
+        $this->em->flush();
+        self::assertSame(75.0, $cost($this->fi->getId()), 'eigene Gruppe hat Vorrang');
+
+        $this->em->getConnection()->executeStatement('DELETE FROM fres_account_billing WHERE account_id = ?', [$this->fi->getId()]);
+        $this->em->getConnection()->executeStatement('UPDATE fres_price_group SET active = 0 WHERE id = ?', [$group->getId()]);
+        self::assertSame(100.0, $cost($this->fi->getId()), 'Gruppe inaktiv → Standardpreis');
+    }
+
     /** Lauf: Seite zeigt den Kunden, Entwurf mit Positionen wie im Altsystem, Flug zugeordnet, danach rückgängig. */
     public function testRunAndUndo(): void
     {
