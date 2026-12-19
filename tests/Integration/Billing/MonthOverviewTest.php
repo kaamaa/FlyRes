@@ -173,6 +173,30 @@ final class MonthOverviewTest extends DatabaseTestCase
         self::assertSame([], $this->overview()->airfields($this->cid, $nov));
     }
 
+    /**
+     * Platz mit eingekaufter Landepauschale (z. B. Walldürn): Gebühr geht an die Kunden, aber der Platz schickt keine
+     * Rechnung – kein Abgleich, kein „Platz geprüft“; erledigt, sobald jede Landung eine Gebühr hat.
+     */
+    public function testFlatRateAirfieldNeedsNoInvoice(): void
+    {
+        $this->seed();
+        $this->em->persist((new LandingFeeRule($this->cid, 'EDFE', new \DateTimeImmutable('2026-04-01'), '4.58333'))->setPriceBasis('netto')->setFlat(true)->touchBy('test'));
+        $this->em->flush();
+        $this->flights($this->planeB, [['2026-11-09', '1000', '1045', 'EDFV', 'EDFE', $this->pilotB]]);
+        $this->clearEm();
+        $nov = new \DateTimeImmutable('2026-11-01');
+        $edfe = array_column($this->overview()->airfields($this->cid, $nov), null, 'icao')['EDFE'];
+        self::assertTrue($edfe['flat']);
+        self::assertSame(MonthOverview::STATE_DONE, $edfe['state'], 'Pauschale: ohne Rechnung erledigt');
+        self::assertSame(5.45, $edfe['gross'], '4,58333 netto + 19 %');
+
+        $this->client->request('GET', '/web/abrechnung/monat/platz/EDFE?monat=2026-11');
+        $html = $this->client->getResponse()->getContent();
+        self::assertStringContainsString('Pauschale – der Platz schickt keine Rechnung', $html);
+        self::assertStringNotContainsString('Rechnungsnummer des Platzes', $html);
+        self::assertStringNotContainsString('Platz geprüft', $html);
+    }
+
     /** Hinweis im Bordbuch: Medical am Flugtag abgelaufen (Flug ohne Lehrer), gültiges Medical ohne Hinweis. */
     public function testMedicalWarning(): void
     {

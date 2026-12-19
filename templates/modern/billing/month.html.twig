@@ -154,9 +154,10 @@
               <td><a href="{{ link }}">{{ a.icao }}</a> <span class="mo-mut">{{ a.name }}</span></td>
               <td class="mo-num">{{ a.landings }}</td>
               <td class="mo-num">{{ a.gross|number_format(2, ',', '.') }} €</td>
-              <td class="mo-num">{% if a.home %}<span class="mo-mut">Heimatplatz</span>{% elseif a.check and a.check.docAmount is not null %}{{ a.check.docAmount|number_format(2, ',', '.') }} €{% endif %}</td>
+              <td class="mo-num">{% if a.flat %}<span class="mo-mut">Pauschale</span>{% elseif a.home %}<span class="mo-mut">Heimatplatz</span>{% elseif a.check and a.check.docAmount is not null %}{{ a.check.docAmount|number_format(2, ',', '.') }} €{% endif %}</td>
               <td class="wrap">
                 {% if a.pending %}<span class="fr-ltag red">{{ a.pending }} ohne Betrag</span>
+                {% elseif a.flat %}<span class="fr-ltag ok">Pauschale – keine Rechnung</span>
                 {% elseif a.home %}<span class="fr-ltag ok">nach Gebührenordnung</span>
                 {% elseif a.state == 'geprüft' %}<span class="fr-ltag ok">geprüft</span>
                   {% if a.diff is not null %} <span class="mo-mut">{{ a.diff|number_format(2, ',', '.') }} € Unterschied zur Rechnung des Platzes</span>{% endif %}

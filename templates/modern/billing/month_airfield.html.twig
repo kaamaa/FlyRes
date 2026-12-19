@@ -33,7 +33,7 @@
 
   {% set locked = check and check.checkedAt and info.state == 'geprüft' %}
   <div class="fr-panel">
-    <div class="fr-phead"><span class="lf-mut"><b>{{ icao }}</b> {{ info.name }} · {{ info.landings }} {{ info.landings == 1 ? 'Landung' : 'Landungen' }} im {{ monthName }}{{ info.home ? ' · Heimatplatz (nach Gebührenordnung)' : '' }}</span></div>
+    <div class="fr-phead"><span class="lf-mut"><b>{{ icao }}</b> {{ info.name }} · {{ info.landings }} {{ info.landings == 1 ? 'Landung' : 'Landungen' }} im {{ monthName }}{{ info.flat ? ' · Pauschale – der Platz schickt keine Rechnung, die Gebühr geht trotzdem an die Kunden' : (info.home ? ' · Heimatplatz (nach Gebührenordnung)' : '') }}</span></div>
     <div class="fr-pactions">
       {% if locked %}
         <button class="fr-btn" type="submit" form="lf-form" name="aktion" value="aufheben">Prüfung aufheben</button>
@@ -41,7 +41,7 @@
       {% else %}
         <button class="fr-btn" type="submit" form="lf-form" name="aktion" value="speichern">Speichern</button>
         <a class="fr-btn" href="{{ path('modern_month', {monat: m, schritt: 2}) }}">Abbrechen</a>
-        {% if not info.home %}<button class="fr-btn" type="submit" form="lf-form" name="aktion" value="pruefen" title="Speichert und markiert den Platz als geprüft – geht, wenn jede Landung einen Betrag hat">{{ icon.ic('check') }} Platz geprüft</button>{% endif %}
+        {% if not info.home and not info.flat %}<button class="fr-btn" type="submit" form="lf-form" name="aktion" value="pruefen" title="Speichert und markiert den Platz als geprüft – geht, wenn jede Landung einen Betrag hat">{{ icon.ic('check') }} Platz geprüft</button>{% endif %}
       {% endif %}
     </div>
     <div class="fr-pbody">
@@ -52,7 +52,7 @@
 
       <form id="lf-form" method="post" action="{{ path('modern_month_airfield_save', {icao: icao}) }}">
         <input type="hidden" name="monat" value="{{ m }}">
-        {% if not info.home %}
+        {% if not info.home and not info.flat %}
         <div class="lf-doc">
           <label>Rechnungsnummer des Platzes<input name="doc_number" value="{{ docNumber }}" maxlength="40" {{ locked ? 'disabled' : '' }}></label>
           <label>Betrag der Rechnung (brutto, €)<input name="doc_amount" value="{{ docAmount }}" inputmode="decimal" style="width:120px;text-align:right" {{ locked ? 'disabled' : '' }}></label>
@@ -73,7 +73,7 @@
               <td>{{ planes[f.aircraftId]|default('') }}</td>
               <td>{{ accounts[f.pilotAccountId]|default('Konto ' ~ f.pilotAccountId) }}</td>
               <td class="lf-num">{{ f.landings }}</td>
-              <td class="lf-num">{% if l.free %}<span class="lf-mut">keine (Flugart)</span>{% elseif l.pending %}<span class="fr-ltag red">fehlt</span>{% else %}{{ l.gross|number_format(2, ',', '.') }} €{% endif %}</td>
+              <td class="lf-num">{% if l.free %}<span class="lf-mut">{{ l.freeWhy }}</span>{% elseif l.pending %}<span class="fr-ltag red">fehlt</span>{% else %}{{ l.gross|number_format(2, ',', '.') }} €{% endif %}</td>
               <td class="lf-num">
                 {% if l.editable and not locked %}
                   <input class="lf-in{{ l.pending ? ' need' : '' }}" name="betrag[{{ f.id }}]" value="{{ val }}" inputmode="decimal" aria-label="Betrag laut Platz für die Landung am {{ f.flightDate|date('d.m.') }} {{ f.landingUtc|date('H:i', 'UTC') }}" data-orig="{{ l.gross is not null ? l.gross|number_format(2, ',', '.') : '' }}">

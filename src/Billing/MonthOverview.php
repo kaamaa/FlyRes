@@ -134,13 +134,14 @@ final class MonthOverview
         foreach ($this->data->billingAirfields($cid) as $icao => $a) {
             $names[$icao] = $a->getName() ?? $names[$icao] ?? '';
         }
+        $flat  = $this->flatAirfields($cid, $month);
         $out   = [];
         foreach ($this->landings($cid, $month) as $l) {
             $icao = $l['flight']->getArrIcao();
             if ($list !== null && !in_array($icao, $list, true)) {
                 continue;   // Pilot zahlt vor Ort – für die Abrechnung ohne Bedeutung
             }
-            $out[$icao] ??= ['icao' => $icao, 'name' => $names[$icao] ?? '', 'home' => $icao === $home, 'landings' => 0, 'flights' => 0,
+            $out[$icao] ??= ['icao' => $icao, 'name' => $names[$icao] ?? '', 'home' => $icao === $home, 'flat' => isset($flat[$icao]), 'landings' => 0, 'flights' => 0,
                 'gross' => 0.0, 'pending' => 0, 'state' => self::STATE_OPEN, 'check' => null, 'diff' => null];
             $out[$icao]['landings'] += $l['flight']->getLandings();
             $out[$icao]['flights']++;
@@ -149,7 +150,7 @@ final class MonthOverview
         }
         foreach ($out as $icao => &$a) {
             $a['gross'] = round($a['gross'], 2);
-            if ($a['home']) {
+            if ($a['home'] || $a['flat']) {   // keine Rechnung des Platzes: erledigt, sobald jede Landung eine Gebühr hat
                 $a['state'] = $a['pending'] ? self::STATE_WORK : self::STATE_DONE;
                 continue;
             }
@@ -165,9 +166,27 @@ final class MonthOverview
     }
 
     /**
+     * Plätze mit eingekaufter Landepauschale im Monat (Pauschal-Regel, nicht ersetzt, gilt an mindestens einem Tag):
+     * dort schickt der Platz keine Rechnung je Landung, die Gebühr wird trotzdem den Kunden berechnet.
+     * @return array<string, true>
+     */
+    public function flatAirfields(int $cid, \DateTimeImmutable $month): array
+    {
+        [$from, $to] = FlightLog::monthRange($month);
+        $out = [];
+        foreach ($this->data->landingFeeRules($cid) as $r) {
+            if ($r->isFlat() && !$r->isSuperseded() && $r->getValidFrom() < $to && ($r->getValidTo() === null || $r->getValidTo() >= $from)) {
+                $out[$r->getAirportIcao()] = true;
+            }
+        }
+
+        return $out;
+    }
+
+    /**
      * Landungen des Monats (optional an einem Platz), nach Landezeit: Flug, Betrag brutto laut FlyRes (null = fehlt),
      * MwSt-Satz, ob fehlend, ob noch änderbar (nicht abgerechnet) und ob die Flugart keine Landegebühr kennt.
-     * @return list<array{flight: Flight, gross: ?float, vat: float, pending: bool, editable: bool, free: bool}>
+     * @return list<array{flight: Flight, gross: ?float, vat: float, pending: bool, editable: bool, free: bool, freeWhy: ?string}>
      */
     public function landings(int $cid, \DateTimeImmutable $month, ?string $icao = null): array
     {
@@ -183,7 +202,8 @@ final class MonthOverview
         if (!$flights) {
             return [];
         }
-        $costs = $this->cost->forFlights($cid, $flights, FlightLog::typeKinds($this->log->typesById($cid)));
+        $types = $this->log->typesById($cid);
+        $costs = $this->cost->forFlights($cid, $flights, FlightLog::typeKinds($types));
         $vats  = $this->ruleVats($cid);
         $def   = (float) ($this->em->find(ClientBilling::class, $cid)?->getDefaultVatRate() ?? 19);
         $out   = [];
@@ -191,7 +211,8 @@ final class MonthOverview
             $state = $f->getLandingFeeState();
             $out[] = ['flight' => $f, 'gross' => $state === Flight::FEE_NONE || $state === Flight::FEE_PENDING ? null : ($costs[$f->getId()]['fee']['gross'] ?? null),
                 'vat' => $vats[$f->getLandingFeeRuleId() ?? 0] ?? $def, 'pending' => $state === Flight::FEE_PENDING,
-                'editable' => $f->getInvoiceId() === null && $state !== Flight::FEE_NONE, 'free' => $state === Flight::FEE_NONE];
+                'editable' => $f->getInvoiceId() === null && $state !== Flight::FEE_NONE, 'free' => $state === Flight::FEE_NONE,
+                'freeWhy' => $state === Flight::FEE_NONE ? self::freeReason($f, $types[$f->getFlightTypeId()] ?? null) : null];
         }
 
         return $out;
@@ -235,6 +256,19 @@ final class MonthOverview
     public function candidates(int $cid, \DateTimeImmutable $month): array
     {
         return $this->drafts->candidates($cid, self::lastDay($month));
+    }
+
+    /** Grund, warum ein Flug keine Landegebühr hat – für die Anzeige im Platz-Abgleich. */
+    public static function freeReason(Flight $f, ?object $type): string
+    {
+        if ($f->getCreatedBy() === 'altsystem-import') {
+            return 'keine – so aus dem Altsystem übernommen';
+        }
+        if ($type !== null && method_exists($type, 'isNoLandingFee') && $type->isNoLandingFee()) {
+            return 'keine – Flugart ohne Landegebühr';
+        }
+
+        return 'keine';
     }
 
     /**

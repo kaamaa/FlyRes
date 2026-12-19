@@ -106,6 +106,9 @@ final class MonthActions
         foreach ($this->overview->airfields($cid, $month) as $x) {
             $a = $x['icao'] === strtoupper($icao) ? $x : $a;
         }
+        if ($a !== null && ($a['flat'] || $a['home']) && $on) {
+            return ['ok' => true, 'message' => 'Dieser Platz schickt keine Rechnung (Pauschale) – er ist erledigt, sobald jede Landung eine Gebühr hat.', 'diff' => null];
+        }
         $check = $this->overview->checkOrNew($cid, $month, MonthCheck::AREA_AIRFIELD, $icao);
         if (!$on) {
             $check->reset()->touchBy($user);
