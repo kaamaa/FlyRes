@@ -7,6 +7,7 @@ use App\Entities\SoftDelete;
 use App\Entity\Billing\AircraftRate;
 use App\Entity\Billing\Article;
 use App\Entity\Billing\ArticlePrice;
+use App\Entity\Billing\AccountBilling;
 use App\Entity\Billing\BillingAirfield;
 use App\Entity\Billing\LandingFeeRule;
 use App\Entity\Billing\ClientBilling;
@@ -43,6 +44,40 @@ final class MasterData
         $crit = ['clientid' => $clientid] + ($onlyActive ? ['active' => true] : []);
 
         return $this->em->getRepository(PriceGroup::class)->findBy($crit, ['sort' => 'ASC', 'name' => 'ASC']);
+    }
+
+    /**
+     * Wie viele Kunden zu jeder Preisgruppe gehören: fest eingetragene, bei „Fluglehrer“ zusätzlich alle als Fluglehrer
+     * markierten (nicht gesperrten) Nutzer ohne eigene Gruppe – so rechnet auch FlightCost.
+     * @return array<int, int> Gruppen-ID => Anzahl
+     */
+    public function priceGroupSizes(int $clientid): array
+    {
+        $conn = $this->em->getConnection();
+        $out  = array_map('intval', $conn->fetchAllKeyValue(
+            'SELECT price_group_id, COUNT(*) FROM fres_account_billing WHERE clientid = ? AND price_group_id IS NOT NULL GROUP BY price_group_id', [$clientid]));
+        $fi = $conn->fetchOne('SELECT id FROM fres_price_group WHERE clientid = ? AND name = ? AND active = 1 ORDER BY id LIMIT 1', [$clientid, PriceGroup::INSTRUCTORS]);
+        if ($fi !== false) {
+            $out[(int) $fi] = ($out[(int) $fi] ?? 0) + (int) $conn->fetchOne(
+                "SELECT COUNT(DISTINCT a.id) FROM FRes_accounts a JOIN FRes_user2Functions uf ON uf.userid = a.id JOIN FRes_function f ON f.id = uf.functionid
+                   LEFT JOIN fres_account_billing b ON b.account_id = a.id
+                  WHERE a.clientid = ? AND f.role = 'ROLE_FI' AND a.islocked = 0 AND b.price_group_id IS NULL", [$clientid]);
+        }
+
+        return $out;
+    }
+
+    /** Preisgruppe, die für einen Kunden gilt: eingetragene, sonst „Fluglehrer“, wenn er als Fluglehrer markiert ist (null = keine). */
+    public function effectivePriceGroup(int $clientid, int $accountId): ?PriceGroup
+    {
+        $own = $this->em->getRepository(AccountBilling::class)->findOneBy(['clientid' => $clientid, 'accountId' => $accountId])?->getPriceGroup();
+        if ($own) {
+            return $own;
+        }
+        $isFi = (bool) $this->em->getConnection()->fetchOne(
+            "SELECT 1 FROM FRes_user2Functions uf JOIN FRes_function f ON f.id = uf.functionid WHERE uf.userid = ? AND f.role = 'ROLE_FI' LIMIT 1", [$accountId]);
+
+        return $isFi ? $this->em->getRepository(PriceGroup::class)->findOneBy(['clientid' => $clientid, 'name' => PriceGroup::INSTRUCTORS, 'active' => true]) : null;
     }
 
     /** Liefert eine Preisgruppe des Mandanten oder null. */

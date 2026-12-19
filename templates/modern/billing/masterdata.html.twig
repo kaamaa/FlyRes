@@ -202,125 +202,6 @@
       </div>
     </div>
 
-  {# ================================================================ Sonderpreise #}
-  {% elseif tab == 'sonderpreise' %}
-    <div class="fr-pactions">
-      <button type="submit" form="sp_new" class="fr-btn">Sonderpreis speichern</button>
-    </div>
-    <div class="fr-pbody">
-      {% include 'modern/billing/_messages.html.twig' %}
-      <form id="sp_new" class="sp-new" method="post" action="{{ path('modern_billing_special_save') }}">
-        <div class="sp-title">Neuer Sonderpreis</div>
-        <div class="sp-grid">
-          <div class="sp-f">
-            <label for="sp_cust">1. Kunde(n)</label>
-            <div class="sp-chips" id="sp_chips">
-              {% for c in spPost.customers|default([]) %}<span class="sp-chip">{{ c.label }}<input type="hidden" name="accounts[]" value="{{ c.id }}"><button type="button" aria-label="entfernen">×</button></span>{% endfor %}
-              <input id="sp_cust" type="text" list="sp_custlist" placeholder="Name tippen …" autocomplete="off">
-            </div>
-            <datalist id="sp_custlist">{% for c in spCustomers %}<option value="{{ c.label }}" data-id="{{ c.id }}"></option>{% endfor %}</datalist>
-            <small>Mehrere Kunden nur, wenn der Preis für alle ab demselben Tag gilt.</small>
-          </div>
-          <div class="sp-f">
-            <label for="sp_air">2. Charterflugzeug</label>
-            <select id="sp_air" name="aircraft_id" required>
-              <option value="">wählen …</option>
-              {% for a in spAircraft %}<option value="{{ a.id }}" data-normal="{{ a.normal|number_format(2, ',', '.') }}" {{ spPost.aircraft_id|default('') == a.id ? 'selected' : '' }}>{{ a.kennung }}</option>{% endfor %}
-            </select>
-            <small id="sp_normal">&nbsp;</small>
-          </div>
-          <div class="sp-f">
-            <label for="sp_price">3. Sonderpreis €/h</label>
-            <input id="sp_price" name="price_per_hour" inputmode="decimal" required placeholder="z. B. 60,00" value="{{ spPost.price_per_hour|default('') }}" class="sp-strong">
-            <small>brutto, ersetzt den Flugzeugpreis – bei Schulung kommt der Lehrer dazu</small>
-          </div>
-          <div class="sp-f">
-            <label for="sp_from" class="sp-mut">gilt ab</label>
-            <input id="sp_from" type="date" name="valid_from" required value="{{ spPost.valid_from|default(today|date('Y-m-d')) }}">
-          </div>
-        </div>
-      </form>
-
-      <div style="display:flex;justify-content:flex-end;margin-top:16px;">
-        <label class="fr-check"><input type="checkbox" {{ spAll ? 'checked' : '' }} onchange="location.href = this.checked ? '{{ path('modern_billing', {tab: tab, alle: 1}) }}' : '{{ path('modern_billing', {tab: tab}) }}'"><span>auch beendete Sonderpreise zeigen</span></label>
-      </div>
-      {% if specials %}
-        <table class="fr-dtable" style="margin-top:6px;">
-          <tr><th>Kunde(n)</th><th>Flugzeug</th><th class="num">normal</th><th class="num">Sonderpreis</th><th>gilt</th><th>auf Rechnungen</th><th></th></tr>
-          {% for r in specials %}
-            <tr class="{{ r.ended ? 'old' : '' }}">
-              <td>{% for c in r.customers %}<a href="{{ path('modern_billing', {tab: 'kunden', bearbeiten: c.id}) }}">{{ c.name }}</a>{{ not loop.last ? ', ' }}{% endfor %}</td>
-              <td><b>{{ r.kennung }}</b></td>
-              <td class="num fr-hint">{{ r.normal is not null ? r.normal|number_format(2, ',', '.') ~ ' €/h' : '–' }}</td>
-              <td class="num"><b class="sp-price">{{ r.perHour|number_format(2, ',', '.') }} €/h</b></td>
-              <td>{{ r.valid_to ? r.valid_from|date('d.m.Y') ~ ' – ' ~ r.valid_to|date('d.m.Y') : 'ab ' ~ r.valid_from|date('d.m.Y') }}
-                {% if r.ended %} <span class="fr-ltag">beendet</span>{% elseif r.future %} <span class="fr-ltag amber">künftig</span>{% endif %}</td>
-              <td>{% if r.closed > 0 %}{{ r.closed }} Zeile{{ r.closed > 1 ? 'n' }}{% endif %}{% if r.drafts > 0 %} <span class="fr-hint">({{ r.drafts }} im Entwurf)</span>{% endif %}{% if r.closed == 0 and r.drafts == 0 %}<span class="fr-hint">–</span>{% endif %}</td>
-              <td class="act" style="white-space:nowrap;">
-                {% if not r.ended %}<a class="fr-btn sp-small" href="{{ path('modern_billing', {tab: tab, beenden: r.id}) }}">Beenden</a>{% endif %}
-                {% if r.closed == 0 and r.drafts == 0 %}
-                  <form method="post" action="{{ path('modern_billing_special_delete', {id: r.id}) }}" style="display:inline;" onsubmit="return confirm('Diesen Sonderpreis löschen? Das ist nur für Fehleingaben gedacht: Er gilt dann auch für schon geflogene, noch nicht abgerechnete Flüge nicht mehr.');">
-                    <button type="submit" class="fr-iconbtn" title="Fehleingabe löschen">{{ icon.ic('trash') }}</button>
-                  </form>
-                {% endif %}
-              </td>
-            </tr>
-            {% if spEnd == r.id %}
-              <tr><td colspan="7">
-                <form class="sp-end" method="post" action="{{ path('modern_billing_special_end', {id: r.id}) }}">
-                  <label for="sp_to">Sonderpreis gilt bis einschließlich</label>
-                  <input id="sp_to" type="date" name="valid_to" required value="{{ r.valid_to ?: today|date('Y-m-d') }}" min="{{ r.valid_from }}">
-                  <button type="submit" class="fr-btn">Beenden</button>
-                  <a class="fr-btn" href="{{ path('modern_billing', {tab: tab}) }}">Abbrechen</a>
-                  <span class="fr-hint">Flüge bis dahin behalten den Sonderpreis, auch wenn sie erst später abgerechnet werden.</span>
-                </form>
-              </td></tr>
-            {% endif %}
-          {% endfor %}
-        </table>
-        <p class="fr-hint"><b>Beenden</b>: Sonderpreis endet an einem Tag, danach gilt der normale Preis. <b>Löschen</b> nur bei Fehleingaben – das geht nur, solange der Sonderpreis auf keiner Rechnung steht.</p>
-      {% else %}
-        <div class="fr-empty" style="margin-top:6px;">{{ spAll ? 'Noch keine Sonderpreise.' : 'Keine laufenden Sonderpreise.' }} Ohne Sonderpreis zahlt jeder Kunde den normalen Flugzeugpreis.</div>
-      {% endif %}
-    </div>
-    <style>
-      .sp-new{border:2px solid var(--fr-blue);border-radius:12px;padding:16px 18px;background:#f8fbfe;}
-      .sp-title{font-weight:700;font-size:15px;margin-bottom:12px;}
-      .sp-grid{display:grid;grid-template-columns:2fr 1.2fr 1fr 1fr;gap:16px;align-items:start;}
-      .sp-f{display:flex;flex-direction:column;gap:6px;} .sp-f label{font-size:13px;font-weight:600;} .sp-f small{color:var(--fr-mut);font-size:12px;}
-      .sp-f select,.sp-f input{font:inherit;font-size:15px;padding:8px 10px;border:1px solid #c9d2de;border-radius:8px;background:#fff;}
-      .sp-mut{color:var(--fr-mut);} .sp-small{padding:5px 10px;font-size:13px;}
-      .sp-end{display:flex;flex-wrap:wrap;gap:10px;align-items:center;padding:10px;background:#f8fbfe;border:1px solid var(--fr-blue);border-radius:10px;}
-      .sp-end input{font:inherit;padding:6px 8px;border:1px solid #c9d2de;border-radius:8px;} .sp-strong{font-weight:700;} .sp-price{color:var(--fr-blue-d);}
-      .sp-chips{display:flex;flex-wrap:wrap;gap:6px;align-items:center;border:1px solid #c9d2de;border-radius:8px;padding:5px 8px;background:#fff;min-height:40px;}
-      .sp-chips input{border:none !important;padding:4px !important;flex:1;min-width:140px;outline:none;}
-      .sp-chip{background:var(--fr-blue-l);color:var(--fr-blue-d);border-radius:999px;padding:4px 6px 4px 12px;font-size:14px;font-weight:600;display:inline-flex;align-items:center;gap:4px;}
-      .sp-chip button{border:none;background:none;color:inherit;font-size:16px;cursor:pointer;padding:0 4px;}
-      @media (max-width:900px){.sp-grid{grid-template-columns:1fr;}}
-    </style>
-    <script>
-      /* Sonderpreis: Kunden als Chips aus der Liste übernehmen, normalen Preis des Flugzeugs anzeigen. */
-      (function () {
-        var inp = document.getElementById('sp_cust'), box = document.getElementById('sp_chips'), opts = document.getElementById('sp_custlist').options;
-        function add(label, id) {
-          if (box.querySelector('input[value="' + id + '"]')) { return; }
-          var c = document.createElement('span'); c.className = 'sp-chip'; c.textContent = label;
-          var h = document.createElement('input'); h.type = 'hidden'; h.name = 'accounts[]'; h.value = id; c.appendChild(h);
-          var b = document.createElement('button'); b.type = 'button'; b.setAttribute('aria-label', 'entfernen'); b.textContent = '×'; c.appendChild(b);
-          box.insertBefore(c, inp);
-        }
-        inp.addEventListener('input', function () {
-          for (var i = 0; i < opts.length; i++) {
-            if (opts[i].value === inp.value) { add(opts[i].value, opts[i].dataset.id); inp.value = ''; return; }
-          }
-        });
-        box.addEventListener('click', function (e) { if (e.target.tagName === 'BUTTON') { e.target.parentNode.remove(); } });
-        var air = document.getElementById('sp_air'), norm = document.getElementById('sp_normal');
-        function show() { var o = air.selectedOptions[0]; norm.textContent = o && o.dataset.normal ? 'normal: ' + o.dataset.normal + ' €/h' : '\u00a0'; }
-        air.addEventListener('change', show); show();
-      })();
-    </script>
-
   {# ================================================================ Flugarten #}
   {% elseif tab == 'flugarten' %}
     {% set edit = null %}
@@ -382,19 +263,26 @@
     </div>
 
   {# ================================================================ Flugzeuge #}
+  {# Alle Flugzeugpreise an einer Stelle: für alle, für eine Preisgruppe (z. B. Fluglehrer) und für einzelne Kunden (Sonderpreise). #}
   {% elseif tab == 'flugzeuge' %}
     {% set kinds = {charter: 'Charter', school: 'Schule'} %}
+    {% set kq = kunde ? kunde.id : null %}
     <div class="fr-phead">
       <label class="fr-fl">Anzeigen
         <select onchange="location.href=this.value">
-          <option value="{{ path('modern_billing', {tab: tab}) }}" {{ showAll ? '' : 'selected' }}>Aktuelle und künftige Preise</option>
-          <option value="{{ path('modern_billing', {tab: tab, anzeige: 'alle'}) }}" {{ showAll ? 'selected' : '' }}>Alle Preise (mit Verlauf)</option>
+          <option value="{{ path('modern_billing', {tab: tab, kunde: kq}) }}" {{ showAll ? '' : 'selected' }}>Aktuelle und künftige Preise</option>
+          <option value="{{ path('modern_billing', {tab: tab, anzeige: 'alle', kunde: kq}) }}" {{ showAll ? 'selected' : '' }}>Alle Preise (mit Verlauf)</option>
         </select>
       </label>
+      <label class="fr-fl">Was zahlt …?
+        <input id="ac_kunde" type="search" list="ac_kundenliste" placeholder="Kunde suchen …" autocomplete="off" value="{{ kunde ? kunde.label : '' }}" style="min-width:240px;">
+      </label>
+      <datalist id="ac_kundenliste">{% for c in spCustomers %}<option value="{{ c.label }}" data-id="{{ c.id }}"></option>{% endfor %}</datalist>
+      {% if kunde %}<a class="fr-btn" href="{{ path('modern_billing', {tab: tab, anzeige: showAll ? 'alle' : null}) }}">× alle Preise zeigen</a>{% endif %}
     </div>
     <div class="fr-pactions">
       {% if neu %}
-        <button type="submit" form="bill_acrate" class="fr-btn">Preis speichern</button>
+        <button id="ac_submit" type="submit" form="{{ fuer == 'kunden' ? 'sp_new' : 'bill_acrate' }}" class="fr-btn">Preis speichern</button>
         <a class="fr-btn" href="{{ backHref }}">Abbrechen</a>
       {% else %}
         <a class="fr-btn" href="{{ newHref }}">{{ icon.ic('plus') }} Neuer Preis</a>
@@ -402,14 +290,25 @@
     </div>
     <div class="fr-pbody">
       {% include 'modern/billing/_messages.html.twig' %}
-      {% if groups|filter(g => g.active and g.name == 'Fluglehrer') is not empty %}
-        <p class="fr-hint" style="margin:0 0 12px;">Die Preisgruppe <b>Fluglehrer</b> gilt automatisch für alle, die als Fluglehrer markiert sind –
-          für ihre eigenen Flüge. Wo es für ein Flugzeug keinen Fluglehrer-Preis gibt, gilt der Standardpreis.</p>
+      {% if kunde %}
+        <div class="fr-msg" style="margin:0 0 14px;"><b>Preise für {{ kunde.label }}</b>{% if kunde.group %} · Preisgruppe <b>{{ kunde.group.name }}</b>{% endif %}.
+          Gezeigt wird nur, was für diesen Kunden gilt. Es gilt immer die genaueste Zeile: <b>Kunde</b> vor <b>Gruppe</b> vor <b>Alle</b>.</div>
+      {% else %}
+        <p class="fr-hint" style="margin:0 0 12px;">Hier stehen <b>alle</b> Flugzeugpreise: für alle, für eine Preisgruppe und Sonderpreise einzelner Kunden.
+          Es gilt immer die genaueste Zeile: Kunde vor Gruppe vor Alle.
+          {% if groups|filter(g => g.active and g.name == 'Fluglehrer') is not empty %}Die Gruppe <b>Fluglehrer</b> gilt automatisch für alle, die als Fluglehrer markiert sind.{% endif %}</p>
       {% endif %}
       {% if neu %}
-        <form id="bill_acrate" class="fr-form wide" method="post" action="{{ path('modern_billing_aircraftrate_save') }}" style="margin-bottom:18px;">
-          <div class="fr-formsec">Neuer Flugzeugpreis</div>
-          <div class="fr-card">
+        <div class="fr-formsec">Neuer Flugzeugpreis</div>
+        <div class="fr-card" style="margin-bottom:18px;">
+          <div class="fr-frow" style="max-width:420px;"><label>Für wen?</label><div class="fr-ctrl"><select id="ac_fuer">
+            <option value="alle" {{ fuer == 'alle' ? 'selected' : '' }}>Alle (Normalpreis)</option>
+            {% for g in groups|filter(g => g.active) %}<option value="g{{ g.id }}" {{ fuer == 'g' ~ g.id or (posted.price_group_id|default(0) == g.id) ? 'selected' : '' }}>Gruppe {{ g.name }}</option>{% endfor %}
+            <option value="kunden" {{ fuer == 'kunden' ? 'selected' : '' }}>Einzelne Kunden (Sonderpreis)</option>
+          </select></div></div>
+
+          <form id="bill_acrate" method="post" action="{{ path('modern_billing_aircraftrate_save') }}" {{ fuer == 'kunden' ? 'hidden' : '' }}>
+            <input type="hidden" id="ac_group" name="price_group_id" value="{{ fuer starts with 'g' ? fuer|slice(1) : posted.price_group_id|default(0) }}">
             <div class="fr-f4">
               <div class="fr-frow"><label>Flugzeug</label><div class="fr-ctrl"><select name="aircraft_id">
                 <option value="0">Bitte wählen…</option>
@@ -419,27 +318,53 @@
                 {% for k, l in kinds %}<option value="{{ k }}" {{ p.rate_kind|default('charter') == k ? 'selected' : '' }}>{{ l }}</option>{% endfor %}
               </select></div></div>
               <div class="fr-frow"><label>Gültig ab</label><div class="fr-ctrl"><input type="date" name="valid_from" value="{{ p.valid_from|default(today|date('Y-m-d')) }}"></div></div>
-              <div class="fr-frow"><label>Preisgruppe</label><div class="fr-ctrl"><select name="price_group_id">
-                <option value="0">Standard (alle)</option>
-                {% for g in groups|filter(g => g.active) %}<option value="{{ g.id }}" {{ p.price_group_id|default(0) == g.id ? 'selected' : '' }}>{{ g.name }}</option>{% endfor %}
+              <div class="fr-frow"><label>Abgerechnet nach</label><div class="fr-ctrl"><select name="billing_basis">
+                <option value="block" {{ p.billing_basis|default('block') == 'block' ? 'selected' : '' }}>Blockzeit (mit Rollzeit)</option>
+                <option value="flight" {{ p.billing_basis|default('') == 'flight' ? 'selected' : '' }}>Flugzeit</option>
               </select></div></div>
             </div>
             <div class="fr-f4">
               <div class="fr-frow"><label>Preis pro Minute (netto, €)</label><div class="fr-ctrl"><input type="text" name="price_per_min" value="{{ p.price_per_min|default('') }}" placeholder="z. B. 2,913"></div>
                 <small class="fr-hint">Pro Minute, wie bisher im Altsystem. 2,913 €/Min = 174,78 €/h.</small></div>
               <div class="fr-frow"><label>MwSt (%)</label><div class="fr-ctrl"><input type="text" name="vat_rate" value="{{ p.vat_rate|default(settings.defaultVatRate|number_format(2, ',', '')) }}"></div></div>
-              <div class="fr-frow"><label>Abgerechnet nach</label><div class="fr-ctrl"><select name="billing_basis">
-                <option value="block" {{ p.billing_basis|default('block') == 'block' ? 'selected' : '' }}>Blockzeit (mit Rollzeit)</option>
-                <option value="flight" {{ p.billing_basis|default('') == 'flight' ? 'selected' : '' }}>Flugzeit</option>
-              </select></div></div>
-              <div class="fr-frow"><label>Bemerkung</label><div class="fr-ctrl"><input type="text" name="remark" maxlength="255" value="{{ p.remark|default('') }}"></div></div>
+              <div class="fr-frow" style="grid-column:span 2"><label>Bemerkung</label><div class="fr-ctrl"><input type="text" name="remark" maxlength="255" value="{{ p.remark|default('') }}"></div></div>
             </div>
             <small class="fr-hint">Der bisherige Preis gilt automatisch bis zum Vortag weiter. Abgerechnet wird immer der Preis vom Flugtag.</small>
-          </div>
-        </form>
+          </form>
+
+          <form id="sp_new" class="sp-new" method="post" action="{{ path('modern_billing_special_save') }}" {{ fuer == 'kunden' ? '' : 'hidden' }}>
+            <div class="sp-grid">
+              <div class="sp-f">
+                <label for="sp_cust">Kunde(n)</label>
+                <div class="sp-chips" id="sp_chips">
+                  {% for c in spPost.customers|default([]) %}<span class="sp-chip">{{ c.label }}<input type="hidden" name="accounts[]" value="{{ c.id }}"><button type="button" aria-label="entfernen">×</button></span>{% endfor %}
+                  <input id="sp_cust" type="text" list="ac_kundenliste" placeholder="Name tippen …" autocomplete="off">
+                </div>
+                <small>Mehrere Kunden nur, wenn der Preis für alle ab demselben Tag gilt.</small>
+              </div>
+              <div class="sp-f">
+                <label for="sp_air">Flugzeug</label>
+                <select id="sp_air" name="aircraft_id" required>
+                  <option value="">wählen …</option>
+                  {% for a in aircraftList %}<option value="{{ a.id }}" {{ (spPost.aircraft_id|default(app.request.query.get('flugzeug'))) == a.id ? 'selected' : '' }}>{{ a.kennung }}</option>{% endfor %}
+                </select>
+              </div>
+              <div class="sp-f">
+                <label for="sp_price">Sonderpreis €/h brutto</label>
+                <input id="sp_price" name="price_per_hour" inputmode="decimal" required placeholder="z. B. 60,00" value="{{ spPost.price_per_hour|default('') }}" class="sp-strong">
+                <small>ersetzt den Flugzeugpreis (Schule und Charter) – bei Schulung kommt der Lehrer dazu</small>
+              </div>
+              <div class="sp-f">
+                <label for="sp_from">gilt ab</label>
+                <input id="sp_from" type="date" name="valid_from" required value="{{ spPost.valid_from|default(today|date('Y-m-d')) }}">
+              </div>
+            </div>
+          </form>
+        </div>
       {% endif %}
 
       {% for a in aircraft %}
+        {% set specialsHere = (specialsByPlane[a.id] ?? [])|filter(r => not kunde or kunde.id in r.customers|map(c => c.id)) %}
         <div class="fr-acsec">
           <h3>{{ a.kennung }} <span class="fr-acard-sub">{{ a.aircraft }}</span></h3>
           <form method="post" action="{{ path('modern_billing_aircraftdata_save', {id: a.id}) }}">
@@ -449,16 +374,17 @@
           </form>
         </div>
         {% set groupsOfPlane = rates[a.id] %}
-        {% if groupsOfPlane %}
+        {% if groupsOfPlane or specialsHere %}
           <table class="fr-dtable">
-            <tr><th>Preisart</th><th>Preisgruppe</th><th>Gültig</th><th class="num">€/Min netto</th><th class="num">€/h netto</th><th class="num">€/h brutto</th><th class="num">MwSt</th><th>Grundlage</th><th>Status</th><th></th></tr>
+            <tr><th>Für wen</th><th>Preisart</th><th>Gültig</th><th class="num">€/Min netto</th><th class="num">€/h netto</th><th class="num">€/h brutto</th><th class="num">MwSt</th><th>Grundlage</th><th>Status</th><th></th></tr>
             {% for key, rows in groupsOfPlane %}
               {% for row in rows %}
-                {% if (showAll or row.status != 'abgeloest') and (not row.entry.priceGroup or row.entry.priceGroup.active) %}
-                  {% set r = row.entry %}
+                {% set r = row.entry %}
+                {% set forCustomer = not kunde or not r.priceGroup or (kunde.group and kunde.group.id == r.priceGroup.id) %}
+                {% if forCustomer and (showAll or row.status != 'abgeloest') and (not r.priceGroup or r.priceGroup.active) %}
                   <tr class="{{ row.status == 'abgeloest' ? 'old' : '' }}">
+                    <td>{% if r.priceGroup %}Gruppe <b>{{ r.priceGroup.name }}</b>{% if groupSizes[r.priceGroup.id] is defined %} <span class="fr-hint">({{ groupSizes[r.priceGroup.id] }})</span>{% endif %}{% else %}Alle{% endif %}</td>
                     <td>{{ kinds[r.rateKind] }}</td>
-                    <td>{{ r.priceGroup ? r.priceGroup.name : 'Standard' }}</td>
                     <td>{{ m.range(row) }}</td>
                     <td class="num"><b>{{ m.num(r.pricePerMin, 5) }}</b></td>
                     <td class="num">{{ m.num(r.pricePerMin * 60, 2) }}</td>
@@ -471,14 +397,95 @@
                 {% endif %}
               {% endfor %}
             {% endfor %}
+            {% for r in specialsHere %}
+              <tr class="{{ r.ended ? 'old' : '' }}">
+                <td>Kunde {% for c in r.customers %}<a href="{{ path('modern_billing', {tab: tab, kunde: c.id}) }}"><b>{{ c.name }}</b></a>{{ not loop.last ? ', ' }}{% endfor %}</td>
+                <td>Schule + Charter</td>
+                <td>{{ r.valid_to ? r.valid_from|date('d.m.Y') ~ ' – ' ~ r.valid_to|date('d.m.Y') : 'ab ' ~ r.valid_from|date('d.m.Y') }}</td>
+                <td class="num"><b>{{ m.num(r.price_per_min, 5) }}</b></td>
+                <td class="num">{{ m.num(r.price_per_min * 60, 2) }}</td>
+                <td class="num"><b class="sp-price">{{ m.num(r.perHour, 2) }}</b></td>
+                <td class="num">{{ m.num(r.vat_rate, 0) }} %</td>
+                <td class="fr-hint">wie Normalpreis</td>
+                <td>{% if r.ended %}<span class="fr-ltag">beendet</span>{% elseif r.future %}<span class="fr-ltag amber">künftig</span>{% else %}<span class="fr-ltag green">gilt</span>{% endif %}
+                  <span class="fr-hint">Sonderpreis{% if r.normal is not null %}, normal {{ m.num(r.normal, 2) }} €/h{% endif %}{% if r.closed > 0 %} · auf {{ r.closed }} Rechnungszeile{{ r.closed > 1 ? 'n' }}{% endif %}{% if r.drafts > 0 %} · {{ r.drafts }} im Entwurf{% endif %}</span></td>
+                <td class="act" style="white-space:nowrap;">
+                  {% if not r.ended %}<a class="fr-btn sp-small" href="{{ path('modern_billing', {tab: tab, beenden: r.id}) }}">Beenden</a>{% endif %}
+                  {% if r.closed == 0 and r.drafts == 0 %}
+                    <form method="post" action="{{ path('modern_billing_special_delete', {id: r.id}) }}" style="display:inline;" onsubmit="return confirm('Diesen Sonderpreis löschen? Das ist nur für Fehleingaben gedacht: Er gilt dann auch für schon geflogene, noch nicht abgerechnete Flüge nicht mehr.');">
+                      <button type="submit" class="fr-iconbtn" title="Fehleingabe löschen">{{ icon.ic('trash') }}</button>
+                    </form>
+                  {% endif %}
+                </td>
+              </tr>
+              {% if spEnd == r.id %}
+                <tr><td colspan="10">
+                  <form class="sp-end" method="post" action="{{ path('modern_billing_special_end', {id: r.id}) }}">
+                    <label for="sp_to">Sonderpreis gilt bis einschließlich</label>
+                    <input id="sp_to" type="date" name="valid_to" required value="{{ r.valid_to ?: today|date('Y-m-d') }}" min="{{ r.valid_from }}">
+                    <button type="submit" class="fr-btn">Beenden</button>
+                    <a class="fr-btn" href="{{ path('modern_billing', {tab: tab}) }}">Abbrechen</a>
+                    <span class="fr-hint">Flüge bis dahin behalten den Sonderpreis, auch wenn sie erst später abgerechnet werden.</span>
+                  </form>
+                </td></tr>
+              {% endif %}
+            {% endfor %}
           </table>
         {% else %}
-          <div class="fr-empty" style="padding:14px;">Noch kein Preis. <a href="{{ path('modern_billing', {tab: tab, neu: 1, flugzeug: a.id}) }}">Preis anlegen</a></div>
+          <div class="fr-empty" style="padding:14px;">{{ kunde ? 'Für diesen Kunden gilt hier kein Preis.' : 'Noch kein Preis.' }} <a href="{{ path('modern_billing', {tab: tab, neu: 1, flugzeug: a.id}) }}">Preis anlegen</a></div>
         {% endif %}
       {% else %}
         <div class="fr-empty">Keine aktiven Flugzeuge.</div>
       {% endfor %}
+      <p class="fr-hint"><b>Sonderpreis beenden</b>: endet an einem Tag, danach gilt wieder der Preis für alle bzw. die Gruppe. <b>Löschen</b> nur bei Fehleingaben – solange der Sonderpreis auf keiner Rechnung steht.</p>
     </div>
+    <style>
+      .fr-acsec + .fr-dtable td a{color:var(--fr-blue,#155189);}
+      .sp-new{border:2px solid var(--fr-blue);border-radius:12px;padding:16px 18px;background:#f8fbfe;}
+      .sp-title{font-weight:700;font-size:15px;margin-bottom:12px;}
+      .sp-grid{display:grid;grid-template-columns:2fr 1.2fr 1fr 1fr;gap:16px;align-items:start;}
+      .sp-f{display:flex;flex-direction:column;gap:6px;} .sp-f label{font-size:13px;font-weight:600;} .sp-f small{color:var(--fr-mut);font-size:12px;}
+      .sp-f select,.sp-f input{font:inherit;font-size:15px;padding:8px 10px;border:1px solid #c9d2de;border-radius:8px;background:#fff;}
+      .sp-mut{color:var(--fr-mut);} .sp-small{padding:5px 10px;font-size:13px;}
+      .sp-end{display:flex;flex-wrap:wrap;gap:10px;align-items:center;padding:10px;background:#f8fbfe;border:1px solid var(--fr-blue);border-radius:10px;}
+      .sp-end input{font:inherit;padding:6px 8px;border:1px solid #c9d2de;border-radius:8px;} .sp-strong{font-weight:700;} .sp-price{color:var(--fr-blue-d);}
+      .sp-chips{display:flex;flex-wrap:wrap;gap:6px;align-items:center;border:1px solid #c9d2de;border-radius:8px;padding:5px 8px;background:#fff;min-height:40px;}
+      .sp-chips input{border:none !important;padding:4px !important;flex:1;min-width:140px;outline:none;}
+      .sp-chip{background:var(--fr-blue-l);color:var(--fr-blue-d);border-radius:999px;padding:4px 6px 4px 12px;font-size:14px;font-weight:600;display:inline-flex;align-items:center;gap:4px;}
+      .sp-chip button{border:none;background:none;color:inherit;font-size:16px;cursor:pointer;padding:0 4px;}
+      @media (max-width:900px){.sp-grid{grid-template-columns:1fr;}}
+    </style>
+    <script>
+      /* Flugzeugpreise: „Für wen?“ wählt das passende Formular; Kunden als Chips; Kundensuche filtert die Preise. */
+      (function () {
+        var list = document.getElementById('ac_kundenliste').options;
+        var find = function (label) { for (var i = 0; i < list.length; i++) { if (list[i].value === label) { return list[i].dataset.id; } } return null; };
+        var k = document.getElementById('ac_kunde');
+        k.addEventListener('input', function () {
+          var id = find(k.value);
+          if (id) { location.href = '{{ path('modern_billing', {tab: tab}) }}?kunde=' + id + '{{ showAll ? '&anzeige=alle' : '' }}'; }
+        });
+        var fuer = document.getElementById('ac_fuer');
+        if (!fuer) { return; }
+        var rateForm = document.getElementById('bill_acrate'), spForm = document.getElementById('sp_new'), btn = document.getElementById('ac_submit');
+        fuer.addEventListener('change', function () {
+          var v = fuer.value, cust = v === 'kunden';
+          rateForm.hidden = cust; spForm.hidden = !cust;
+          btn.setAttribute('form', cust ? 'sp_new' : 'bill_acrate');
+          document.getElementById('ac_group').value = v.charAt(0) === 'g' ? v.slice(1) : '0';
+        });
+        var inp = document.getElementById('sp_cust'), box = document.getElementById('sp_chips');
+        inp.addEventListener('input', function () {
+          var id = find(inp.value);
+          if (!id || box.querySelector('input[value="' + id + '"]')) { return; }
+          var c = document.createElement('span'); c.className = 'sp-chip'; c.textContent = inp.value;
+          var h = document.createElement('input'); h.type = 'hidden'; h.name = 'accounts[]'; h.value = id; c.appendChild(h);
+          var b = document.createElement('button'); b.type = 'button'; b.setAttribute('aria-label', 'entfernen'); b.textContent = '×'; c.appendChild(b);
+          box.insertBefore(c, inp); inp.value = '';
+        });
+        box.addEventListener('click', function (e) { if (e.target.tagName === 'BUTTON') { e.target.parentNode.remove(); } });
+      })();
+    </script>
 
   {# ================================================================ Lehrer #}
   {% elseif tab == 'lehrer' %}

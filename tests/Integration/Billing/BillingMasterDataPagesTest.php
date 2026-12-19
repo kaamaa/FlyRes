@@ -76,10 +76,13 @@ final class BillingMasterDataPagesTest extends DatabaseTestCase
         $this->get('/web/abrechnung/stammdaten/einstellungen');
         self::assertStringContainsString('Probebetrieb.', $this->content());
 
-        foreach (['einstellungen', 'sonderpreise', 'flugarten', 'flugzeuge', 'lehrer', 'rollzeit', 'landegebuehren', 'artikel'] as $tab) {
+        foreach (['einstellungen', 'flugarten', 'flugzeuge', 'lehrer', 'rollzeit', 'landegebuehren', 'artikel'] as $tab) {
             self::assertSame(200, $this->get('/web/abrechnung/stammdaten/' . $tab), $tab);
             self::assertSame(200, $this->get('/web/abrechnung/stammdaten/' . $tab . '?neu=1'), $tab . ' neu');
         }
+        // alter Reiter Sonderpreise führt zu den Flugzeugpreisen (alle Flugzeugpreise an einer Stelle)
+        self::assertSame(302, $this->get('/web/abrechnung/stammdaten/sonderpreise'));
+        self::assertStringEndsWith('/web/abrechnung/stammdaten/flugzeuge', (string) $this->client->getResponse()->headers->get('Location'));
     }
 
     /** Ungültige Einstellungen werden mit Meldung abgelehnt, Eingaben bleiben stehen. */

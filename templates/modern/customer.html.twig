@@ -248,7 +248,7 @@
       {% if v.has_login %}<a class="fr-btn" href="{{ path('modern_licences', {user: v.id}) }}">Lizenzen</a>{% endif %}
       {% if canBilling %}
         <a class="fr-btn" href="{{ path('modern_ledger_show', {konto: v.id}) }}">Kontoauszug</a>
-        <a class="fr-btn" href="{{ path('modern_billing', {tab: 'sonderpreise'}) }}">Sonderpreise</a>
+        <a class="fr-btn" href="{{ path('modern_billing', {tab: 'flugzeuge', kunde: v.id}) }}" title="Alle Flugzeugpreise, die für diesen Kunden gelten – mit Preisgruppe und Sonderpreisen">Flugzeugpreise</a>
       {% endif %}
     </div>
     {% endif %}

@@ -35,7 +35,6 @@ final class BillingMasterDataController extends AbstractController
     /** Reiter der Seite: Schluessel in der URL => [Titel, Icon]. */
     public const TABS = [
         'einstellungen' => ['Einstellungen', 'edit'],
-        'sonderpreise'  => ['Sonderpreise', 'users'],
         'flugarten'     => ['Flugarten', 'list'],
         'flugzeuge'     => ['Flugzeuge', 'plane'],
         'lehrer'        => ['Lehrer', 'award'],
@@ -71,6 +70,10 @@ final class BillingMasterDataController extends AbstractController
         }
         if ($tab === 'kunden' && $request->query->get('neu')) {
             return $this->redirectToRoute('modern_user_new', ['login' => 0, 'von' => 'kunden']);
+        }
+        // Sonderpreise für einzelne Kunden stehen jetzt beim Flugzeug (alle Flugzeugpreise an einer Stelle)
+        if ($tab === 'sonderpreise') {
+            return $this->redirectToRoute('modern_billing', ['tab' => 'flugzeuge'] + array_intersect_key($request->query->all(), ['beenden' => 1]));
         }
 
         return $this->renderTab($tab, $request->query->all());
@@ -173,13 +176,13 @@ final class BillingMasterDataController extends AbstractController
             $labels = array_column($specials->customerChoices($cid), 'label', 'id');
             $post['customers'] = array_values(array_filter(array_map(static fn (int $id) => isset($labels[$id]) ? ['id' => $id, 'label' => $labels[$id]] : null, $accounts)));
 
-            return $this->renderTab('sonderpreise', [], array_values(array_unique($errors)), $post);
+            return $this->renderTab('flugzeuge', ['neu' => 1, 'fuer' => 'kunden'], array_values(array_unique($errors)), $post);
         }
         $this->audit->log('billing.special_rate.create', ['aircraft' => (int) $post['aircraft_id'], 'valid_from' => $from->format('Y-m-d'),
             'price_per_hour' => $price, 'accounts' => $accounts]);
         $this->addFlash('billing', 'Sonderpreis gespeichert.');
 
-        return $this->redirectToRoute('modern_billing', ['tab' => 'sonderpreise']);
+        return $this->redirectToRoute('modern_billing', ['tab' => 'flugzeuge']);
     }
 
     /** Löscht eine Sonderpreis-Regel (Kennzeichen) – nur Fehleingaben, die auf keinem Beleg stehen. */
@@ -189,12 +192,12 @@ final class BillingMasterDataController extends AbstractController
         $rule = $specials->find($this->clientid(), $id) ?? throw $this->createNotFoundException('Sonderpreis nicht gefunden.');
         $errors = $specials->delete($rule, $this->username());
         if ($errors) {
-            return $this->renderTab('sonderpreise', ['alle' => 1], $errors);
+            return $this->renderTab('flugzeuge', ['anzeige' => 'alle'], $errors);
         }
         $this->audit->log('billing.special_rate.delete', ['id' => $id]);
         $this->addFlash('billing', 'Sonderpreis gelöscht.');
 
-        return $this->redirectToRoute('modern_billing', ['tab' => 'sonderpreise']);
+        return $this->redirectToRoute('modern_billing', ['tab' => 'flugzeuge']);
     }
 
     /** Beendet eine Sonderpreis-Regel zum eingegebenen Tag (gilt bis einschließlich). */
@@ -206,12 +209,12 @@ final class BillingMasterDataController extends AbstractController
         $to   = $in->date('valid_to', 'das Datum „gilt bis“');
         $errors = $in->hasErrors() ? $in->errors : $specials->end($rule, $to, $this->username());
         if ($errors) {
-            return $this->renderTab('sonderpreise', ['beenden' => $id], $errors);
+            return $this->renderTab('flugzeuge', ['beenden' => $id], $errors);
         }
         $this->audit->log('billing.special_rate.end', ['id' => $id, 'valid_to' => $to->format('Y-m-d')]);
         $this->addFlash('billing', 'Sonderpreis beendet: gilt bis ' . $to->format('d.m.Y') . '.');
 
-        return $this->redirectToRoute('modern_billing', ['tab' => 'sonderpreise']);
+        return $this->redirectToRoute('modern_billing', ['tab' => 'flugzeuge']);
     }
 
     // ------------------------------------------------------------------ Flugarten
@@ -699,6 +702,20 @@ final class BillingMasterDataController extends AbstractController
                         $today,
                     );
                 }
+                // Sonderpreise einzelner Kunden je Flugzeug (beendete nur mit „Alle Preise“ bzw. beim Beenden)
+                $vars['spEnd']       = (int) ($query['beenden'] ?? 0);
+                $vars['specialsByPlane'] = [];
+                foreach ($this->specials->list($cid, $vars['showAll'] || $vars['spEnd'] > 0) as $sp) {
+                    $vars['specialsByPlane'][(int) $sp['aircraft_id']][] = $sp;
+                }
+                $vars['spCustomers'] = $this->specials->customerChoices($cid);
+                $vars['spPost']      = $post ?? [];
+                $vars['fuer']        = (string) ($query['fuer'] ?? ($post['fuer'] ?? 'alle'));
+                $vars['groupSizes']  = $this->data->priceGroupSizes($cid);
+                // Filter „Kunde“: nur Zeilen, die für ihn gelten (Alle, seine Preisgruppe, seine Sonderpreise)
+                $kunde = (int) ($query['kunde'] ?? 0);
+                $vars['kunde'] = $kunde ? ['id' => $kunde, 'label' => array_column($vars['spCustomers'], 'label', 'id')[$kunde] ?? ('Kunde ' . $kunde),
+                    'group' => $this->data->effectivePriceGroup($cid, $kunde)] : null;
                 break;
             case 'lehrer':
                 $vars['instructors'] = $this->data->instructors($cid);
@@ -722,14 +739,6 @@ final class BillingMasterDataController extends AbstractController
                 break;
             case 'artikel':
                 $this->articleVars($cid, $query, $vars, $today);
-                break;
-            case 'sonderpreise':
-                $vars['spAll']       = !empty($query['alle']);
-                $vars['spEnd']       = (int) ($query['beenden'] ?? 0);
-                $vars['specials']    = $this->specials->list($cid, $vars['spAll'] || $vars['spEnd'] > 0);
-                $vars['spAircraft']  = $this->specials->aircraftChoices($cid);
-                $vars['spCustomers'] = $this->specials->customerChoices($cid);
-                $vars['spPost']      = $post ?? [];
                 break;
             case 'kunden':
                 $this->customerVars($cid, $query, $vars);

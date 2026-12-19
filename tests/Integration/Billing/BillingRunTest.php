@@ -545,9 +545,8 @@ final class BillingRunTest extends DatabaseTestCase
     public function testSpecialRates(): void
     {
         $conn = $this->em->getConnection();
-        self::assertSame(200, $this->get('/web/abrechnung/stammdaten/sonderpreise'));
-        self::assertStringContainsString('Keine laufenden Sonderpreise', $this->content());
-        self::assertStringContainsString('data-normal="142,80"', $this->content(), 'normaler Preis zur Info');
+        self::assertSame(200, $this->get('/web/abrechnung/stammdaten/flugzeuge?neu=1&fuer=kunden'));
+        self::assertStringContainsString('Einzelne Kunden (Sonderpreis)', $this->content());
 
         // ohne Kunde → Meldung, nichts angelegt
         self::assertSame(200, $this->post('/web/abrechnung/sonderpreis/speichern', ['aircraft_id' => $this->plane->getId(), 'price_per_hour' => '59,50', 'valid_from' => '2026-11-01']));
@@ -559,9 +558,15 @@ final class BillingRunTest extends DatabaseTestCase
         self::assertStringContainsString('schon einen Sonderpreis', $this->content());
         // spätere Regel (ab Dezember) gilt nicht für den Novemberflug
         self::assertSame(302, $this->post('/web/abrechnung/sonderpreis/speichern', ['valid_from' => '2026-12-01', 'price_per_hour' => '10'] + $rule));
-        $this->get('/web/abrechnung/stammdaten/sonderpreise');
-        self::assertStringContainsString('59,50 €/h', $this->content());
+        // Sonderpreis steht beim Flugzeug in derselben Tabelle wie die anderen Preise, mit Normalpreis zur Info
+        $this->get('/web/abrechnung/stammdaten/flugzeuge');
+        self::assertStringContainsString('59,50', $this->content());
+        self::assertStringContainsString('normal 142,80 €/h', $this->content());
         self::assertStringContainsString('Pilot Test', $this->content());
+        // Filter „Was zahlt …?“: nur Zeilen dieses Kunden bzw. für alle
+        $this->get('/web/abrechnung/stammdaten/flugzeuge?kunde=' . $this->pilot->getId());
+        self::assertStringContainsString('Preise für', $this->content());
+        self::assertStringContainsString('59,50', $this->content());
 
         // Schulungsflug A (50 Min.): Flugzeug 50 × 0,83333 = 41,67 − 10 % Rabatt; Lehrer 25,00 − 10 %
         $this->post('/web/abrechnung/lauf/anlegen', ['stichtag' => '2026-11-30', 'konten' => [$this->pilot->getId()]]);
@@ -584,7 +589,7 @@ final class BillingRunTest extends DatabaseTestCase
         self::assertStringContainsString('nicht vor dem Beginn', $this->content());
         self::assertSame(302, $this->post('/web/abrechnung/sonderpreis/' . $id . '/beenden', ['valid_to' => '2026-11-05']));
         self::assertSame('2026-11-05', $conn->fetchOne('SELECT valid_to FROM fres_special_rate WHERE id = ?', [$id]));
-        $this->get('/web/abrechnung/stammdaten/sonderpreise?alle=1');
+        $this->get('/web/abrechnung/stammdaten/flugzeuge?anzeige=alle');
         self::assertStringContainsString('01.11.2026 – 05.11.2026', $this->content());
         $this->post('/web/abrechnung/lauf/anlegen', ['stichtag' => '2026-11-30', 'konten' => [$this->pilot->getId()]]);
         $inv = (int) $conn->fetchOne("SELECT id FROM fres_invoice WHERE source = 'flyres' AND status = 'entwurf'");
