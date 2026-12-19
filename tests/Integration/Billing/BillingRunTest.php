@@ -563,7 +563,12 @@ final class BillingRunTest extends DatabaseTestCase
         self::assertStringContainsString('59,50', $this->content());
         self::assertStringContainsString('normal 142,80 €/h', $this->content());
         self::assertStringContainsString('Pilot Test', $this->content());
-        // Filter „Was zahlt …?“: nur Zeilen dieses Kunden bzw. für alle
+        // Auswahl „Kunden mit Sonderpreis“ bietet nur Kunden mit Sonderpreis an (mit Flugzeug)
+        preg_match('~Kunden mit Sonderpreis.*?</select>~s', $this->content(), $sel);
+        self::assertStringContainsString('kunde=' . $this->pilot->getId(), $sel[0]);
+        self::assertStringContainsString($this->plane->getKennung(), $sel[0]);
+        self::assertSame(1, substr_count($sel[0], 'kunde='), 'nur der eine Kunde mit Sonderpreis');
+        // Filter: nur Zeilen dieses Kunden bzw. für alle
         $this->get('/web/abrechnung/stammdaten/flugzeuge?kunde=' . $this->pilot->getId());
         self::assertStringContainsString('Preise für', $this->content());
         self::assertStringContainsString('59,50', $this->content());

@@ -743,6 +743,17 @@ final class BillingMasterDataController extends AbstractController
                         $vars['specialRows'][] = $sp;
                     }
                 }
+                // Auswahl „Kunden mit Sonderpreis“: nur Kunden, die bei einem Flugzeug einen Sonderpreis haben
+                $labels = array_column($vars['spCustomers'], 'label', 'id');
+                $spFilter = [];
+                foreach ($vars['specialRows'] as $sp) {
+                    foreach ($sp['customers'] as $c) {
+                        $spFilter[$c['id']] ??= ['id' => $c['id'], 'label' => $labels[$c['id']] ?? $c['name'], 'planes' => []];
+                        $spFilter[$c['id']]['planes'][$sp['kennung']] = $sp['kennung'];
+                    }
+                }
+                usort($spFilter, static fn ($x, $y) => strcasecmp($x['label'], $y['label']));
+                $vars['spFilterCustomers'] = array_map(static fn ($c) => ['planes' => array_values($c['planes'])] + $c, $spFilter);
                 $vars['fuer']        = (string) ($query['fuer'] ?? ($post['fuer'] ?? 'alle'));
                 $vars['groupSizes']  = $this->data->priceGroupSizes($cid);
                 // Filter „Kunde“: nur Zeilen, die für ihn gelten (Alle, seine Preisgruppe, seine Sonderpreise)

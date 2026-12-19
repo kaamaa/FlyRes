@@ -283,8 +283,15 @@
           <option value="{{ path('modern_billing', {tab: tab, anzeige: 'alle', kunde: kq, sicht: sicht}) }}" {{ showAll ? 'selected' : '' }}>Alle Preise (mit Verlauf)</option>
         </select>
       </label>
-      <label class="fr-fl">Was zahlt …?
-        <input id="ac_kunde" type="search" list="ac_kundenliste" placeholder="Kunde suchen …" autocomplete="off" value="{{ kunde ? kunde.label : '' }}" style="min-width:240px;">
+      <label class="fr-fl">Kunden mit Sonderpreis
+        {# nur Kunden, die bei einem Flugzeug einen Sonderpreis haben #}
+        <select onchange="location.href=this.value" style="min-width:240px;">
+          <option value="{{ path('modern_billing', {tab: tab, anzeige: av, sicht: sicht}) }}">{{ spFilterCustomers ? '– alle Preise –' : '– keine Sonderpreise –' }}</option>
+          {% for c in spFilterCustomers %}
+            <option value="{{ path('modern_billing', {tab: tab, anzeige: av, sicht: sicht, kunde: c.id}) }}" {{ kunde and kunde.id == c.id ? 'selected' : '' }}>{{ c.label }}{% if c.planes %} · {{ c.planes|join(', ') }}{% endif %}</option>
+          {% endfor %}
+          {% if kunde and kunde.id not in spFilterCustomers|map(c => c.id) %}<option selected>{{ kunde.label }} (ohne Sonderpreis)</option>{% endif %}
+        </select>
       </label>
       <datalist id="ac_kundenliste">{% for c in spCustomers %}<option value="{{ c.label }}" data-id="{{ c.id }}"></option>{% endfor %}</datalist>
       {% if kunde %}<a class="fr-btn" href="{{ path('modern_billing', {tab: tab, anzeige: av, sicht: sicht}) }}">× alle Preise zeigen</a>{% endif %}
@@ -541,11 +548,6 @@
       (function () {
         var list = document.getElementById('ac_kundenliste').options;
         var find = function (label) { for (var i = 0; i < list.length; i++) { if (list[i].value === label) { return list[i].dataset.id; } } return null; };
-        var k = document.getElementById('ac_kunde');
-        k.addEventListener('input', function () {
-          var id = find(k.value);
-          if (id) { location.href = '{{ path('modern_billing', {tab: tab}) }}?kunde=' + id + '{{ showAll ? '&anzeige=alle' : '' }}{{ sicht ? '&sicht=gruppen' : '' }}'; }
-        });
         var fuer = document.getElementById('ac_fuer');
         if (!fuer) { return; }
         var gross = document.getElementById('ac_gross'), vat = document.getElementById('ac_vat'), net = document.getElementById('ac_net');
