@@ -981,6 +981,9 @@ final class BillingRunTest extends DatabaseTestCase
         $upload($make(1240, 1754));
         $this->client->followRedirect();
         self::assertStringContainsString('Briefpapier gespeichert', $this->content());
+        self::assertStringContainsString('Briefpapier ist hinterlegt', $this->content(), 'Vorschau und klarer Stand statt „Keine Datei ausgewählt"');
+        self::assertStringContainsString('Neues Briefpapier hochladen (ersetzt das jetzige)', $this->content());
+        self::assertStringContainsString('id="lh-up" class="fr-btn" type="submit" disabled', $this->content(), 'Hochladen erst nach Dateiwahl');
         self::assertSame(200, $this->get('/web/abrechnung/briefpapier/bild'));
         $this->post('/web/abrechnung/briefpapier', ['entfernen' => '1']);
         self::assertSame(404, $this->get('/web/abrechnung/briefpapier/bild'));

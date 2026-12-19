@@ -668,7 +668,8 @@ final class BillingMasterDataController extends AbstractController
             'showAll'  => ($query['anzeige'] ?? '') === 'alle',
             'settings' => $this->data->settings($cid),
             'today'    => $today,
-            'hasLetterhead' => $this->letterhead->path($cid) !== null,
+            'hasLetterhead' => ($lh = $this->letterhead->path($cid)) !== null,
+            'letterheadSince' => $lh !== null && ($t = @filemtime($lh)) ? (new \DateTimeImmutable('@' . $t))->setTimezone(new \DateTimeZone('Europe/Berlin')) : null,
             'mailDefaults' => ['subject' => \App\Billing\InvoiceSender::DEFAULT_SUBJECT, 'text' => \App\Billing\InvoiceSender::DEFAULT_TEXT,
                 'placeholders' => \App\Billing\InvoiceSender::PLACEHOLDERS],
         ];
