@@ -67,7 +67,7 @@
             {% set local = f.landingUtc|date('H:i', 'Europe/Berlin') %}
             {% set val = posted.betrag[f.id] is defined ? posted.betrag[f.id] : (l.gross is not null ? l.gross|number_format(2, ',', '.') : '') %}
             {% set sum = sum + (l.gross ?? 0) %}
-            <tr class="{{ f.flightDate|date('N') >= 6 ? 'lf-sat' : '' }}">
+            <tr class="lf-row{{ f.flightDate|date('N') >= 6 ? ' lf-sat' : '' }}" data-gross="{{ l.gross ?? 0 }}">
               <td>{{ days[f.flightDate|date('N') - 1] }} {{ f.flightDate|date('d.m.') }}</td>
               <td>{{ f.landingUtc|date('H:i', 'UTC') }} <span class="lf-mut">({{ local }} Ortszeit)</span></td>
               <td>{{ planes[f.aircraftId]|default('') }}</td>
@@ -83,7 +83,7 @@
             </tr>
           {% endfor %}
           <tr class="lf-sum"><td colspan="4">Summe</td><td class="lf-num">{{ info.landings }}</td><td class="lf-num">{{ info.gross|number_format(2, ',', '.') }} €</td>
-            <td class="lf-num">{% if check and check.docAmount is not null %}{{ check.docAmount|number_format(2, ',', '.') }} €{% endif %}</td><td></td></tr>
+            <td class="lf-num" id="lf-total">{{ info.gross|number_format(2, ',', '.') }} €</td><td class="lf-mut" id="lf-cmp"></td></tr>
           </tbody>
         </table>
       </form>
@@ -98,5 +98,31 @@
       var mark = function () { i.classList.toggle('diff', i.dataset.orig !== '' && i.value.trim() !== '' && i.value.trim() !== i.dataset.orig); };
       i.addEventListener('input', mark); mark();
     });
+    /* Summe „laut Platz“ laufend mitrechnen (eingetragener Betrag, sonst FlyRes) und mit dem Rechnungsbetrag vergleichen. */
+    (function () {
+      var num = function (v) {
+        v = String(v || '').replace(/[€\s]/g, '');
+        if (v.indexOf(',') >= 0) { v = v.replace(/\./g, '').replace(',', '.'); }
+        var n = parseFloat(v); return isNaN(n) ? null : n;
+      };
+      var fmt = function (n) { return n.toLocaleString('de-DE', {minimumFractionDigits: 2, maximumFractionDigits: 2}) + ' €'; };
+      var doc = document.querySelector('input[name="doc_amount"]');
+      var sum = function () {
+        var t = 0;
+        document.querySelectorAll('.lf-row').forEach(function (r) {
+          var i = r.querySelector('.lf-in'), v = i ? num(i.value) : null;
+          t += v !== null ? v : (i && i.value.trim() === '' && i.dataset.orig === '' ? 0 : parseFloat(r.dataset.gross) || 0);
+        });
+        document.getElementById('lf-total').textContent = fmt(t);
+        var d = doc ? num(doc.value) : null, c = document.getElementById('lf-cmp');
+        if (d === null) { c.textContent = ''; return; }
+        var diff = Math.round((d - t) * 100) / 100;
+        c.textContent = Math.abs(diff) < 0.015 ? 'passt zur Rechnung' : 'Rechnung ' + fmt(d) + ' – Unterschied ' + fmt(diff);
+        c.style.color = Math.abs(diff) < 0.015 ? '#17733f' : '#b42318';
+      };
+      document.querySelectorAll('.lf-in').forEach(function (i) { i.addEventListener('input', sum); });
+      if (doc) { doc.addEventListener('input', sum); }
+      sum();
+    })();
   </script>
 {% endblock %}

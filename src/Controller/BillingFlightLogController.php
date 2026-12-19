@@ -136,6 +136,10 @@ final class BillingFlightLogController extends AbstractController
         $types    = $this->log->typesById($cid);
         $accounts = $this->log->accounts($cid);
 
+        // eigener Reiter „Flugliste · Monat“, mit × schließbar wie Bordbücher und Plätze
+        $listKey = BillingMonthController::tabKey('L', '', $month);
+        $this->tabs->touch('monat', $listKey, 'Flugliste · ' . BillingMonthController::monthName($month), $this->generateUrl('modern_flights', ['monat' => $month->format('Y-m')]));
+
         $all = [];
         foreach ($aircraft as $a) {
             foreach ($this->log->monthFlights($cid, (int) $a->getId(), $month) as $f) {
@@ -187,7 +191,7 @@ final class BillingFlightLogController extends AbstractController
         }
 
         return $this->render('modern/billing/flights.html.twig', [
-            'enabled' => $this->voter->isEnabled($cid), 'month' => $month, 'prev' => $month->modify('-1 month'), 'next' => $month->modify('+1 month'),
+            'listKey' => $listKey, 'enabled' => $this->voter->isEnabled($cid), 'month' => $month, 'prev' => $month->modify('-1 month'), 'next' => $month->modify('+1 month'),
             'aircraft' => $aircraft, 'planes' => $planes, 'planeId' => $planeId, 'status' => $status, 'onlyWarn' => $onlyWarn, 'search' => $search, 'noChargeReasons' => Flight::NO_CHARGE_REASONS,
             'summary' => $summary, 'list' => $list, 'warn' => $warn, 'types' => $types, 'accounts' => $accounts,
             'costs' => $costs, 'costText' => array_map(FlightCost::describe(...), $costs),

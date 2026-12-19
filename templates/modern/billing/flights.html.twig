@@ -7,7 +7,7 @@
 {% block pagehead %}{% endblock %}
 
 {% block content %}
-  {{ ph.tabs(fr_month_tabs(null, null, month)|merge([{label: 'Flugliste', icon: 'chart', active: true, href: path('modern_flights', {monat: month|date('Y-m')})}])) }}
+  {{ ph.tabs(fr_month_tabs(null, listKey, month)) }}
 
   <style>
     .fp-table td,.fp-table th{white-space:nowrap;}

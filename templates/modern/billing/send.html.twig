@@ -18,15 +18,17 @@
   </style>
 
   <div class="fr-panel">
+    {% if mail or post %}
     <div class="fr-pactions">
       {% if mail %}
         <form method="post" action="{{ path('modern_dispatch_mails') }}" style="display:inline;margin:0;">
           <button class="fr-btn" type="submit">{{ icon.ic('mail') }} Per Mail versenden ({{ mail|filter(r => r.send_error is null)|length }})</button>
         </form>
       {% endif %}
-      {% if post %}<button class="fr-btn" type="submit" form="sd-post">{{ icon.ic('check') }} Gewählte als per Post versendet abhaken</button>{% endif %}
-      <a class="fr-btn" href="{{ path('modern_invoices') }}">{{ icon.ic('file') }} Zu den Rechnungen</a>
+      {% if post %}<a class="fr-btn" href="{{ path('modern_dispatch_print') }}" target="_blank" rel="noopener">{{ icon.ic('file') }} Alle Papier-Belege drucken ({{ post|length }})</a>
+      <button class="fr-btn" type="submit" form="sd-post">{{ icon.ic('check') }} Gewählte als per Post versendet abhaken</button>{% endif %}
     </div>
+    {% endif %}
 
     <div class="fr-pbody">
       {% include 'modern/billing/_messages.html.twig' with {errors: []} %}
@@ -37,9 +39,12 @@
           Abgeschlossene Belege gehen per Mail an Kunden mit „Rechnung per Mail“ und gültiger Adresse (PDF mit eingebetteter E-Rechnung und XRechnung-XML).
           {% if settings and settings.mailBcc %}Eine Kopie geht an {{ settings.mailBcc }}.{% endif %}
         {% endif %}
-        Alle anderen druckst du aus und hakst sie hier als per Post versendet ab. Betreff und Text der Mail stehen in den Einstellungen.
+        Alle anderen druckst du mit „Alle Papier-Belege drucken“ in einem Rutsch aus (ein PDF) und hakst sie danach hier als per Post versendet ab. Betreff und Text der Mail stehen in den Einstellungen.
       </div>
 
+      {% if not mail and not post %}
+        <div class="fr-msg ok" style="margin:0 0 14px;">Gerade ist nichts zu versenden. Sobald in „3 Rechnungen“ Rechnungen abgeschlossen sind, erscheinen sie hier mit den Knöpfen zum Versenden.</div>
+      {% endif %}
       <h3 class="sd-h">Per Mail – offen ({{ mail|length }})</h3>
       {% if mail %}
         <table class="fr-dtable sd-table fr-sortable">

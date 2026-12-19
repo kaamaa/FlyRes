@@ -12,7 +12,7 @@ use Twig\TwigFunction;
 
 /**
  * Reiterzeile der Monatsabrechnung für alle ihre Seiten: die vier Schritte (erledigte mit Haken) und dahinter die
- * geöffneten Bordbücher und Plätze (mit × zum Schließen). Der zuletzt gewählte Monat steht in der Sitzung, damit
+ * geöffneten Bordbücher, Plätze und Fluglisten (mit × zum Schließen). Der zuletzt gewählte Monat steht in der Sitzung, damit
  * Bordbuch, Flugliste und Versand denselben Monat zeigen.
  */
 final class MonthTabsExtension extends AbstractExtension
@@ -52,7 +52,7 @@ final class MonthTabsExtension extends AbstractExtension
                 'href' => $n === 4 ? $this->urls->generate('modern_dispatch') : $this->urls->generate('modern_month', ['monat' => $month->format('Y-m'), 'schritt' => $n])];
         }
         foreach ($this->tabs->items('monat', $openKey) as $t) {
-            $out[] = $t + ['icon' => str_starts_with($t['key'], 'P') ? 'pin' : 'plane', 'close' => ['area' => 'monat', 'key' => $t['key']]];
+            $out[] = $t + ['icon' => ['P' => 'pin', 'L' => 'chart'][$t['key'][0]] ?? 'plane', 'close' => ['area' => 'monat', 'key' => $t['key']]];
         }
 
         return $out;

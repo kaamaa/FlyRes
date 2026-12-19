@@ -429,6 +429,11 @@ final class BillingRunTest extends DatabaseTestCase
         self::assertStringContainsString('Kunde bekommt die Rechnung auf Papier', $this->content());
         $this->post('/web/abrechnung/versand/mails');
         self::assertEmailCount(0, 'Papier-Belege gehen nicht per Mail');
+        // Sammeldruck: alle Papier-Belege als ein PDF (archiviertes PDF unverändert übernommen), hakt nichts ab
+        self::assertSame(200, $this->get('/web/abrechnung/versand/drucken'));
+        self::assertStringStartsWith('%PDF', $this->client->getInternalResponse()->getContent());
+        self::assertSame('0', $this->client->getResponse()->headers->get('X-FlyRes-Skipped'));
+        self::assertNull($conn->fetchOne('SELECT sent_channel FROM fres_invoice WHERE id = ?', [$id]), 'Drucken hakt nicht ab');
         $this->post('/web/abrechnung/versand/post', ['ids' => [$id]]);
         self::assertSame('post', $conn->fetchOne('SELECT sent_channel FROM fres_invoice WHERE id = ?', [$id]));
 

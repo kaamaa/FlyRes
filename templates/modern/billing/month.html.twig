@@ -75,7 +75,7 @@
 
       {% set nextStep = {1: 'Weiter mit 2 Flugplätze', 2: 'Weiter mit 3 Rechnungen', 3: 'Weiter mit 4 Versand'} %}
       {% if steps.current == 0 %}
-        <div class="fr-msg ok" style="margin:0 0 14px;">{{ monthName }} ist abgerechnet und versendet.</div>
+        <div class="fr-msg ok" style="margin:0 0 14px;">{{ monthName }} ist {{ legacy ? 'im Altsystem ' : '' }}abgerechnet und versendet.</div>
       {% elseif step in steps.done and (step < 3 or unsent) %}
         <div class="fr-msg ok mo-done" style="margin:0 0 14px;">{{ {1: 'Alle Flugzeuge sind geprüft und der Shop ist bestätigt.', 2: 'Alle Plätze sind abgeglichen.', 3: 'Alle Rechnungen sind abgeschlossen.'}[step] }}
           <a class="fr-btn" href="{{ step == 3 ? path('modern_dispatch') : path('modern_month', {monat: m, schritt: step + 1}) }}">{{ nextStep[step] }} →</a></div>
@@ -177,7 +177,26 @@
 
       {% elseif step == 3 %}
       {# ---------------- 3 Rechnungen ---------------- #}
-      {% if invoices %}
+      {% if legacy %}
+        <div class="mo-sum"><b>Im Altsystem abgerechnet – {{ legacy|length }} {{ legacy|length == 1 ? 'Rechnung' : 'Rechnungen' }}</b>
+          · {{ legacy|reduce((s, i) => s + i.gross_total, 0)|number_format(2, ',', '.') }} € brutto
+          <span class="fr-ltag inf">nur zum Ansehen</span></div>
+        <table class="fr-dtable mo-table">
+          <thead><tr><th>Kunde <span class="mo-hint">– anklicken öffnet die Rechnung</span></th><th>enthält</th><th class="mo-num">brutto</th><th>Nummer</th><th>Datum</th></tr></thead>
+          <tbody>
+          {% for i in legacy %}
+            <tr>
+              <td><a href="{{ path('modern_invoice_show', {id: i.id}) }}">{{ i.name1 }}</a>{% if i.name2 %} <span class="mo-mut">{{ i.name2 }}</span>{% endif %}</td>
+              <td class="mo-mut">{{ i.flights }} {{ i.flights == 1 ? 'Flug' : 'Flüge' }}{% if i.items %} · {{ i.items }} weitere Posten{% endif %}</td>
+              <td class="mo-num">{{ i.gross_total|number_format(2, ',', '.') }} €</td>
+              <td class="mo-mut">{{ i.number }}{% if i.doc_type != 'R' %} ({{ {T: 'Storno', G: 'Gutschrift', B: 'Barverkauf'}[i.doc_type] ?? i.doc_type }}){% endif %}</td>
+              <td class="mo-mut">{{ i.invoice_date|date('d.m.Y') }}</td>
+            </tr>
+          {% endfor %}
+          </tbody>
+        </table>
+        <p class="mo-next">Zugeordnet über das Leistungsdatum der Rechnungszeilen. An diesen Rechnungen ändert FlyRes nichts.</p>
+      {% elseif invoices %}
         {% set nProb = drafts|filter(i => i.problems)|length %}
         <div class="mo-sum"><b>{{ invoices|length }} Rechnungen</b> · {{ invoices|reduce((s, i) => s + i.gross_total, 0)|number_format(2, ',', '.') }} € brutto
           {% if ready %}<span class="fr-ltag ok">{{ ready|length }} bereit</span>{% endif %}

@@ -639,6 +639,11 @@ modern_dispatch_mails:
     path: /web/abrechnung/versand/mails
     controller: App\Controller\BillingSendController::sendAll
     methods: POST
+modern_dispatch_print:
+    path: /web/abrechnung/versand/drucken
+    controller: App\Controller\BillingSendController::printPost
+    methods: GET
+
 modern_dispatch_post:
     path: /web/abrechnung/versand/post
     controller: App\Controller\BillingSendController::markPosted

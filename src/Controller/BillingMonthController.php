@@ -44,7 +44,8 @@ final class BillingMonthController extends AbstractController
         $shop      = $this->overview->shop($cid, $month);
         $airfields = $this->overview->airfields($cid, $month);
         $invoices  = $this->overview->invoices($cid, $month);
-        $steps     = MonthOverview::steps($aircraft, $shop, $airfields, $invoices);
+        $legacy    = $invoices ? [] : $this->overview->legacyInvoices($cid, $month);
+        $steps     = MonthOverview::steps($aircraft, $shop, $airfields, $invoices, (bool) $legacy);
         $s         = $this->em->find(ClientBilling::class, $cid);
         $step      = (int) $request->query->get('schritt') ?: ($steps['current'] ?: 3);
         if ($step === 4) {
@@ -55,8 +56,8 @@ final class BillingMonthController extends AbstractController
 
         return $this->render('modern/billing/month.html.twig', [
             'enabled' => $this->voter->isEnabled($cid), 'settings' => $s, 'missing' => $s ? InvoiceCloser::missingSettings($s) : [],
-            'month' => $month, 'years' => range((int) date('Y') - 4, (int) date('Y')), 'step' => $step,
-            'aircraft' => $aircraft, 'shop' => $shop, 'airfields' => $airfields, 'invoices' => $invoices, 'steps' => $steps,
+            'month' => $month, 'years' => $this->years($cid, $month), 'step' => $step,
+            'aircraft' => $aircraft, 'shop' => $shop, 'airfields' => $airfields, 'invoices' => $invoices, 'legacy' => $legacy, 'steps' => $steps,
             'candidates' => $cand, 'drafts' => array_filter($invoices, static fn ($i) => $i['status'] === 'entwurf'),
             'ready' => array_filter($invoices, static fn ($i) => $i['status'] === 'entwurf' && !$i['problems']),
             'unsent' => array_filter($invoices, static fn ($i) => $i['status'] === 'abgeschlossen' && $i['sent_at'] === null),
@@ -193,6 +194,15 @@ final class BillingMonthController extends AbstractController
     public static function tabKey(string $kind, string|int $id, \DateTimeImmutable $month): string
     {
         return $kind . $id . '-' . $month->format('Y-m');
+    }
+
+    /** Jahre für die Auswahl: vom ersten Flug des Mandanten im System bis heute (und das gewählte Jahr). */
+    private function years(int $cid, \DateTimeImmutable $month): array
+    {
+        $now   = (int) date('Y');
+        $first = (int) ($this->em->getConnection()->fetchOne('SELECT YEAR(MIN(flight_date)) FROM fres_flight WHERE clientid = ? AND is_deleted = 0', [$cid]) ?: $now);
+
+        return range(min($first, $now, (int) $month->format('Y')), max($now, (int) $month->format('Y')));
     }
 
     /** Monatsname wie „November 2026". */

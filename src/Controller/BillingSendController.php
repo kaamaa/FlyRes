@@ -2,6 +2,7 @@
 
 namespace App\Controller;
 
+use App\Billing\InvoicePrintBundle;
 use App\Billing\InvoiceSender;
 use App\Entity\Billing\ClientBilling;
 use App\Entity\Billing\Invoice;
@@ -9,6 +10,7 @@ use App\Security\Voter\BillingVoter;
 use Doctrine\DBAL\Connection;
 use Doctrine\ORM\EntityManagerInterface;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
+use Symfony\Component\HttpFoundation\HeaderUtils;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
 
@@ -23,6 +25,7 @@ final class BillingSendController extends AbstractController
         private readonly InvoiceSender $sender,
         private readonly Connection $conn,
         private readonly EntityManagerInterface $em,
+        private readonly InvoicePrintBundle $bundle,
     ) {
     }
 
@@ -46,6 +49,34 @@ final class BillingSendController extends AbstractController
             'types'    => Invoice::TYPES,
             'batch'    => InvoiceSender::BATCH,
         ]);
+    }
+
+    /**
+     * Alle offenen Papier-Belege (oder die gewählten, ?ids[]=) als ein PDF zum Drucken – die archivierten PDFs unverändert
+     * hintereinander. Hakt nichts ab: Das macht ihr nach dem Eintüten mit „als per Post versendet abhaken“.
+     */
+    public function printPost(Request $request): Response
+    {
+        $this->denyAccessUnlessGranted(BillingVoter::BILLING);
+        $post = array_values(array_filter($this->sender->pending($this->clientid()), static fn ($r) => $r['send']['channel'] === 'post'));
+        $ids  = array_map('intval', (array) $request->query->all('ids'));
+        if ($ids) {
+            $post = array_values(array_filter($post, static fn ($r) => in_array((int) $r['id'], $ids, true)));
+        }
+        $paths = $post ? $this->conn->fetchAllKeyValue('SELECT id, pdf_path FROM fres_invoice WHERE id IN (?)', [array_column($post, 'id')], [\Doctrine\DBAL\ArrayParameterType::INTEGER]) : [];
+        $res   = $this->bundle->build(array_map(static fn ($r) => ['number' => $r['number'], 'pdf_path' => $paths[$r['id']] ?? null], $post));
+        if ($res['pdf'] === null) {
+            $this->addFlash('billing_error', 'Es gibt keinen Papier-Beleg mit PDF zum Drucken.');
+
+            return $this->redirectToRoute('modern_dispatch');
+        }
+        $resp = new Response($res['pdf']);
+        $resp->headers->set('Content-Type', 'application/pdf');
+        $resp->headers->set('Content-Disposition', HeaderUtils::makeDisposition('inline', 'Papier-Belege-' . date('Y-m-d') . '.pdf'));
+        $resp->headers->set('X-Content-Type-Options', 'nosniff');
+        $resp->headers->set('X-FlyRes-Skipped', (string) count($res['skipped']));
+
+        return $resp;
     }
 
     /** Schickt die offenen Mail-Belege (je Klick höchstens InvoiceSender::BATCH). */

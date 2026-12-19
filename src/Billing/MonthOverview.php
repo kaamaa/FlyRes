@@ -252,6 +252,24 @@ final class MonthOverview
         return $rows;
     }
 
+    /**
+     * Rechnungen aus dem Altsystem, die Leistungen dieses Monats enthalten (über das Leistungsdatum ihrer Positionen –
+     * jede Altrechnung gehört zu genau einem Monat). Nur zum Ansehen; Nummer, Datum, Kunde, Flüge, Shop, Brutto.
+     * @return list<array<string, mixed>>
+     */
+    public function legacyInvoices(int $cid, \DateTimeImmutable $month): array
+    {
+        return $this->em->getConnection()->fetchAllAssociative(
+            "SELECT i.id, i.number, i.doc_type, i.invoice_date, i.name1, i.name2, i.gross_total,
+                    (SELECT COUNT(DISTINCT l.flight_id) FROM fres_invoice_line l WHERE l.invoice_id = i.id AND l.flight_id IS NOT NULL) AS flights,
+                    (SELECT COUNT(*) FROM fres_invoice_line l WHERE l.invoice_id = i.id AND l.flight_id IS NULL AND l.legacy_flight_no IS NULL AND l.gross <> 0) AS items
+               FROM fres_invoice i
+              WHERE i.clientid = ? AND i.source = 'altsystem' AND i.doc_type <> 'L'
+                AND EXISTS (SELECT 1 FROM fres_invoice_line l WHERE l.invoice_id = i.id AND l.service_date BETWEEN ? AND ?)
+              ORDER BY i.name1, i.number",
+            [$cid, $month->format('Y-m-d'), self::lastDay($month)->format('Y-m-d')]);
+    }
+
     /** Abrechenbare Kunden bis Monatsende (geprüfte, offene Flüge und Shop-Verkäufe) – für „Rechnungen erstellen". */
     public function candidates(int $cid, \DateTimeImmutable $month): array
     {
@@ -277,15 +295,19 @@ final class MonthOverview
      */
     public function stepsFor(int $cid, \DateTimeImmutable $month): array
     {
-        return self::steps($this->aircraft($cid, $month), $this->shop($cid, $month), $this->airfields($cid, $month), $this->invoices($cid, $month));
+        return self::steps($this->aircraft($cid, $month), $this->shop($cid, $month), $this->airfields($cid, $month), $this->invoices($cid, $month),
+            (bool) $this->legacyInvoices($cid, $month));
     }
 
     /**
      * Fasst die vier Schritte zusammen: welcher ist dran, was ist erledigt.
      * @return array{current: int, done: list<int>}
      */
-    public static function steps(array $aircraft, array $shop, array $airfields, array $invoices): array
+    public static function steps(array $aircraft, array $shop, array $airfields, array $invoices, bool $legacy = false): array
     {
+        if ($legacy && !$invoices) {   // im Altsystem abgerechnet und versendet
+            return ['current' => 0, 'done' => [1, 2, 3, 4]];
+        }
         $done = [];
         $s1 = !array_filter($aircraft, static fn ($a) => $a['state'] !== self::STATE_DONE) && ($shop['count'] === 0 || $shop['state'] === self::STATE_DONE);
         if ($s1) {

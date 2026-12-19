@@ -7,7 +7,7 @@ use Doctrine\ORM\EntityManagerInterface;
 
 /**
  * Hinweise zu gespeicherten Flügen (Stufe 2c): Dinge, die beim Abtippen auffallen sollten, das Speichern aber nicht
- * verhindern – sehr lange Flüge, Flüge weit außerhalb der Reservierung, Lücken in der Bordbuch-Kette (Startplatz ≠
+ * verhindern – sehr lange Flüge, Flüge außerhalb der Reservierung, Lücken in der Bordbuch-Kette (Startplatz ≠
  * Landeplatz davor), fehlende Flugzeug- oder Lehrerpreise und ein am Flugtag ungültiges Medical bei Flügen ohne Lehrer.
  */
 final class FlightChecks
@@ -15,7 +15,7 @@ final class FlightChecks
     /** Blockzeit, ab der ein Flug als ungewöhnlich lang gilt (Minuten). */
     public const LONG_BLOCK_MINUTES = 360;
 
-    /** Spielraum um die Reservierung, bevor ein Flug als „weit außerhalb" gilt (Minuten). */
+    /** Spielraum um die Reservierung, bevor ein Flug als „außerhalb" gilt (Minuten). */
     public const BOOKING_SLACK_MINUTES = 60;
 
     /** Bekommt die Datenbank. */
@@ -61,15 +61,15 @@ final class FlightChecks
             }
             $prev = $f;
 
-            // Weit außerhalb der Reservierung (Ortszeit)
+            // Außerhalb der Reservierung (mehr als BOOKING_SLACK_MINUTES davor/danach, Ortszeit)
             if ($f->getBookingId() && isset($bookings[$f->getBookingId()])) {
                 [$bs, $be] = $bookings[$f->getBookingId()];
                 $off = FlightTimes::toLocal($f->getOffblockUtc());
                 $on  = FlightTimes::toLocal($f->getOnblockUtc());
                 $slack = self::BOOKING_SLACK_MINUTES * 60;
                 if ($off->getTimestamp() < $bs->getTimestamp() - $slack || $on->getTimestamp() > $be->getTimestamp() + $slack) {
-                    $w[] = sprintf('Weit außerhalb der Reservierung (%s–%s Ortszeit) – richtige Reservierung, richtige Zeiten?',
-                        $bs->format('d.m. H:i'), $be->format('H:i'));
+                    $w[] = sprintf('Außerhalb der Reservierung: Flug %s–%s Ortszeit (Bordbuch in UTC, Ortszeit = UTC %s), reserviert %s %s–%s – richtige Reservierung, richtige Zeiten?',
+                        $off->format('H:i'), $on->format('H:i'), $off->format('P') === '+02:00' ? '+2 Std.' : '+1 Std.', $bs->format('d.m.'), $bs->format('H:i'), $be->format('H:i'));
                 }
             }
 

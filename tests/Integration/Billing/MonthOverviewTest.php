@@ -197,6 +197,29 @@ final class MonthOverviewTest extends DatabaseTestCase
         self::assertStringNotContainsString('Platz geprüft', $html);
     }
 
+    /**
+     * Monat aus dem Altsystem: Schritt 3 zeigt dessen Rechnungen (über das Leistungsdatum der Zeilen) nur zum Ansehen,
+     * alle Schritte gelten als erledigt; Rechnungen anderer Monate erscheinen nicht.
+     */
+    public function testLegacyMonthShowsAltsystemInvoices(): void
+    {
+        $this->seed();
+        $conn = $this->em->getConnection();
+        foreach ([['A-100', '2026-11-06', '2026-10-05', '57.00'], ['A-200', '2026-12-10', '2026-11-03', '99.00']] as [$no, $date, $service, $gross]) {
+            $conn->insert('fres_invoice', ['clientid' => $this->cid, 'number' => $no, 'doc_type' => 'R', 'status' => 'abgeschlossen', 'source' => 'altsystem',
+                'invoice_date' => $date, 'name1' => 'Kunde ' . $no, 'net_total' => $gross, 'gross_total' => $gross, 'created_at' => '2026-12-01 00:00:00']);
+            $conn->insert('fres_invoice_line', ['invoice_id' => $conn->lastInsertId(), 'position' => 1, 'kind' => 'F1', 'text1' => 'Flug', 'net' => $gross,
+                'gross' => $gross, 'service_date' => $service, 'legacy_flight_no' => 1]);
+        }
+        $this->client->request('GET', '/web/abrechnung/monat?monat=2026-10');
+        $html = $this->client->getResponse()->getContent();
+        self::assertStringContainsString('Im Altsystem abgerechnet – 1 Rechnung', $html);
+        self::assertStringContainsString('Kunde A-100', $html);
+        self::assertStringNotContainsString('Kunde A-200', $html, 'Novemberleistung gehört nicht in den Oktober');
+        self::assertStringContainsString('im Altsystem abgerechnet und versendet', $html);
+        self::assertCount(4, $this->client->getCrawler()->filter('.fr-tabrow .fr-tab .fr-ic')->reduce(fn ($n) => !str_contains($n->closest('.fr-tab')->text(), '·')), 'alle vier Schritte mit Haken');
+    }
+
     /** Hinweis im Bordbuch: Medical am Flugtag abgelaufen (Flug ohne Lehrer), gültiges Medical ohne Hinweis. */
     public function testMedicalWarning(): void
     {
