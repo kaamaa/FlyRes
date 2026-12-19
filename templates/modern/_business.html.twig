@@ -62,17 +62,17 @@
 
   {# ---- Jahre ---- #}
   <div class="bz-box">
-    <div class="bz-bh"><h4>Jahresumsätze im Vergleich</h4>
+    <div class="bz-bh"><h4>Umsätze im Vergleich</h4>
       <div class="bz-toggle" role="group" aria-label="Zeiträume der Tabellen">
         <button type="button" data-view="jahre" aria-pressed="true">Kalenderjahre</button>
-        <button type="button" data-view="12m" aria-pressed="false">Je 12 Monate bis {{ mon[b.last|date('n')] }}</button>
+        <button type="button" data-view="12m" aria-pressed="false">Monate (letzte 12)</button>
       </div></div>
     <div class="bz-scroll">
       <table class="fr-dtable bz-t">
         <tr><th>Zeitraum</th><th class="num">Umsatz netto</th><th class="num">zum Vorjahr</th><th class="num">davon Flüge</th><th class="num">Flugstunden</th><th class="num">€ je Std.</th><th class="num">Kunden</th></tr>
-        {% for view, list in {jahre: b.yearRows, '12m': b.rollingRows} %}{% for y, r in list %}
-          <tr class="{{ r.partial ? 'bz-partial' : '' }}{{ r.complete is defined and not r.complete ? ' bz-old' : '' }}" data-view="{{ view }}"{{ view == '12m' ? ' hidden' : '' }}>
-            <td><b>{{ r.label ?? y }}</b>{% if r.partial %} <span class="fr-hint">Jan–{{ r.upTo }}</span>{% endif %}{% if r.complete is defined and not r.complete %} <span class="fr-hint">unvollständig</span>{% endif %}</td>
+        {% for view, list in {jahre: b.yearRows, '12m': b.monthRows} %}{% for y, r in list %}
+          <tr class="{{ r.partial ? 'bz-partial' : '' }}" data-view="{{ view }}"{{ view == '12m' ? ' hidden' : '' }}>
+            <td><b>{{ r.label ?? y }}</b>{% if r.partial %} <span class="fr-hint">Jan–{{ r.upTo }}</span>{% endif %}</td>
             <td class="num"><b>{{ f.eur(r.revenue) }}</b></td>
             <td class="num">{% if r.partial %}<span class="fr-hint">läuft noch</span>{% elseif r.change is not null %}<span class="bz-{{ r.change >= 0 ? 'up' : 'down' }}">{{ r.change >= 0 ? '+' : '−' }}{{ r.change|abs|number_format(1, ',', '.') }} %</span>{% endif %}</td>
             <td class="num">{{ f.eur(r.flights) }}</td>
@@ -83,7 +83,7 @@
         {% endfor %}{% endfor %}
       </table>
     </div>
-    <small class="fr-hint">Nach Flugtag. <b>Kalenderjahre</b>: das laufende Jahr zählt bis zum letzten abgeschlossenen Monat. <b>Je 12 Monate</b>: immer zwölf volle Monate bis zum letzten abgeschlossenen Monat, so ist auch das laufende Jahr mit den Vorjahren vergleichbar. Die Umschaltung gilt für beide Jahrestabellen.</small>
+    <small class="fr-hint">Nach Flugtag. <b>Kalenderjahre</b>: das laufende Jahr zählt bis zum letzten abgeschlossenen Monat. <b>Monate</b>: die letzten 12 abgeschlossenen Monate einzeln, „zum Vorjahr“ vergleicht mit demselben Monat ein Jahr davor. Die Umschaltung gilt für beide Tabellen.</small>
   </div>
 
   {# ---- Schulung und Charter ---- #}
@@ -115,11 +115,11 @@
     <div class="bz-scroll">
       <table class="fr-dtable bz-t">
         <tr><th>Zeitraum</th><th class="num">Std. Schulung</th><th class="num">Std. Charter</th><th style="width:22%">Verhältnis Stunden</th><th class="num">Umsatz Schulung</th><th class="num">Umsatz Charter</th><th class="num">Anteil Umsatz Schulung</th></tr>
-        {% for view, list in {jahre: b.yearRows, '12m': b.rollingRows} %}{% for y, r in list %}
+        {% for view, list in {jahre: b.yearRows, '12m': b.monthRows} %}{% for y, r in list %}
           {% set th = r.schoolHours + r.charterHours %}{% set tn = r.schoolNet + r.charterNet %}
           {% set sh = th > 0 ? (r.schoolHours / th * 100)|round : 0 %}
-          <tr class="{{ r.partial ? 'bz-partial' : '' }}{{ r.complete is defined and not r.complete ? ' bz-old' : '' }}" data-view="{{ view }}"{{ view == '12m' ? ' hidden' : '' }}>
-            <td><b>{{ r.label ?? y }}</b>{% if r.partial %} <span class="fr-hint">Jan–{{ r.upTo }}</span>{% endif %}{% if r.complete is defined and not r.complete %} <span class="fr-hint">unvollständig</span>{% endif %}</td>
+          <tr class="{{ r.partial ? 'bz-partial' : '' }}" data-view="{{ view }}"{{ view == '12m' ? ' hidden' : '' }}>
+            <td><b>{{ r.label ?? y }}</b>{% if r.partial %} <span class="fr-hint">Jan–{{ r.upTo }}</span>{% endif %}</td>
             <td class="num">{{ f.n(r.schoolHours) }}</td><td class="num">{{ f.n(r.charterHours) }}</td>
             <td><div class="bz-stack thin"><div class="bz-s1" style="width:{{ sh }}%"></div><div class="bz-s2"></div></div><small class="fr-hint">{{ sh }} % Schulung</small></td>
             <td class="num">{{ f.eur(r.schoolNet) }}</td><td class="num">{{ f.eur(r.charterNet) }}</td>
@@ -195,7 +195,7 @@
   .bz-area small{font-size:12px;color:var(--fr-mut);}
   .bz-track{height:9px;background:var(--fr-blue-l);border-radius:5px;overflow:hidden;} .bz-track div{height:100%;background:var(--fr-blue);border-radius:5px;}
   .bz-scroll{overflow-x:auto;} .bz-t{min-width:520px;} .bz-t td,.bz-t th{white-space:nowrap;}
-  .bz-t.bz-fit{min-width:0;width:100%;} .bz-fit td:first-child{white-space:normal;} .bz-old td{color:var(--fr-mut);}
+  .bz-t.bz-fit{min-width:0;width:100%;} .bz-fit td:first-child{white-space:normal;}
   .bz-toggle{display:inline-flex;border:1px solid var(--fr-line);border-radius:9px;overflow:hidden;}
   .bz-toggle button{font:inherit;font-size:13px;font-weight:600;border:none;background:#fff;color:var(--fr-blue-d);padding:8px 12px;min-height:36px;cursor:pointer;}
   .bz-toggle button[aria-pressed="true"]{background:var(--fr-blue);color:#fff;}
