@@ -116,4 +116,14 @@ final class LandingFeeCalculatorTest extends TestCase
         self::assertSame('wird zurzeit nie angewendet (andere Regeln gehen vor)', LandingFeeCalculator::effective($a, [$a, $b], $day));
         self::assertNull(LandingFeeCalculator::effective($b, [$a, $b], $day));
     }
+
+    /** Eine gültige Pauschale verdrängt alle anderen Regeln des Platzes – das steht bei ihnen dabei. */
+    public function testFlatRateMarksOtherRulesUnused(): void
+    {
+        $day  = new \DateTimeImmutable('2026-06-17');
+        $flat = $this->rule('4.58333')->setFlat(true);
+        $week = $this->rule('6.72')->setWeekdays('12345');
+        self::assertSame(LandingFeeCalculator::UNUSED_FLAT, LandingFeeCalculator::effective($week, [$flat, $week], $day));
+        self::assertNull(LandingFeeCalculator::effective($flat, [$flat, $week], $day), 'die Pauschale selbst gilt wie erfasst');
+    }
 }

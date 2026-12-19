@@ -139,6 +139,42 @@ final class BillingMasterDataPagesTest extends DatabaseTestCase
         self::assertCount(2, $this->em->getRepository(AircraftRate::class)->findBy(['aircraftId' => $this->plane->getId()]));
     }
 
+    /**
+     * Gruppenpreis brutto je Stunde eingeben (FlyRes rechnet €/Min netto), beenden: danach gilt der Preis für alle;
+     * der Preis für alle selbst lässt sich nicht beenden.
+     */
+    public function testGroupPriceGrossAndEnd(): void
+    {
+        $this->enable();
+        $g = (new PriceGroup($this->tenant->getId(), 'Fluglehrer'))->touchBy('test');
+        $this->em->persist($g);
+        $this->em->flush();
+        self::assertSame(200, $this->get('/web/abrechnung/stammdaten/flugzeuge?neu=1'));
+        self::assertStringContainsString('Preis pro Stunde (brutto, €)', $this->content());
+        foreach ([0 => '145,00', $g->getId() => '95,00'] as $groupId => $gross) {
+            self::assertSame(302, $this->post('/web/abrechnung/flugzeugpreis/speichern', [
+                'aircraft_id' => $this->plane->getId(), 'rate_kind' => 'charter', 'price_group_id' => $groupId,
+                'valid_from' => '2026-01-01', 'price_per_hour_gross' => $gross, 'vat_rate' => '19', 'billing_basis' => 'block',
+            ]));
+        }
+        $repo  = $this->em->getRepository(AircraftRate::class);
+        $group = $repo->findOneBy(['aircraftId' => $this->plane->getId(), 'priceGroup' => $g]);
+        $all   = $repo->findOneBy(['aircraftId' => $this->plane->getId(), 'priceGroup' => null]);
+        self::assertSame('1.33053', $group->getPricePerMin(), '95 € brutto/h = 1,33053 €/Min netto');
+
+        self::assertSame(200, $this->post('/web/abrechnung/flugzeugpreis/' . $all->getId() . '/beenden', ['valid_to' => '2026-06-30']));
+        self::assertStringContainsString('Preis für alle kannst du nicht beenden', $this->content());
+        self::assertSame(200, $this->post('/web/abrechnung/flugzeugpreis/' . $group->getId() . '/beenden', ['valid_to' => '2025-12-01']));
+        self::assertStringContainsString('nicht vor dem Beginn', $this->content());
+        self::assertSame(302, $this->post('/web/abrechnung/flugzeugpreis/' . $group->getId() . '/beenden', ['valid_to' => '2026-06-30']));
+        $this->em->clear();
+        $rates = $this->em->getRepository(AircraftRate::class)->findBy(['aircraftId' => $this->plane->getId(), 'rateKind' => 'charter']);
+        self::assertSame($group->getId(), \App\Billing\PriceTimeline::validOn(array_filter($rates, static fn ($r) => $r->getPriceGroup()), new \DateTimeImmutable('2026-06-30'))?->getId());
+        self::assertNull(\App\Billing\PriceTimeline::validOn(array_filter($rates, static fn ($r) => $r->getPriceGroup()), new \DateTimeImmutable('2026-07-01')), 'danach kein Gruppenpreis mehr');
+        $this->get('/web/abrechnung/stammdaten/flugzeuge?anzeige=alle');
+        self::assertStringContainsString('01.01.2026 – 30.06.2026', $this->content());
+    }
+
     /** Flugzeug, Preisgruppe und Löschen eines anderen Mandanten sind nicht erreichbar. */
     public function testOtherTenantIsInvisible(): void
     {

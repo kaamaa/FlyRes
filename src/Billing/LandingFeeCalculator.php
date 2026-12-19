@@ -133,6 +133,11 @@ final class LandingFeeCalculator
         return number_format(((float) $r->getPrice()) / (1 + ((float) $r->getVatRate()) / 100), 5, '.', '');
     }
 
+    /** Text für eine Regel, die nie greift, weil genauere Regeln vorgehen. */
+    public const UNUSED = 'wird zurzeit nie angewendet (andere Regeln gehen vor)';
+    /** Text für eine Regel, die nie greift, weil eine Pauschale am Platz gilt. */
+    public const UNUSED_FLAT = 'nicht verwendet – es gilt die Pauschale';
+
     /**
      * Wann greift eine Regel wirklich? Spielt eine Woche (Viertelstunden) am Stichtag durch und sammelt die Zeiten,
      * in denen genau diese Regel gewinnt – je Charter/Schule. Liefert null, wenn das mit den eigenen Bedingungen
@@ -188,7 +193,14 @@ final class LandingFeeCalculator
         if (count(array_unique($texts)) === 1) {
             $t = reset($texts);
 
-            return $t === '' ? 'wird zurzeit nie angewendet (andere Regeln gehen vor)' : $t;
+            if ($t === '') {
+                // eine gültige Pauschale verdrängt alle anderen Regeln des Platzes
+                $flat = array_filter($rules, static fn (LandingFeeRule $x) => $x->isFlat() && $x !== $r);
+
+                return $flat ? self::UNUSED_FLAT : self::UNUSED;
+            }
+
+            return $t;
         }
 
         return implode(' · ', array_map(static fn ($k, $t) => ($k === 'school' ? 'Schule' : 'Charter') . ': ' . ($t === '' ? 'nie' : $t), array_keys($texts), $texts));

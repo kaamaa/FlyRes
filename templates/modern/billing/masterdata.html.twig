@@ -16,6 +16,7 @@
 {% macro status(s) %}
   {%- if s == 'aktuell' %}<span class="fr-ltag green">aktuell</span>
   {%- elseif s == 'kuenftig' %}<span class="fr-ltag amber">künftig</span>
+  {%- elseif s == 'beendet' %}<span class="fr-ltag inf" style="background:#eef1f4;color:#6b7888">beendet</span>
   {%- else %}<span class="fr-ltag inf" style="background:#eef1f4;color:#6b7888">abgelöst</span>{% endif -%}
 {% endmacro %}
 
@@ -324,9 +325,9 @@
               </select></div></div>
             </div>
             <div class="fr-f4">
-              <div class="fr-frow"><label>Preis pro Minute (netto, €)</label><div class="fr-ctrl"><input type="text" name="price_per_min" value="{{ p.price_per_min|default('') }}" placeholder="z. B. 2,913"></div>
-                <small class="fr-hint">Pro Minute, wie bisher im Altsystem. 2,913 €/Min = 174,78 €/h.</small></div>
-              <div class="fr-frow"><label>MwSt (%)</label><div class="fr-ctrl"><input type="text" name="vat_rate" value="{{ p.vat_rate|default(settings.defaultVatRate|number_format(2, ',', '')) }}"></div></div>
+              <div class="fr-frow"><label>Preis pro Stunde (brutto, €)</label><div class="fr-ctrl"><input type="text" id="ac_gross" name="price_per_hour_gross" inputmode="decimal" required value="{{ p.price_per_hour_gross|default('') }}" placeholder="z. B. 145,00"></div>
+                <small class="fr-hint" id="ac_net">Wie auf der Preisliste. FlyRes rechnet daraus den Preis pro Minute netto.</small></div>
+              <div class="fr-frow"><label>MwSt (%)</label><div class="fr-ctrl"><input type="text" id="ac_vat" name="vat_rate" value="{{ p.vat_rate|default(settings.defaultVatRate|number_format(2, ',', '')) }}"></div></div>
               <div class="fr-frow" style="grid-column:span 2"><label>Bemerkung</label><div class="fr-ctrl"><input type="text" name="remark" maxlength="255" value="{{ p.remark|default('') }}"></div></div>
             </div>
             <small class="fr-hint">Der bisherige Preis gilt automatisch bis zum Vortag weiter. Abgerechnet wird immer der Preis vom Flugtag.</small>
@@ -381,8 +382,8 @@
               {% for row in rows %}
                 {% set r = row.entry %}
                 {% set forCustomer = not kunde or not r.priceGroup or (kunde.group and kunde.group.id == r.priceGroup.id) %}
-                {% if forCustomer and (showAll or row.status != 'abgeloest') and (not r.priceGroup or r.priceGroup.active) %}
-                  <tr class="{{ row.status == 'abgeloest' ? 'old' : '' }}">
+                {% if forCustomer and (showAll or row.status not in ['abgeloest', 'beendet']) and (not r.priceGroup or r.priceGroup.active) %}
+                  <tr class="{{ row.status in ['abgeloest', 'beendet'] ? 'old' : '' }}">
                     <td>{% if r.priceGroup %}Gruppe <b>{{ r.priceGroup.name }}</b>{% if groupSizes[r.priceGroup.id] is defined %} <span class="fr-hint">({{ groupSizes[r.priceGroup.id] }})</span>{% endif %}{% else %}Alle{% endif %}</td>
                     <td>{{ kinds[r.rateKind] }}</td>
                     <td>{{ m.range(row) }}</td>
@@ -392,8 +393,21 @@
                     <td class="num">{{ m.num(r.vatRate, 0) }} %</td>
                     <td>{{ r.billingBasis == 'block' ? 'Blockzeit' : 'Flugzeit' }}</td>
                     <td>{{ m.status(row.status) }}{% if r.remark %} <span class="fr-hint">{{ r.remark }}</span>{% endif %}</td>
-                    <td class="act">{{ m.del('flugzeugpreis', r.id) }}</td>
+                    <td class="act"><div class="ac-acts">
+                      {% if r.priceGroup and row.status != 'beendet' and row.status != 'abgeloest' %}<a class="fr-btn sp-small" href="{{ path('modern_billing', {tab: tab, preis_beenden: r.id}) }}" title="Gruppenpreis enden lassen – danach zahlt die Gruppe den Preis für alle">Beenden</a>{% endif %}
+                      {{ m.del('flugzeugpreis', r.id) }}</div></td>
                   </tr>
+                  {% if rateEnd == r.id and r.priceGroup %}
+                    <tr><td colspan="10">
+                      <form class="sp-end" method="post" action="{{ path('modern_billing_aircraftrate_end', {id: r.id}) }}">
+                        <label for="ar_to">Preis für Gruppe {{ r.priceGroup.name }} gilt bis einschließlich</label>
+                        <input id="ar_to" type="date" name="valid_to" required value="{{ r.validTo ? r.validTo|date('Y-m-d') : today|date('Y-m-d') }}" min="{{ r.validFrom|date('Y-m-d') }}">
+                        <button type="submit" class="fr-btn">Beenden</button>
+                        <a class="fr-btn" href="{{ path('modern_billing', {tab: tab}) }}">Abbrechen</a>
+                        <span class="fr-hint">Danach zahlt die Gruppe den Preis für alle. Flüge bis dahin behalten den Gruppenpreis.</span>
+                      </form>
+                    </td></tr>
+                  {% endif %}
                 {% endif %}
               {% endfor %}
             {% endfor %}
@@ -409,14 +423,14 @@
                 <td class="fr-hint">wie Normalpreis</td>
                 <td>{% if r.ended %}<span class="fr-ltag">beendet</span>{% elseif r.future %}<span class="fr-ltag amber">künftig</span>{% else %}<span class="fr-ltag green">gilt</span>{% endif %}
                   <span class="fr-hint">Sonderpreis{% if r.normal is not null %}, normal {{ m.num(r.normal, 2) }} €/h{% endif %}{% if r.closed > 0 %} · auf {{ r.closed }} Rechnungszeile{{ r.closed > 1 ? 'n' }}{% endif %}{% if r.drafts > 0 %} · {{ r.drafts }} im Entwurf{% endif %}</span></td>
-                <td class="act" style="white-space:nowrap;">
+                <td class="act"><div class="ac-acts">
                   {% if not r.ended %}<a class="fr-btn sp-small" href="{{ path('modern_billing', {tab: tab, beenden: r.id}) }}">Beenden</a>{% endif %}
                   {% if r.closed == 0 and r.drafts == 0 %}
                     <form method="post" action="{{ path('modern_billing_special_delete', {id: r.id}) }}" style="display:inline;" onsubmit="return confirm('Diesen Sonderpreis löschen? Das ist nur für Fehleingaben gedacht: Er gilt dann auch für schon geflogene, noch nicht abgerechnete Flüge nicht mehr.');">
                       <button type="submit" class="fr-iconbtn" title="Fehleingabe löschen">{{ icon.ic('trash') }}</button>
                     </form>
                   {% endif %}
-                </td>
+                </div></td>
               </tr>
               {% if spEnd == r.id %}
                 <tr><td colspan="10">
@@ -440,7 +454,8 @@
       <p class="fr-hint"><b>Sonderpreis beenden</b>: endet an einem Tag, danach gilt wieder der Preis für alle bzw. die Gruppe. <b>Löschen</b> nur bei Fehleingaben – solange der Sonderpreis auf keiner Rechnung steht.</p>
     </div>
     <style>
-      .fr-acsec + .fr-dtable td a{color:var(--fr-blue,#155189);}
+      .fr-acsec + .fr-dtable td a:not(.fr-btn){color:var(--fr-blue,#155189);}
+      .ac-acts{display:flex;gap:6px;align-items:center;justify-content:flex-end;white-space:nowrap;} .ac-acts form{margin:0;}
       .sp-new{border:2px solid var(--fr-blue);border-radius:12px;padding:16px 18px;background:#f8fbfe;}
       .sp-title{font-weight:700;font-size:15px;margin-bottom:12px;}
       .sp-grid{display:grid;grid-template-columns:2fr 1.2fr 1fr 1fr;gap:16px;align-items:start;}
@@ -467,6 +482,15 @@
         });
         var fuer = document.getElementById('ac_fuer');
         if (!fuer) { return; }
+        var gross = document.getElementById('ac_gross'), vat = document.getElementById('ac_vat'), net = document.getElementById('ac_net');
+        var num = function (v) { return parseFloat(String(v).replace(/\./g, '').replace(',', '.')); };
+        function showNet() {
+          var g = num(gross.value), v = num(vat.value);
+          if (isNaN(g) || isNaN(v)) { net.textContent = 'Wie auf der Preisliste. FlyRes rechnet daraus den Preis pro Minute netto.'; return; }
+          var m = g / 60 / (1 + v / 100);
+          net.textContent = '= ' + (m * 60).toFixed(2).replace('.', ',') + ' €/h netto = ' + m.toFixed(5).replace('.', ',') + ' €/Min netto';
+        }
+        gross.addEventListener('input', showNet); vat.addEventListener('input', showNet); showNet();
         var rateForm = document.getElementById('bill_acrate'), spForm = document.getElementById('sp_new'), btn = document.getElementById('ac_submit');
         fuer.addEventListener('change', function () {
           var v = fuer.value, cust = v === 'kunden';
@@ -774,7 +798,8 @@
           <tr><th>Platz</th><th>Gilt für</th><th>Tage / Zeit</th><th>Gültig</th><th class="num">netto</th><th class="num">brutto</th><th>Bemerkung</th><th></th></tr>
           {% for r in rules %}
             {% set ended = r.superseded or (r.validTo and r.validTo < today) %}
-            <tr class="{{ ended ? 'old' : '' }}">
+            {% set unused = effective[r.id]|default(null) in ['nicht verwendet – es gilt die Pauschale', 'wird zurzeit nie angewendet (andere Regeln gehen vor)'] %}
+            <tr class="{{ ended or unused ? 'old' : '' }}">
               <td><b>{{ r.airportIcao }}</b></td>
               <td>
                 {%- set parts = [] -%}
@@ -782,12 +807,13 @@
                 {%- if r.mtowFrom is not null or r.mtowTo is not null %}{% set parts = parts|merge(['MTOW ' ~ (r.mtowFrom ?? 0) ~ '–' ~ (r.mtowTo ?? '…') ~ ' kg']) %}{% endif -%}
                 {%- if r.noiseClass %}{% set parts = parts|merge(['Lärm ' ~ r.noiseClass]) %}{% endif -%}
                 {%- if r.rateKind %}{% set parts = parts|merge([r.rateKind == 'school' ? 'Schule' : 'Charter']) %}{% endif -%}
-                {% if r.flat %}<span class="fr-ltag green">Pauschale</span> alle{% else %}{{ parts ? parts|join(' · ') : 'alle' }}{% endif %}
+                {% if r.flat %}<span class="fr-ltag green">Pauschale</span> alle{% if not ended and r.validFrom <= today %}<div class="fr-hint">gilt für jede Landung – andere Regeln dieses Platzes ruhen</div>{% endif %}{% else %}{{ parts ? parts|join(' · ') : 'alle' }}{% endif %}
               </td>
               <td>
                 {%- if r.weekdays == '1234567' %}täglich{% elseif r.weekdays == '12345' %}Mo–Fr{% elseif r.weekdays == '67' %}Sa, So{% else %}{% for d in r.weekdays|split('') %}{{ weekdays[d] }}{{ not loop.last ? ', ' : '' }}{% endfor %}{% endif -%}
                 {%- if r.timeFrom or r.timeTo %} · {{ r.timeFrom ? r.timeFrom|date('H:i') : '0:00' }}–{{ r.timeTo ? r.timeTo|date('H:i') : '24:00' }}{% endif -%}
-                {% if effective[r.id]|default(null) %}<div class="fr-hint" title="Genauere Regeln gehen vor – so greift diese Regel tatsächlich">wirkt: {{ effective[r.id] }}</div>{% endif %}
+                {% if unused %}<div style="margin-top:4px;"><span class="fr-ltag" style="background:#eef1f4;color:#6b7888">{{ effective[r.id] starts with 'nicht' ? 'nicht verwendet – Pauschale gilt' : 'nicht verwendet – andere Regeln gehen vor' }}</span></div>
+                {% elseif effective[r.id]|default(null) %}<div class="fr-hint" title="Genauere Regeln gehen vor – so greift diese Regel tatsächlich">wirkt: {{ effective[r.id] }}</div>{% endif %}
               </td>
               <td>{{ r.validFrom|date('d.m.Y') }} – {{ r.validTo ? r.validTo|date('d.m.Y') : 'offen' }}{% if r.superseded %}<br><span class="fr-hint">ersetzt am {{ r.supersededAt|date('d.m.Y') }}: {{ r.supersededNote }}</span>{% endif %}</td>
               {% set vat = 1 + r.vatRate / 100 %}

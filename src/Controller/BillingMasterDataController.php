@@ -307,6 +307,26 @@ final class BillingMasterDataController extends AbstractController
         return $this->redirectToRoute('modern_billing', ['tab' => 'flugzeuge']);
     }
 
+    /** Beendet einen Gruppenpreis eines Flugzeugs zum eingegebenen Tag (gilt bis einschließlich). */
+    public function aircraftRateEnd(Request $request, int $id): Response
+    {
+        $this->denyAccessUnlessGranted(BillingVoter::BILLING);
+        $cid  = $this->clientid();
+        $rate = $this->data->findAircraftRate($cid, $id) ?? throw $this->createNotFoundException('Preis nicht gefunden.');
+        $in   = new FormInput($request->request->all());
+        $to   = $in->date('valid_to', 'das Datum „gilt bis“');
+        $kennung = (string) $this->data->findAircraft($cid, $rate->getAircraftId())?->getKennung();
+        $errors = $in->hasErrors() ? $in->errors : $this->data->endAircraftRate($rate, $to, $kennung, $this->username());
+        if ($errors) {
+            return $this->renderTab('flugzeuge', ['preis_beenden' => $id], $errors);
+        }
+        $this->audit->log('billing.aircraft_rate.end', ['id' => $id, 'valid_to' => $to->format('Y-m-d')]);
+        $this->addFlash('billing', sprintf('Preis für %s (Gruppe %s) beendet: gilt bis %s, danach der Preis für alle.',
+            $kennung, $rate->getPriceGroup()->getName(), $to->format('d.m.Y')));
+
+        return $this->redirectToRoute('modern_billing', ['tab' => 'flugzeuge']);
+    }
+
     /** Speichert MTOW und Lärmschutzklasse eines Flugzeugs (für die Landegebühren). */
     public function aircraftDataSave(Request $request, int $id): Response
     {
@@ -704,6 +724,7 @@ final class BillingMasterDataController extends AbstractController
                 }
                 // Sonderpreise einzelner Kunden je Flugzeug (beendete nur mit „Alle Preise“ bzw. beim Beenden)
                 $vars['spEnd']       = (int) ($query['beenden'] ?? 0);
+                $vars['rateEnd']     = (int) ($query['preis_beenden'] ?? 0);
                 $vars['specialsByPlane'] = [];
                 foreach ($this->specials->list($cid, $vars['showAll'] || $vars['spEnd'] > 0) as $sp) {
                     $vars['specialsByPlane'][(int) $sp['aircraft_id']][] = $sp;

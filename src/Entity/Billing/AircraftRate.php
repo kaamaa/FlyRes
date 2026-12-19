@@ -7,7 +7,8 @@ use Doctrine\ORM\Mapping as ORM;
 /**
  * Flugzeugpreis pro Minute (netto) ab einem Datum. Nie ueberschreiben: Ein neuer Preis ist eine neue
  * Zeile mit spaeterem valid_from; der alte gilt bis zum Vortag. So entsteht die Preishistorie.
- * Massgeblich ist das Flugdatum. price_group = null: Standardpreis.
+ * Massgeblich ist das Flugdatum. price_group = null: Standardpreis. Gruppenpreise lassen sich mit valid_to
+ * beenden – danach gilt für die Gruppe wieder der Standardpreis.
  */
 #[ORM\Entity]
 #[ORM\Table(name: 'fres_aircraft_rate')]
@@ -38,6 +39,10 @@ class AircraftRate
 
     #[ORM\Column(name: 'valid_from', type: 'date_immutable')]
     private \DateTimeImmutable $validFrom;
+
+    /** Gilt bis einschließlich (nur bei Preisgruppen: danach gilt wieder der Preis für alle); null = offen. */
+    #[ORM\Column(name: 'valid_to', type: 'date_immutable', nullable: true)]
+    private ?\DateTimeImmutable $validTo = null;
 
     #[ORM\Column(name: 'price_per_min', type: 'decimal', precision: 12, scale: 5)]
     private string $pricePerMin;
@@ -75,6 +80,10 @@ class AircraftRate
     public function getRateKind(): string { return $this->rateKind; }
     /** Liefert das Datum, ab dem der Wert gilt. */
     public function getValidFrom(): \DateTimeImmutable { return $this->validFrom; }
+    /** Liefert das Enddatum (einschließlich) oder null, wenn offen. */
+    public function getValidTo(): ?\DateTimeImmutable { return $this->validTo; }
+    /** Setzt das Enddatum (einschließlich); null = offen. */
+    public function setValidTo(?\DateTimeImmutable $to): static { $this->validTo = $to; return $this; }
     /** Liefert den Nettopreis pro Minute. */
     public function getPricePerMin(): string { return $this->pricePerMin; }
     /** Liefert den MwSt-Satz in Prozent. */

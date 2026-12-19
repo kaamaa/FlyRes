@@ -80,6 +80,36 @@ final class MasterData
         return $isFi ? $this->em->getRepository(PriceGroup::class)->findOneBy(['clientid' => $clientid, 'name' => PriceGroup::INSTRUCTORS, 'active' => true]) : null;
     }
 
+    /**
+     * Beendet einen Gruppenpreis (z. B. Fluglehrer) zum Tag $to einschließlich; danach gilt für die Gruppe wieder der Preis für alle.
+     * Preise für alle lassen sich nicht beenden (dafür einen neuen Preis anlegen). Liefert Fehlermeldungen (leer = beendet).
+     */
+    public function endAircraftRate(AircraftRate $rate, ?\DateTimeImmutable $to, string $kennung, ?string $user): array
+    {
+        if (!$rate->getPriceGroup()) {
+            return ['Den Preis für alle kannst du nicht beenden – lege stattdessen einen neuen Preis ab dem gewünschten Tag an.'];
+        }
+        if (!$to) {
+            return ['Bitte gib an, bis wann der Preis gilt.'];
+        }
+        if ($to < $rate->getValidFrom()) {
+            return ['Das Ende darf nicht vor dem Beginn (' . $rate->getValidFrom()->format('d.m.Y') . ') liegen.'];
+        }
+        // schon abgerechnete Flüge zu diesem Preis dürfen nicht nachträglich herausfallen
+        $used = $this->em->getConnection()->fetchOne(
+            "SELECT MAX(l.service_date) FROM fres_invoice_line l JOIN fres_invoice i ON i.id = l.invoice_id
+              WHERE i.clientid = ? AND i.status <> 'entwurf' AND i.source = 'flyres' AND l.aircraft = ? AND l.service_date >= ?
+                AND l.special_rate_id IS NULL AND COALESCE(l.rule_price, l.unit_price) = ?",
+            [$rate->getClientid(), $kennung, $rate->getValidFrom()->format('Y-m-d'), $rate->getPricePerMin()]);
+        if ($used && $to->format('Y-m-d') < $used) {
+            return ['Ein Flug vom ' . (new \DateTimeImmutable($used))->format('d.m.Y') . ' ist schon zu diesem Preis abgerechnet – das Ende muss danach liegen.'];
+        }
+        $rate->setValidTo($to)->touchBy($user);
+        $this->em->flush();
+
+        return [];
+    }
+
     /** Liefert eine Preisgruppe des Mandanten oder null. */
     public function findPriceGroup(int $clientid, int $id): ?PriceGroup
     {
