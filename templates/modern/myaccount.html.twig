@@ -50,7 +50,8 @@
           <tbody>
           {% for f in a.flights %}
             <tr><td>{{ f.date|date('d.m.Y') }}</td><td>{{ f.aircraft }}</td><td>{{ f.route }}</td><td class="num">{{ f.minutes }}</td>
-              <td class="num">{{ m.eur(f.gross) }}{% if f.incomplete %} <span class="ma-mut" title="Ein Preis fehlt noch – der Betrag kann höher werden.">*</span>{% endif %}</td></tr>
+              <td class="num">{{ m.eur(f.gross) }}{% if f.incomplete %} <span class="ma-mut" title="Ein Preis fehlt noch – der Betrag kann höher werden.">*</span>{% endif %}
+                {% if f.noDiscount %}<br><small class="ma-mut">ohne Rabatt – dein Guthaben reicht dafür nicht</small>{% endif %}</td></tr>
           {% endfor %}
           {% for i in a.items %}
             <tr><td>{{ i.item_date|date('d.m.Y') }}</td><td>Kauf</td><td>{{ i.text1 }}</td>

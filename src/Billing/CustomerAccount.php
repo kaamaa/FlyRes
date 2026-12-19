@@ -69,9 +69,9 @@ final class CustomerAccount
               WHERE clientid = ? AND account_id = ? AND status = ? AND mode = 'echt'
               ORDER BY invoice_date DESC, id DESC", [$cid, $accountId, Invoice::STATUS_CLOSED]);
 
-        [$flights, $flightsSum] = $this->unbilledFlights($cid, $accountId);
-        $bookings = $this->openBookings($cid, $accountId);
         $balance = round($run, 2);
+        [$flights, $flightsSum] = $this->unbilledFlights($cid, $accountId, max(0.0, $balance));
+        $bookings = $this->openBookings($cid, $accountId);
         // offene Shop-Verkäufe (kommen mit der nächsten Rechnung)
         $items = $conn->fetchAllAssociative(
             'SELECT item_date, text1, quantity, unit, ROUND(net * (1 + vat_rate / 100), 2) AS gross FROM fres_account_item
@@ -95,10 +95,11 @@ final class CustomerAccount
     }
 
     /**
-     * Erfasste, noch nicht abgerechnete Flüge des Kunden (erfasst/geprüft) mit Kosten nach den aktuellen Preisen.
+     * Erfasste, noch nicht abgerechnete Flüge des Kunden (erfasst/geprüft) mit Kosten nach den aktuellen Preisen –
+     * Rabatt wie im Abrechnungslauf nur, solange das Guthaben ($credit) für ganze Positionen reicht.
      * @return array{0: list<array>, 1: float}
      */
-    private function unbilledFlights(int $cid, int $accountId): array
+    private function unbilledFlights(int $cid, int $accountId, float $credit): array
     {
         $ids = $this->em->getConnection()->fetchFirstColumn(
             'SELECT id FROM fres_flight WHERE clientid = ? AND is_deleted = 0 AND status IN (?, ?)
@@ -109,6 +110,7 @@ final class CustomerAccount
         }
         $flights = $this->em->getRepository(Flight::class)->findBy(['id' => $ids], ['flightDate' => 'ASC', 'takeoffUtc' => 'ASC']);
         $costs = $this->cost->forFlights($cid, $flights, FlightLog::typeKinds($this->log->typesById($cid)));
+        $noDiscount = self::limitDiscountToCredit($costs, array_map(static fn (Flight $f) => (int) $f->getId(), $flights), $credit);
         $planes = $this->planes($cid);
         $out = [];
         $sum = 0.0;
@@ -116,10 +118,47 @@ final class CustomerAccount
             $c = $costs[(int) $f->getId()] ?? ['gross' => 0.0, 'missing' => []];
             $sum += $c['gross'];
             $out[] = ['date' => $f->getFlightDate(), 'aircraft' => $planes[$f->getAircraftId()] ?? '', 'route' => $f->getDepIcao() . ' – ' . $f->getArrIcao(),
-                'minutes' => $f->getBlockMinutes(), 'gross' => $c['gross'], 'incomplete' => (bool) $c['missing']];
+                'minutes' => $f->getBlockMinutes(), 'gross' => $c['gross'], 'incomplete' => (bool) $c['missing'],
+                'noDiscount' => isset($noDiscount[(int) $f->getId()])];
         }
 
         return [$out, round($sum, 2)];
+    }
+
+    /**
+     * Rabattgrenze wie im Abrechnungslauf (InvoiceDrafts::limitDiscountToCredit): Flüge der Reihe nach, je Flug Flugzeug-
+     * dann Lehrerposition; passt die Position mit Rabatt (brutto) noch ins restliche Guthaben, bleibt der Rabatt, sonst
+     * entfällt er für diese Position (Betrag steigt). Ändert $costs; liefert die Flug-IDs, bei denen Rabatt entfiel.
+     * @param array<int, array<string, mixed>> $costs Kosten je Flug-ID aus FlightCost::forFlights
+     * @param list<int> $order Flug-IDs in Rechnungsreihenfolge
+     * @return array<int, true>
+     */
+    public static function limitDiscountToCredit(array &$costs, array $order, float $credit): array
+    {
+        $dropped = [];
+        foreach ($order as $id) {
+            $d = $costs[$id]['discount'] ?? null;
+            if (!$d) {
+                continue;
+            }
+            foreach (['aircraft', 'instructor'] as $part) {
+                $pos = $costs[$id][$part] ?? null;
+                $off = (float) ($d[$part] ?? 0);
+                if (!$pos || $off == 0.0) {
+                    continue;
+                }
+                $factor = 1 + $pos['vat'] / 100;
+                $gross  = round(round($pos['net'] + $off, 2) * $factor, 2);
+                if ($gross <= $credit + 0.005) {
+                    $credit = round($credit - $gross, 2);
+                } else {
+                    $costs[$id]['gross'] = round($costs[$id]['gross'] - round($off * $factor, 2), 2);
+                    $dropped[$id] = true;
+                }
+            }
+        }
+
+        return $dropped;
     }
 
     /**

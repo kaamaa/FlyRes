@@ -41,4 +41,21 @@ final class CreditDiscountTest extends TestCase
         self::assertSame([0, 0], array_column($lines, 'discount'));
         self::assertSame([100.0, 30.0], array_column($lines, 'net'));
     }
+
+    /**
+     * „Mein Konto“-Vorschau rechnet wie der Lauf: 300 € Guthaben, Flug A (Flugzeug 200 + Lehrer 100, je 5 %) und Flug B
+     * (Flugzeug 100): A passt ganz (190 + 95), für B reicht der Rest (15 €) nicht – B ohne Rabatt.
+     */
+    public function testMyAccountPreviewUsesSameLimit(): void
+    {
+        $flight = static fn (float $plane, float $teacher) => [
+            'aircraft' => ['net' => $plane, 'vat' => 0.0], 'instructor' => $teacher ? ['net' => $teacher, 'vat' => 0.0] : null,
+            'discount' => ['pct' => 5.0, 'aircraft' => -$plane * 0.05, 'instructor' => -$teacher * 0.05],
+            'gross' => round(($plane + $teacher) * 0.95, 2)];
+        $costs   = [1 => $flight(200, 100), 2 => $flight(100, 0)];
+        $dropped = \App\Billing\CustomerAccount::limitDiscountToCredit($costs, [1, 2], 300.0);
+        self::assertSame([2 => true], $dropped);
+        self::assertSame(285.0, $costs[1]['gross']);
+        self::assertSame(100.0, $costs[2]['gross'], 'ohne Rabatt voller Preis');
+    }
 }
