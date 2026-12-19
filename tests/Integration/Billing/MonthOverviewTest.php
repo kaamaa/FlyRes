@@ -232,6 +232,37 @@ final class MonthOverviewTest extends DatabaseTestCase
         self::assertCount(4, $this->client->getCrawler()->filter('.fr-tabrow .fr-tab .fr-ic')->reduce(fn ($n) => !str_contains($n->closest('.fr-tab')->text(), '·')), 'alle vier Schritte mit Haken');
     }
 
+    /**
+     * Geschäftszahlen auf der Startseite (System-Admin, Abrechnung an): letzter abgeschlossener Monat aus dem Altsystem,
+     * Umsatz minus Storno gegen das Vorjahr; ein Admin ohne System-Admin-Recht sieht sie nicht.
+     */
+    public function testBusinessStatsOnDashboard(): void
+    {
+        $this->seed();
+        $conn = $this->em->getConnection();
+        $last = (new \DateTimeImmutable('first day of last month'))->setTime(0, 0);
+        foreach ([['A-1', 'R', $last, '100.00', 60], ['A-2', 'T', $last, '10.00', 0], ['A-3', 'R', $last->modify('-12 months'), '80.00', 60]] as [$no, $type, $day, $net, $min]) {
+            $conn->insert('fres_invoice', ['clientid' => $this->cid, 'number' => $no, 'doc_type' => $type, 'status' => 'abgeschlossen', 'source' => 'altsystem',
+                'invoice_date' => $day->modify('+5 days')->format('Y-m-d'), 'name1' => 'Kunde', 'account_id' => $this->pilotA, 'net_total' => $type === 'T' ? '-' . $net : $net,
+                'gross_total' => $net, 'created_at' => '2026-12-01 00:00:00']);
+            $conn->insert('fres_invoice_line', ['invoice_id' => $conn->lastInsertId(), 'position' => 1, 'kind' => 'F1', 'text1' => 'Flug', 'net' => $net, 'gross' => $net,
+                'quantity' => $min, 'aircraft' => 'EAAA', 'service_date' => $day->modify('+3 days')->format('Y-m-d'), 'legacy_flight_no' => 1]);
+        }
+        $this->client->request('GET', '/web');
+        self::assertSame(200, $this->client->getResponse()->getStatusCode());
+        $html = (string) $this->client->getResponse()->getContent();
+        self::assertStringContainsString('Geschäftszahlen', $html);
+        self::assertStringContainsString('90 €', $html, '100 € Rechnung minus 10 € Storno');
+        self::assertStringContainsString('+12,5 %', $html, 'gegen 80 € ein Jahr früher');
+        self::assertStringContainsString('EAAA', $html);
+        self::assertStringContainsString('Schulung und Charter', $html);
+
+        $plain = $this->createUser($this->em->find(\App\Entity\FresClient::class, $this->cid), 'chef', ['ROLE_PILOT', 'ROLE_ADMIN']);
+        $this->loginAs($plain);
+        $this->client->request('GET', '/web');
+        self::assertStringNotContainsString('Geschäftszahlen', (string) $this->client->getResponse()->getContent());
+    }
+
     /** Hinweis im Bordbuch: Medical am Flugtag abgelaufen (Flug ohne Lehrer), gültiges Medical ohne Hinweis. */
     public function testMedicalWarning(): void
     {

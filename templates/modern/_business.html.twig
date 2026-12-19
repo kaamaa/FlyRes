@@ -1,0 +1,201 @@
+{# Geschäftszahlen für System-Admins (BusinessStats): nur abgeschlossene Monate, nach Leistungsmonat, aus den Rechnungen. #}
+{% set mon = {1: 'Jan', 2: 'Feb', 3: 'Mär', 4: 'Apr', 5: 'Mai', 6: 'Jun', 7: 'Jul', 8: 'Aug', 9: 'Sep', 10: 'Okt', 11: 'Nov', 12: 'Dez'} %}
+{% set b = business %}
+{% set range = mon[b.from|date('n')] ~ ' ' ~ b.from|date('Y') ~ ' – ' ~ mon[b.to|date('n')] ~ ' ' ~ b.to|date('Y') %}
+{% set rangePrev = mon[b.prevFrom|date('n')] ~ ' ' ~ b.prevFrom|date('Y') ~ ' – ' ~ mon[b.prevTo|date('n')] ~ ' ' ~ b.prevTo|date('Y') %}
+{% set c = b.cur %}{% set p = b.prev %}
+{% macro eur(v) %}{{ v|round|number_format(0, ',', '.') }} €{% endmacro %}
+{% macro n(v) %}{{ v|round|number_format(0, ',', '.') }}{% endmacro %}
+{% macro pct(a, b) %}{% if b > 0 %}{% set d = (a - b) / b * 100 %}<span class="bz-{{ d >= 0 ? 'up' : 'down' }}">{{ d >= 0 ? '+' : '−' }}{{ d|abs|number_format(1, ',', '.') }} %</span>{% endif %}{% endmacro %}
+{% import _self as f %}
+
+<div class="fr-dash-adminsec">Geschäftszahlen <span class="fr-roletag admin">System-Admin</span></div>
+<section class="fr-dash-card bz">
+  <div class="bz-head">
+    <label class="fr-fl">Zeitraum
+      <select onchange="location.href=this.value">
+        <option value="{{ path('modern_dashboard') }}" {{ b.year ? '' : 'selected' }}>Letzte 12 Monate: {{ range }}</option>
+        {% for y in b.years %}<option value="{{ path('modern_dashboard', {zahlen: y}) }}" {{ b.year == y ? 'selected' : '' }}>Kalenderjahr {{ y }}</option>{% endfor %}
+      </select>
+    </label>
+    <p class="bz-hint">Verglichen mit <b>{{ rangePrev }}</b>. Gezählt werden nur <b>abgeschlossene Monate</b> (Monatsabrechnung fertig), nach Flugtag, aus den abgeschlossenen Rechnungen – Storno und Gutschriften abgezogen.</p>
+  </div>
+
+  {# ---- Kacheln ---- #}
+  <div class="bz-kpis">
+    <div class="bz-kpi"><span>Umsatz netto</span><b>{{ f.eur(c.revenue) }}</b><em>{{ f.pct(c.revenue, p.revenue) }} · davor {{ f.eur(p.revenue) }}</em><small>alle Bereiche</small></div>
+    <div class="bz-kpi"><span>Flugstunden</span><b>{{ f.n(c.hours) }} Std.</b><em>{{ f.pct(c.hours, p.hours) }} · davor {{ f.n(p.hours) }}</em><small>abgerechnete Blockzeit</small></div>
+    <div class="bz-kpi"><span>Umsatz je Flugstunde</span><b>{{ c.hours > 0 ? f.eur(c.planeNet / c.hours) : '–' }}</b><em>davor {{ p.hours > 0 ? f.eur(p.planeNet / p.hours) : '–' }}</em><small>Flugzeugumsatz ÷ Stunden</small></div>
+    <a class="bz-kpi" href="{{ path('modern_ledger_open') }}"><span>Offene Forderungen</span><b class="bz-down">{{ f.eur(b.money.open) }}</b><em>{{ b.money.openCustomers }} Kunden</em><small>heute, laut offenen Posten</small></a>
+    <div class="bz-kpi"><span>Guthaben der Kunden</span><b>{{ f.eur(b.money.credit) }}</b><em>{{ b.money.creditCustomers }} Kunden</em><small>Vorauszahlungen, heute</small></div>
+    <div class="bz-kpi"><span>Aktive Kunden</span><b>{{ c.customers }}</b><em>davor {{ p.customers }}{% if c.customers != p.customers %} · {{ (c.customers - p.customers)|abs }} {{ c.customers > p.customers ? 'mehr' : 'weniger' }}{% endif %}</em><small>mit mindestens einer Rechnung</small></div>
+  </div>
+
+  {# ---- Monatsverlauf + Bereiche ---- #}
+  {% set maxRev = max(b.series|map(m => max(m.revenue, m.revenuePrev, 1))) %}
+  <div class="bz-row">
+    <div class="bz-box bz-wide">
+      <div class="bz-bh"><h4>Umsatz je Monat</h4><span class="bz-legend"><i class="bz-c1"></i>{{ range }} <i class="bz-c2"></i>ein Jahr früher</span></div>
+      <div class="bz-chart">
+        {% for m in b.series %}
+          <div class="bz-col" title="{{ m.label }} {{ m.year }}: {{ f.eur(m.revenue) }}, {{ f.n(m.hours) }} Std. · {{ m.label }} {{ m.year - 1 }}: {{ f.eur(m.revenuePrev) }}, {{ f.n(m.hoursPrev) }} Std.">
+            <div class="bz-bars"><div class="bz-b2" style="height:{{ (max(m.revenuePrev, 0) / maxRev * 100)|round(1) }}%"></div><div class="bz-b1" style="height:{{ (max(m.revenue, 0) / maxRev * 100)|round(1) }}%"></div></div>
+            <div class="bz-ml">{{ m.label }}</div>
+          </div>
+        {% endfor %}
+      </div>
+    </div>
+    <div class="bz-box">
+      <div class="bz-bh"><h4>Umsatz nach Bereich</h4></div>
+      {% set areas = [['Flüge (Flugzeug und Lehrer)', c.flights, p.flights], ['Freie Positionen (Werft, Material)', c.shop, p.shop], ['Artikel, Kurse, Prüfungen', c.articles, p.articles], ['Landegebühren (weiterberechnet)', c.fees, p.fees]] %}
+      {% if c.other|abs >= 1 %}{% set areas = areas|merge([['Sonstiges', c.other, p.other]]) %}{% endif %}
+      {% for a in areas %}
+        {% set share = c.revenue > 0 ? a[1] / c.revenue * 100 : 0 %}
+        <div class="bz-area">
+          <div class="bz-al"><span>{{ a[0] }}</span><b>{{ f.eur(a[1]) }}</b></div>
+          <div class="bz-track"><div style="width:{{ max(share, 0)|round(1) }}%"></div></div>
+          <small>{{ share|round }} % · davor {{ f.eur(a[2]) }}</small>
+        </div>
+      {% endfor %}
+    </div>
+  </div>
+
+  {# ---- Jahre ---- #}
+  <div class="bz-box">
+    <div class="bz-bh"><h4>Jahresumsätze im Vergleich</h4></div>
+    <div class="bz-scroll">
+      <table class="fr-dtable bz-t">
+        <tr><th>Jahr</th><th class="num">Umsatz netto</th><th class="num">zum Vorjahr</th><th class="num">davon Flüge</th><th class="num">Flugstunden</th><th class="num">€ je Std.</th><th class="num">Kunden</th></tr>
+        {% for y, r in b.yearRows %}
+          <tr class="{{ r.partial ? 'bz-partial' : '' }}">
+            <td><b>{{ y }}</b>{% if r.partial %} <span class="fr-hint">Jan–{{ r.upTo }}</span>{% endif %}</td>
+            <td class="num"><b>{{ f.eur(r.revenue) }}</b></td>
+            <td class="num">{% if r.partial %}<span class="fr-hint">läuft noch</span>{% elseif r.change is not null %}<span class="bz-{{ r.change >= 0 ? 'up' : 'down' }}">{{ r.change >= 0 ? '+' : '−' }}{{ r.change|abs|number_format(1, ',', '.') }} %</span>{% endif %}</td>
+            <td class="num">{{ f.eur(r.flights) }}</td>
+            <td class="num">{{ f.n(r.hours) }}</td>
+            <td class="num">{{ r.hours > 0 ? f.eur(r.planeNet / r.hours) : '–' }}</td>
+            <td class="num">{{ r.customers }}</td>
+          </tr>
+        {% endfor %}
+      </table>
+    </div>
+    <small class="fr-hint">Kalenderjahre nach Flugtag. Das laufende Jahr zählt bis zum letzten abgeschlossenen Monat und wird erst danach vergleichbar.</small>
+  </div>
+
+  {# ---- Schulung und Charter ---- #}
+  <div class="bz-box">
+    <div class="bz-bh"><h4>Schulung und Charter</h4><span class="bz-legend"><i class="bz-c1"></i>Schulung <i class="bz-c3"></i>Charter</span></div>
+    <div class="bz-row">
+      <div class="bz-split">
+        {% for lbl, s in {(range): c, (rangePrev): p} %}
+          {% set th = s.schoolHours + s.charterHours %}{% set tn = s.schoolNet + s.charterNet %}
+          {% set sh = th > 0 ? (s.schoolHours / th * 100)|round : 0 %}{% set sn = tn > 0 ? (s.schoolNet / tn * 100)|round : 0 %}
+          <div class="bz-sl">{{ lbl }}</div>
+          <div class="bz-sg">
+            <span>Stunden</span><div class="bz-stack"><div class="bz-s1" style="width:{{ sh }}%">{{ sh }} %</div><div class="bz-s2">{{ 100 - sh }} %</div></div>
+            <span>Umsatz</span><div class="bz-stack"><div class="bz-s1" style="width:{{ sn }}%">{{ sn }} %</div><div class="bz-s2">{{ 100 - sn }} %</div></div>
+          </div>
+        {% endfor %}
+      </div>
+      <div class="bz-scroll bz-wide">
+        <table class="fr-dtable bz-t">
+          <tr><th></th><th class="num">Schulung</th><th class="num bz-mut">davor</th><th class="num">Charter</th><th class="num bz-mut">davor</th></tr>
+          <tr><td>Flugstunden</td><td class="num"><b>{{ f.n(c.schoolHours) }}</b></td><td class="num bz-mut">{{ f.n(p.schoolHours) }}</td><td class="num"><b>{{ f.n(c.charterHours) }}</b></td><td class="num bz-mut">{{ f.n(p.charterHours) }}</td></tr>
+          <tr><td>Umsatz netto</td><td class="num"><b>{{ f.eur(c.schoolNet) }}</b></td><td class="num bz-mut">{{ f.eur(p.schoolNet) }}</td><td class="num"><b>{{ f.eur(c.charterNet) }}</b></td><td class="num bz-mut">{{ f.eur(p.charterNet) }}</td></tr>
+          <tr><td>€ je Stunde</td><td class="num"><b>{{ c.schoolHours > 0 ? f.eur(c.schoolNet / c.schoolHours) : '–' }}</b></td><td class="num bz-mut">{{ p.schoolHours > 0 ? f.eur(p.schoolNet / p.schoolHours) : '–' }}</td><td class="num"><b>{{ c.charterHours > 0 ? f.eur(c.charterNet / c.charterHours) : '–' }}</b></td><td class="num bz-mut">{{ p.charterHours > 0 ? f.eur(p.charterNet / p.charterHours) : '–' }}</td></tr>
+          <tr><td>Flüge</td><td class="num"><b>{{ f.n(c.schoolFlights) }}</b></td><td class="num bz-mut">{{ f.n(p.schoolFlights) }}</td><td class="num"><b>{{ f.n(c.charterFlights) }}</b></td><td class="num bz-mut">{{ f.n(p.charterFlights) }}</td></tr>
+          <tr><td>Schüler / Piloten</td><td class="num"><b>{{ c.schoolPilots }}</b></td><td class="num bz-mut">{{ p.schoolPilots }}</td><td class="num"><b>{{ c.charterPilots }}</b></td><td class="num bz-mut">{{ p.charterPilots }}</td></tr>
+        </table>
+      </div>
+    </div>
+    <div class="bz-scroll">
+      <table class="fr-dtable bz-t">
+        <tr><th>Jahr</th><th class="num">Std. Schulung</th><th class="num">Std. Charter</th><th style="width:22%">Verhältnis Stunden</th><th class="num">Umsatz Schulung</th><th class="num">Umsatz Charter</th><th class="num">Anteil Umsatz Schulung</th></tr>
+        {% for y, r in b.yearRows %}
+          {% set th = r.schoolHours + r.charterHours %}{% set tn = r.schoolNet + r.charterNet %}
+          {% set sh = th > 0 ? (r.schoolHours / th * 100)|round : 0 %}
+          <tr class="{{ r.partial ? 'bz-partial' : '' }}">
+            <td><b>{{ y }}</b>{% if r.partial %} <span class="fr-hint">Jan–{{ r.upTo }}</span>{% endif %}</td>
+            <td class="num">{{ f.n(r.schoolHours) }}</td><td class="num">{{ f.n(r.charterHours) }}</td>
+            <td><div class="bz-stack thin"><div class="bz-s1" style="width:{{ sh }}%"></div><div class="bz-s2"></div></div><small class="fr-hint">{{ sh }} % Schulung</small></td>
+            <td class="num">{{ f.eur(r.schoolNet) }}</td><td class="num">{{ f.eur(r.charterNet) }}</td>
+            <td class="num">{{ tn > 0 ? (r.schoolNet / tn * 100)|round ~ ' %' : '–' }}</td>
+          </tr>
+        {% endfor %}
+      </table>
+    </div>
+    <small class="fr-hint">Zuordnung über die Flugart jedes abgerechneten Flugs (Preisart Schule bzw. Charter; Flugarten ohne Berechnung zählen nicht). Der Schulungsumsatz enthält den Lehreranteil – im Altsystem steckte er meist im Flugzeugpreis, bei FlyRes ist er eine eigene Position.</small>
+  </div>
+
+  {# ---- Flugzeuge + Geld ---- #}
+  <div class="bz-row">
+    <div class="bz-box bz-wide">
+      <div class="bz-bh"><h4>Flugzeuge</h4><span class="fr-hint">{{ range }} · davor = {{ rangePrev }}</span></div>
+      {% set totH = b.planes|reduce((s, x) => s + (x.curHours ?? 0), 0) %}
+      <div class="bz-scroll">
+        <table class="fr-dtable bz-t">
+          <tr><th>Flugzeug</th><th class="num">Stunden</th><th class="num bz-mut">davor</th><th class="num">Umsatz netto</th><th class="num">€ je Std.</th><th style="width:22%">Anteil Stunden</th></tr>
+          {% for k, a in b.planes %}
+            <tr><td><b>{{ k }}</b></td><td class="num">{{ f.n(a.curHours ?? 0) }}</td><td class="num bz-mut">{{ (a.prevHours ?? 0) > 0.5 ? f.n(a.prevHours) : '–' }}</td>
+              <td class="num">{{ f.eur(a.curNet ?? 0) }}</td><td class="num">{{ (a.curHours ?? 0) > 0 ? f.eur(a.curNet / a.curHours) : '–' }}</td>
+              <td><div class="bz-track"><div style="width:{{ totH > 0 ? ((a.curHours ?? 0) / totH * 100)|round(1) : 0 }}%"></div></div></td></tr>
+          {% endfor %}
+          <tr class="bz-sum"><td>Summe</td><td class="num">{{ f.n(c.hours) }}</td><td class="num bz-mut">{{ f.n(p.hours) }}</td><td class="num">{{ f.eur(c.planeNet) }}</td><td class="num">{{ c.hours > 0 ? f.eur(c.planeNet / c.hours) : '–' }}</td><td></td></tr>
+        </table>
+      </div>
+      <small class="fr-hint">Abgerechnete Blockzeit; „€ je Std.“ zeigt die Wirkung von Rabatten, Fluglehrer- und Sonderpreisen.</small>
+    </div>
+    <div class="bz-box">
+      <div class="bz-bh"><h4>Forderungen nach Fälligkeit</h4><a href="{{ path('modern_ledger_open') }}">offene Posten ›</a></div>
+      <table class="fr-dtable bz-t">
+        <tr><th>Offen</th><th class="num">Betrag</th><th class="num">Kunden</th></tr>
+        {% for lbl, x in b.money.buckets %}
+          <tr><td{{ loop.last ? ' class="bz-down"' : '' }}>{{ lbl }}</td><td class="num{{ loop.last ? ' bz-down' : '' }}"><b>{{ f.eur(x.sum) }}</b></td><td class="num">{{ x.customers }}</td></tr>
+        {% endfor %}
+        <tr class="bz-sum"><td>Summe</td><td class="num">{{ f.eur(b.money.open) }}</td><td class="num">{{ b.money.openCustomers }}</td></tr>
+      </table>
+      <div class="bz-bh" style="margin-top:14px;"><h4>Kunden</h4></div>
+      <table class="fr-dtable bz-t">
+        <tr><th></th><th class="num">Zeitraum</th><th class="num bz-mut">davor</th></tr>
+        <tr><td>mit Rechnung</td><td class="num"><b>{{ c.customers }}</b></td><td class="num bz-mut">{{ p.customers }}</td></tr>
+        <tr><td>davon neu</td><td class="num"><b>{{ c.newCustomers }}</b></td><td class="num bz-mut">{{ p.newCustomers }}</td></tr>
+        <tr><td>Ø Umsatz je Kunde</td><td class="num"><b>{{ c.customers > 0 ? f.eur(c.revenue / c.customers) : '–' }}</b></td><td class="num bz-mut">{{ p.customers > 0 ? f.eur(p.revenue / p.customers) : '–' }}</td></tr>
+        <tr><td>davor dabei, jetzt nicht mehr</td><td class="num"><b>{{ c.lostCustomers }}</b></td><td class="num bz-mut"></td></tr>
+        <tr><td>mit Vorauszahlungsrabatt (heute)</td><td class="num"><b>{{ b.discountCustomers }}</b></td><td class="num bz-mut"></td></tr>
+      </table>
+    </div>
+  </div>
+</section>
+
+<style>
+  .bz{display:flex;flex-direction:column;gap:18px;}
+  .bz-head{display:flex;flex-wrap:wrap;gap:16px;align-items:flex-end;}
+  .bz-hint{flex:1 1 300px;margin:0;font-size:13px;color:var(--fr-mut);line-height:1.45;}
+  .bz-kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:12px;}
+  .bz-kpi{border:1px solid var(--fr-line);border-radius:12px;padding:13px 15px;display:flex;flex-direction:column;gap:5px;color:inherit;text-decoration:none;background:#fff;}
+  a.bz-kpi:hover{border-color:var(--fr-blue);}
+  .bz-kpi span{font-size:13px;color:var(--fr-mut);font-weight:600;} .bz-kpi b{font-size:24px;font-weight:800;}
+  .bz-kpi em{font-style:normal;font-size:13px;font-weight:600;color:var(--fr-mut);} .bz-kpi small{font-size:12px;color:var(--fr-mut);}
+  .bz-up{color:var(--fr-green);} .bz-down{color:var(--fr-red);} .bz-mut{color:var(--fr-mut);}
+  .bz-row{display:flex;flex-wrap:wrap;gap:16px;} .bz-row > *{flex:1 1 320px;min-width:0;} .bz-row > .bz-wide{flex:2 1 520px;}
+  .bz-box{border:1px solid var(--fr-line);border-radius:12px;padding:14px 16px;display:flex;flex-direction:column;gap:10px;}
+  .bz-bh{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:baseline;gap:8px;} .bz-bh h4{margin:0;font-size:15px;}
+  .bz-legend{display:flex;align-items:center;gap:6px;font-size:12px;color:var(--fr-mut);} .bz-legend i{width:11px;height:11px;border-radius:3px;display:inline-block;margin-left:8px;}
+  .bz-c1{background:var(--fr-blue);} .bz-c2{background:#b9cde3;} .bz-c3{background:var(--fr-amber);}
+  .bz-chart{display:flex;gap:8px;align-items:stretch;height:210px;}
+  .bz-col{flex:1 1 0;display:flex;flex-direction:column;gap:4px;min-width:0;}
+  .bz-bars{flex:1;display:flex;gap:2px;align-items:flex-end;border-bottom:1px solid #c9d2de;}
+  .bz-bars div{flex:1;border-radius:3px 3px 0 0;min-height:1px;} .bz-b1{background:var(--fr-blue);} .bz-b2{background:#b9cde3;}
+  .bz-ml{text-align:center;font-size:12px;color:var(--fr-mut);}
+  .bz-area{display:flex;flex-direction:column;gap:4px;} .bz-al{display:flex;justify-content:space-between;gap:10px;font-size:14px;}
+  .bz-area small{font-size:12px;color:var(--fr-mut);}
+  .bz-track{height:9px;background:var(--fr-blue-l);border-radius:5px;overflow:hidden;} .bz-track div{height:100%;background:var(--fr-blue);border-radius:5px;}
+  .bz-scroll{overflow-x:auto;} .bz-t{min-width:520px;} .bz-t td,.bz-t th{white-space:nowrap;}
+  .bz-partial td{background:#f8fbfe;} .bz-sum td{font-weight:700;border-top:2px solid var(--fr-line);}
+  .bz-split{display:flex;flex-direction:column;gap:6px;} .bz-sl{font-size:13px;font-weight:600;margin-top:4px;}
+  .bz-sg{display:grid;grid-template-columns:70px minmax(0,1fr);gap:6px 10px;align-items:center;font-size:12px;color:var(--fr-mut);}
+  .bz-stack{display:flex;height:22px;border-radius:6px;overflow:hidden;font-size:12px;font-weight:700;}
+  .bz-stack.thin{height:9px;}
+  .bz-s1{background:var(--fr-blue);color:#fff;display:flex;align-items:center;padding-left:8px;white-space:nowrap;}
+  .bz-s2{flex:1;background:var(--fr-amber);color:#3d2600;display:flex;align-items:center;justify-content:flex-end;padding-right:8px;}
+</style>

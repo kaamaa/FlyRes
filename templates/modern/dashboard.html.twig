@@ -147,11 +147,20 @@
     </section>
 
     <section class="fr-dash-card">
-      <div class="fr-dash-ch"><h3>Club-Kennzahlen</h3></div>
+      <div class="fr-dash-ch"><h3>{{ business ? 'Betrieb' : 'Club-Kennzahlen' }}</h3></div>
       {% set grph = 'font-size:11px;font-weight:800;color:var(--fr-blue-d);text-transform:uppercase;letter-spacing:.5px;margin:0 0 6px;padding-bottom:4px;border-bottom:1px solid var(--fr-line);' %}
       {% set kv = 'display:flex;justify-content:space-between;gap:10px;font-size:13px;padding:5px 0;border-bottom:1px dashed var(--fr-line);' %}
       {% set lab = 'color:var(--fr-mut);' %}
 
+      {% if business %}
+        {# Geschäftszahlen stehen unten aus den Rechnungen; hier nur der laufende Betrieb #}
+        <div style="{{ kv }}"><span style="{{ lab }}">Buchungen heute</span><span style="font-weight:800;">{{ stats.bookToday }}</span></div>
+        <div style="{{ kv }}"><span style="{{ lab }}">Buchungen diese Woche</span><span style="font-weight:800;">{{ stats.bookWeek }}</span></div>
+        <div style="{{ kv }}"><span style="{{ lab }}">Nutzer mit Anmeldung</span><span style="font-weight:800;">{{ stats.users }}</span></div>
+        <div style="{{ kv }}"><span style="{{ lab }}">Flugzeuge</span><span style="font-weight:800;">{{ stats.aircraft }}</span></div>
+        <div style="{{ kv }}"><span style="{{ lab }}">abgelaufene Lizenzen</span><span style="font-weight:800;{{ stats.expiredLic > 0 ? 'color:var(--fr-amber);' : '' }}">{{ stats.expiredLic }}</span></div>
+        <div style="{{ kv }}border-bottom:none;"><span style="{{ lab }}">gesperrte Konten</span><span style="font-weight:800;{{ stats.locked > 0 ? 'color:var(--fr-amber);' : '' }}">{{ stats.locked }}</span></div>
+      {% else %}
       <div class="fr-kz-grid">
         {# --- linke Spalte: Hero-Kennzahlen + 12-Monats-Verlauf --- #}
         <div>
@@ -244,9 +253,11 @@
         </div>
         {% endif %}
       </div>
+      {% endif %}
     </section>
 
   </div>
+  {% if business %}{% include 'modern/_business.html.twig' %}{% endif %}
   {% endif %}
   </div>{# fr-pbody #}</div>{# fr-panel #}
 {% endblock %}

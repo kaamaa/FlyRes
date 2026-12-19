@@ -65,7 +65,7 @@ class ModernPreviewController extends AbstractController
      * die eigenen Schulungstermine, fuer Admins club-weite Lizenz-Warnungen und
      * Kennzahlen. Nutzt die bestehende Datenlogik (Bookings/Notes/Planes/Users).
      */
-    public function dashboard(Request $request, EntityManagerInterface $em, UserInterface $loggedin_user): Response
+    public function dashboard(Request $request, EntityManagerInterface $em, UserInterface $loggedin_user, \App\Billing\BusinessStats $businessStats): Response
     {
         $this->denyAccessUnlessGranted('ROLE_PILOT');
         $clientid = $loggedin_user->getClientid();
@@ -226,6 +226,13 @@ class ModernPreviewController extends AbstractController
         usort($notes, fn (array $a, array $b) => $b['sortkey'] <=> $a['sortkey']);
         $notes = array_slice($notes, 0, 3);
 
+        // --- Geschäftszahlen aus den Rechnungen (System-Admins mit eingeschalteter Abrechnung) ---
+        $business = null;
+        if ($isAdmin && $this->isGranted(\App\Security\Voter\BillingVoter::BILLING)) {
+            $jahr     = $request->query->getInt('zahlen') ?: null;
+            $business = $businessStats->overview((int) $clientid, $jahr, new \DateTimeImmutable('today', $tz));
+        }
+
         // --- Admin: club-weite Lizenz-Warnungen + Kennzahlen ---
         $adminLic = [];
         $stats = [];
@@ -272,6 +279,9 @@ class ModernPreviewController extends AbstractController
                 'locked'      => $scalar("SELECT COUNT(b.id) FROM App\Entity\FresAccounts b WHERE b.clientid = :cid AND b.islocked = 1 AND " . SoftDelete::notDeleted('b') . " AND " . AccountAccess::withLogin('b'), ['cid' => $clientid]),
             ];
 
+            // Mit eingeschalteter Abrechnung zeigen System-Admins die Geschäftszahlen aus den Rechnungen
+            // (BusinessStats); die folgenden Kennzahlen aus den Reservierungen nur ohne Abrechnung.
+            if ($business === null) {
             // --- Flugstunden / Schulungsanteil / Trends / Top-Listen ---
             // Basis: gebuchte Stunden = Summe (itemstop - itemstart) je Buchung.
             // Stornierte/geloeschte ausgeschlossen.
@@ -435,6 +445,7 @@ class ModernPreviewController extends AbstractController
             }
             $stats['monthly']    = $series;
             $stats['monthlyMax'] = max(1, max(array_column($series, 'h')));
+            }
         }
 
         $response = $this->render('modern/dashboard.html.twig', [
@@ -452,6 +463,7 @@ class ModernPreviewController extends AbstractController
             'isAdmin'    => $isAdmin,
             'adminLic'   => $adminLic,
             'stats'      => $stats,
+            'business'   => $business,
         ]);
         $response->setExpires(new \DateTime());
 
@@ -2124,7 +2136,9 @@ class ModernPreviewController extends AbstractController
             ];
         }
 
-        $response = $this->render('modern/users.html.twig', ['items' => $items, 'showDeleted' => false, 'showCustomers' => false]);
+        // alle Rollen (Funktionen) für den Filter „Anzeigen“, niedrigste zuerst
+        $roleOptions = $em->getConnection()->fetchFirstColumn('SELECT `function` FROM FRes_function ORDER BY priority, id');
+        $response = $this->render('modern/users.html.twig', ['items' => $items, 'showDeleted' => false, 'showCustomers' => false, 'roleOptions' => $roleOptions]);
         $response->setExpires(new \DateTime());
 
         return $response;

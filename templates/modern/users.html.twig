@@ -19,8 +19,8 @@
       <label class="fr-fl">Anzeigen
         <select id="u_filter">
           <option value="alle">Alle</option>
-          <option value="fi">Fluglehrer</option>
-          <option value="admin">Admins</option>
+          {# alle Rollen (Funktionen) des Systems, niedrigste zuerst #}
+          {% for r in roleOptions|default([]) %}<option value="r:{{ r }}">Rolle: {{ r }}</option>{% endfor %}
           <option value="locked">Gesperrt</option>
           <option value="geloescht" {{ showDeleted ? 'selected' : '' }}>Archivierte</option>
           {# Rechnungsempfaenger aus der Abrechnung (Zugangsart "keiner"): eigene Server-Ansicht #}
@@ -80,7 +80,7 @@
         {% for u in items %}
           <div class="fr-acard"
                data-s="{{ (u.name ~ ' ' ~ u.username ~ ' ' ~ u.email ~ ' ' ~ u.phone)|lower }}"
-               data-fi="{{ u.isFi ? 1 : 0 }}" data-admin="{{ u.isAdmin ? 1 : 0 }}" data-locked="{{ u.locked ? 1 : 0 }}">
+               data-roles="|{{ u.roles|join('|') }}|" data-locked="{{ u.locked ? 1 : 0 }}">
             {% if u.manageable %}
             <a class="fr-acard-main" href="{{ path('modern_user_edit', {id: u.id}) }}">
             {% else %}
@@ -122,7 +122,8 @@
           var term = (q.value || '').trim().toLowerCase(), filter = filterSel.value, n = 0;
           cards.forEach(function (c) {
             var okText = !term || c.getAttribute('data-s').indexOf(term) >= 0;
-            var okF = filter === 'alle' || VIEW_URLS[filter] || c.getAttribute('data-' + filter) === '1';
+            var okF = filter === 'alle' || VIEW_URLS[filter]
+              || (filter.indexOf('r:') === 0 ? (c.getAttribute('data-roles') || '').indexOf('|' + filter.slice(2) + '|') >= 0 : c.getAttribute('data-' + filter) === '1');
             var show = okText && okF;
             c.style.display = show ? '' : 'none';
             if (show) n++;
@@ -141,7 +142,9 @@
             var s = JSON.parse(sessionStorage.getItem(KEY) || '{}');
             if (typeof s.q === 'string') q.value = s.q;
             // Ansicht bestimmt der Server; gemerkter Rollenfilter nur in der normalen Liste
-            if (!SHOW_DELETED && typeof s.f === 'string' && !VIEW_URLS[s.f]) filterSel.value = s.f;
+            // nur übernehmen, wenn es die Auswahl (noch) gibt – z. B. nicht mehr die alten Werte „fi“/„admin“
+            var known = Array.prototype.some.call(filterSel.options, function (o) { return o.value === s.f; });
+            if (!SHOW_DELETED && typeof s.f === 'string' && !VIEW_URLS[s.f] && known) filterSel.value = s.f;
           } catch (e) {}
         }
         q.addEventListener('input', function () { save(); apply(); });

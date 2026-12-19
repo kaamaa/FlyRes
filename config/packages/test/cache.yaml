@@ -1,0 +1,7 @@
+# In Tests kein Dateicache für die Geschäftszahlen: Mandanten-IDs wiederholen sich bei jedem Lauf (Test-DB wird neu
+# gebaut), zwischengespeicherte Zahlen dürfen nicht aus einem früheren Lauf stammen.
+framework:
+    cache:
+        pools:
+            cache.business:
+                adapter: cache.adapter.array
