@@ -731,6 +731,18 @@ final class BillingMasterDataController extends AbstractController
                 }
                 $vars['spCustomers'] = $this->specials->customerChoices($cid);
                 $vars['spPost']      = $post ?? [];
+                // flache Listen für die Ansicht „Für wen“ (je Personenkreis über alle Flugzeuge)
+                $vars['rateRows'] = $vars['specialRows'] = [];
+                foreach ($aircraft as $a) {
+                    foreach ($vars['rates'][$a->getId()] as $rows) {
+                        foreach ($rows as $row) {
+                            $vars['rateRows'][] = ['kennung' => $a->getKennung(), 'row' => $row];
+                        }
+                    }
+                    foreach ($vars['specialsByPlane'][$a->getId()] ?? [] as $sp) {
+                        $vars['specialRows'][] = $sp;
+                    }
+                }
                 $vars['fuer']        = (string) ($query['fuer'] ?? ($post['fuer'] ?? 'alle'));
                 $vars['groupSizes']  = $this->data->priceGroupSizes($cid);
                 // Filter „Kunde“: nur Zeilen, die für ihn gelten (Alle, seine Preisgruppe, seine Sonderpreise)

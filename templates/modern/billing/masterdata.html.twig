@@ -268,18 +268,26 @@
   {% elseif tab == 'flugzeuge' %}
     {% set kinds = {charter: 'Charter', school: 'Schule'} %}
     {% set kq = kunde ? kunde.id : null %}
+    {% set sicht = app.request.query.get('sicht') == 'gruppen' ? 'gruppen' : null %}
+    {% set av = showAll ? 'alle' : null %}
     <div class="fr-phead">
+      <label class="fr-fl">Ordnen nach
+        <select onchange="location.href=this.value">
+          <option value="{{ path('modern_billing', {tab: tab, anzeige: av, kunde: kq}) }}" {{ sicht ? '' : 'selected' }}>Flugzeugen</option>
+          <option value="{{ path('modern_billing', {tab: tab, anzeige: av, kunde: kq, sicht: 'gruppen'}) }}" {{ sicht ? 'selected' : '' }}>Für wen (Alle, Gruppen, Kunden)</option>
+        </select>
+      </label>
       <label class="fr-fl">Anzeigen
         <select onchange="location.href=this.value">
-          <option value="{{ path('modern_billing', {tab: tab, kunde: kq}) }}" {{ showAll ? '' : 'selected' }}>Aktuelle und künftige Preise</option>
-          <option value="{{ path('modern_billing', {tab: tab, anzeige: 'alle', kunde: kq}) }}" {{ showAll ? 'selected' : '' }}>Alle Preise (mit Verlauf)</option>
+          <option value="{{ path('modern_billing', {tab: tab, kunde: kq, sicht: sicht}) }}" {{ showAll ? '' : 'selected' }}>Aktuelle und künftige Preise</option>
+          <option value="{{ path('modern_billing', {tab: tab, anzeige: 'alle', kunde: kq, sicht: sicht}) }}" {{ showAll ? 'selected' : '' }}>Alle Preise (mit Verlauf)</option>
         </select>
       </label>
       <label class="fr-fl">Was zahlt …?
         <input id="ac_kunde" type="search" list="ac_kundenliste" placeholder="Kunde suchen …" autocomplete="off" value="{{ kunde ? kunde.label : '' }}" style="min-width:240px;">
       </label>
       <datalist id="ac_kundenliste">{% for c in spCustomers %}<option value="{{ c.label }}" data-id="{{ c.id }}"></option>{% endfor %}</datalist>
-      {% if kunde %}<a class="fr-btn" href="{{ path('modern_billing', {tab: tab, anzeige: showAll ? 'alle' : null}) }}">× alle Preise zeigen</a>{% endif %}
+      {% if kunde %}<a class="fr-btn" href="{{ path('modern_billing', {tab: tab, anzeige: av, sicht: sicht}) }}">× alle Preise zeigen</a>{% endif %}
     </div>
     <div class="fr-pactions">
       {% if neu %}
@@ -364,6 +372,63 @@
         </div>
       {% endif %}
 
+      {% if sicht == 'gruppen' %}
+        {# Ansicht „Für wen“: je Personenkreis eine Tabelle über alle Flugzeuge #}
+        {% set targets = [{key: 0, title: 'Alle (Normalpreis)', hint: 'gilt für jeden, der keinen Gruppen- oder Sonderpreis hat'}] %}
+        {% for g in groups|filter(g => g.active) %}{% set targets = targets|merge([{key: g.id, title: 'Gruppe ' ~ g.name, hint: (groupSizes[g.id] ?? 0) ~ ' Personen' ~ (g.name == 'Fluglehrer' ? ' – alle, die als Fluglehrer markiert sind' : '')}]) %}{% endfor %}
+        {% for t in targets %}
+          {% if not kunde or t.key == 0 or (kunde.group and kunde.group.id == t.key) %}
+          <div class="fr-acsec"><h3>{{ t.title }} <span class="fr-acard-sub">{{ t.hint }}</span></h3></div>
+          {% set list = rateRows|filter(x => (x.row.entry.priceGroup ? x.row.entry.priceGroup.id : 0) == t.key and (showAll or x.row.status not in ['abgeloest', 'beendet'])) %}
+          <table class="fr-dtable">
+            <tr><th>Flugzeug</th><th>Preisart</th><th>Gültig</th><th class="num">€/h brutto</th><th class="num">€/h netto</th><th class="num">€/Min netto</th><th class="num">MwSt</th><th>Grundlage</th><th>Status</th><th></th></tr>
+            {% for x in list %}
+              {% set r = x.row.entry %}{% set row = x.row %}
+                <tr class="{{ row.status in ['abgeloest', 'beendet'] ? 'old' : '' }}">
+                  <td><b>{{ x.kennung }}</b></td>
+                  <td>{{ kinds[r.rateKind] }}</td>
+                  <td>{{ m.range(row) }}</td>
+                  <td class="num"><b>{{ m.num(r.pricePerMin * 60 * (1 + r.vatRate / 100), 2) }}</b></td>
+                  <td class="num">{{ m.num(r.pricePerMin * 60, 2) }}</td>
+                  <td class="num">{{ m.num(r.pricePerMin, 5) }}</td>
+                  <td class="num">{{ m.num(r.vatRate, 0) }} %</td>
+                  <td>{{ r.billingBasis == 'block' ? 'Blockzeit' : 'Flugzeit' }}</td>
+                  <td>{{ m.status(row.status) }}{% if r.remark %} <span class="fr-hint">{{ r.remark }}</span>{% endif %}</td>
+                  <td class="act"><div class="ac-acts">
+                    {% if r.priceGroup and row.status not in ['beendet', 'abgeloest'] %}<a class="fr-btn sp-small" href="{{ path('modern_billing', {tab: tab, preis_beenden: r.id}) }}" title="Gruppenpreis enden lassen – danach zahlt die Gruppe den Preis für alle">Beenden</a>{% endif %}
+                    {{ m.del('flugzeugpreis', r.id) }}</div></td>
+                </tr>
+            {% endfor %}
+            {% if not list %}<tr><td colspan="10" class="fr-hint">Keine Preise{{ showAll ? '' : ' (aktuell oder künftig)' }}.</td></tr>{% endif %}
+          </table>
+          {% endif %}
+        {% endfor %}
+        <div class="fr-acsec"><h3>Einzelne Kunden (Sonderpreise) <span class="fr-acard-sub">ersetzen den Flugzeugpreis für Schule und Charter</span></h3></div>
+        {% set spList = specialRows|filter(r => not kunde or kunde.id in r.customers|map(c => c.id)) %}
+        <table class="fr-dtable">
+          <tr><th>Kunde(n)</th><th>Flugzeug</th><th>Gültig</th><th class="num">€/h brutto</th><th class="num">normal</th><th>Status</th><th>auf Rechnungen</th><th></th></tr>
+          {% for r in spList %}
+            <tr class="{{ r.ended ? 'old' : '' }}">
+              <td>{% for c in r.customers %}<a href="{{ path('modern_billing', {tab: tab, kunde: c.id, sicht: sicht}) }}"><b>{{ c.name }}</b></a>{{ not loop.last ? ', ' }}{% endfor %}</td>
+              <td><b>{{ r.kennung }}</b></td>
+              <td>{{ r.valid_to ? r.valid_from|date('d.m.Y') ~ ' – ' ~ r.valid_to|date('d.m.Y') : 'ab ' ~ r.valid_from|date('d.m.Y') }}</td>
+              <td class="num"><b class="sp-price">{{ m.num(r.perHour, 2) }}</b></td>
+              <td class="num fr-hint">{{ r.normal is not null ? m.num(r.normal, 2) : '–' }}</td>
+              <td>{% if r.ended %}<span class="fr-ltag">beendet</span>{% elseif r.future %}<span class="fr-ltag amber">künftig</span>{% else %}<span class="fr-ltag green">gilt</span>{% endif %}</td>
+              <td>{% if r.closed > 0 %}{{ r.closed }} Zeile{{ r.closed > 1 ? 'n' }}{% endif %}{% if r.drafts > 0 %} <span class="fr-hint">({{ r.drafts }} im Entwurf)</span>{% endif %}{% if r.closed == 0 and r.drafts == 0 %}<span class="fr-hint">–</span>{% endif %}</td>
+              <td class="act"><div class="ac-acts">
+                {% if not r.ended %}<a class="fr-btn sp-small" href="{{ path('modern_billing', {tab: tab, beenden: r.id}) }}">Beenden</a>{% endif %}
+                {% if r.closed == 0 and r.drafts == 0 %}
+                  <form method="post" action="{{ path('modern_billing_special_delete', {id: r.id}) }}" style="display:inline;" onsubmit="return confirm('Diesen Sonderpreis löschen? Das ist nur für Fehleingaben gedacht: Er gilt dann auch für schon geflogene, noch nicht abgerechnete Flüge nicht mehr.');">
+                    <button type="submit" class="fr-iconbtn" title="Fehleingabe löschen">{{ icon.ic('trash') }}</button>
+                  </form>
+                {% endif %}
+              </div></td>
+            </tr>
+          {% endfor %}
+          {% if not spList %}<tr><td colspan="8" class="fr-hint">Keine Sonderpreise{{ kunde ? ' für diesen Kunden' : '' }}.</td></tr>{% endif %}
+        </table>
+      {% else %}
       {% for a in aircraft %}
         {% set specialsHere = (specialsByPlane[a.id] ?? [])|filter(r => not kunde or kunde.id in r.customers|map(c => c.id)) %}
         <div class="fr-acsec">
@@ -451,6 +516,7 @@
       {% else %}
         <div class="fr-empty">Keine aktiven Flugzeuge.</div>
       {% endfor %}
+      {% endif %}
       <p class="fr-hint"><b>Sonderpreis beenden</b>: endet an einem Tag, danach gilt wieder der Preis für alle bzw. die Gruppe. <b>Löschen</b> nur bei Fehleingaben – solange der Sonderpreis auf keiner Rechnung steht.</p>
     </div>
     <style>
@@ -478,7 +544,7 @@
         var k = document.getElementById('ac_kunde');
         k.addEventListener('input', function () {
           var id = find(k.value);
-          if (id) { location.href = '{{ path('modern_billing', {tab: tab}) }}?kunde=' + id + '{{ showAll ? '&anzeige=alle' : '' }}'; }
+          if (id) { location.href = '{{ path('modern_billing', {tab: tab}) }}?kunde=' + id + '{{ showAll ? '&anzeige=alle' : '' }}{{ sicht ? '&sicht=gruppen' : '' }}'; }
         });
         var fuer = document.getElementById('ac_fuer');
         if (!fuer) { return; }

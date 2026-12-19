@@ -173,6 +173,15 @@ final class BillingMasterDataPagesTest extends DatabaseTestCase
         self::assertNull(\App\Billing\PriceTimeline::validOn(array_filter($rates, static fn ($r) => $r->getPriceGroup()), new \DateTimeImmutable('2026-07-01')), 'danach kein Gruppenpreis mehr');
         $this->get('/web/abrechnung/stammdaten/flugzeuge?anzeige=alle');
         self::assertStringContainsString('01.01.2026 – 30.06.2026', $this->content());
+
+        // Ansicht „Für wen“: je Personenkreis eine Tabelle über alle Flugzeuge
+        self::assertSame(200, $this->get('/web/abrechnung/stammdaten/flugzeuge?sicht=gruppen&anzeige=alle'));
+        $html = $this->content();
+        self::assertStringContainsString('Alle (Normalpreis)', $html);
+        self::assertStringContainsString('Gruppe Fluglehrer', $html);
+        self::assertStringContainsString('Einzelne Kunden (Sonderpreise)', $html);
+        self::assertStringContainsString('145,00', $html);
+        self::assertStringContainsString('95,00', $html);
     }
 
     /** Flugzeug, Preisgruppe und Löschen eines anderen Mandanten sind nicht erreichbar. */
