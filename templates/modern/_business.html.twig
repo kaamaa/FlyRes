@@ -62,13 +62,17 @@
 
   {# ---- Jahre ---- #}
   <div class="bz-box">
-    <div class="bz-bh"><h4>Jahresumsätze im Vergleich</h4></div>
+    <div class="bz-bh"><h4>Jahresumsätze im Vergleich</h4>
+      <div class="bz-toggle" role="group" aria-label="Zeiträume der Tabellen">
+        <button type="button" data-view="jahre" aria-pressed="true">Kalenderjahre</button>
+        <button type="button" data-view="12m" aria-pressed="false">Je 12 Monate bis {{ mon[b.last|date('n')] }}</button>
+      </div></div>
     <div class="bz-scroll">
       <table class="fr-dtable bz-t">
-        <tr><th>Jahr</th><th class="num">Umsatz netto</th><th class="num">zum Vorjahr</th><th class="num">davon Flüge</th><th class="num">Flugstunden</th><th class="num">€ je Std.</th><th class="num">Kunden</th></tr>
-        {% for y, r in b.yearRows %}
-          <tr class="{{ r.partial ? 'bz-partial' : '' }}">
-            <td><b>{{ y }}</b>{% if r.partial %} <span class="fr-hint">Jan–{{ r.upTo }}</span>{% endif %}</td>
+        <tr><th>Zeitraum</th><th class="num">Umsatz netto</th><th class="num">zum Vorjahr</th><th class="num">davon Flüge</th><th class="num">Flugstunden</th><th class="num">€ je Std.</th><th class="num">Kunden</th></tr>
+        {% for view, list in {jahre: b.yearRows, '12m': b.rollingRows} %}{% for y, r in list %}
+          <tr class="{{ r.partial ? 'bz-partial' : '' }}{{ r.complete is defined and not r.complete ? ' bz-old' : '' }}" data-view="{{ view }}"{{ view == '12m' ? ' hidden' : '' }}>
+            <td><b>{{ r.label ?? y }}</b>{% if r.partial %} <span class="fr-hint">Jan–{{ r.upTo }}</span>{% endif %}{% if r.complete is defined and not r.complete %} <span class="fr-hint">unvollständig</span>{% endif %}</td>
             <td class="num"><b>{{ f.eur(r.revenue) }}</b></td>
             <td class="num">{% if r.partial %}<span class="fr-hint">läuft noch</span>{% elseif r.change is not null %}<span class="bz-{{ r.change >= 0 ? 'up' : 'down' }}">{{ r.change >= 0 ? '+' : '−' }}{{ r.change|abs|number_format(1, ',', '.') }} %</span>{% endif %}</td>
             <td class="num">{{ f.eur(r.flights) }}</td>
@@ -76,10 +80,10 @@
             <td class="num">{{ r.hours > 0 ? f.eur(r.planeNet / r.hours) : '–' }}</td>
             <td class="num">{{ r.customers }}</td>
           </tr>
-        {% endfor %}
+        {% endfor %}{% endfor %}
       </table>
     </div>
-    <small class="fr-hint">Kalenderjahre nach Flugtag. Das laufende Jahr zählt bis zum letzten abgeschlossenen Monat und wird erst danach vergleichbar.</small>
+    <small class="fr-hint">Nach Flugtag. <b>Kalenderjahre</b>: das laufende Jahr zählt bis zum letzten abgeschlossenen Monat. <b>Je 12 Monate</b>: immer zwölf volle Monate bis zum letzten abgeschlossenen Monat, so ist auch das laufende Jahr mit den Vorjahren vergleichbar. Die Umschaltung gilt für beide Jahrestabellen.</small>
   </div>
 
   {# ---- Schulung und Charter ---- #}
@@ -110,18 +114,18 @@
     </div>
     <div class="bz-scroll">
       <table class="fr-dtable bz-t">
-        <tr><th>Jahr</th><th class="num">Std. Schulung</th><th class="num">Std. Charter</th><th style="width:22%">Verhältnis Stunden</th><th class="num">Umsatz Schulung</th><th class="num">Umsatz Charter</th><th class="num">Anteil Umsatz Schulung</th></tr>
-        {% for y, r in b.yearRows %}
+        <tr><th>Zeitraum</th><th class="num">Std. Schulung</th><th class="num">Std. Charter</th><th style="width:22%">Verhältnis Stunden</th><th class="num">Umsatz Schulung</th><th class="num">Umsatz Charter</th><th class="num">Anteil Umsatz Schulung</th></tr>
+        {% for view, list in {jahre: b.yearRows, '12m': b.rollingRows} %}{% for y, r in list %}
           {% set th = r.schoolHours + r.charterHours %}{% set tn = r.schoolNet + r.charterNet %}
           {% set sh = th > 0 ? (r.schoolHours / th * 100)|round : 0 %}
-          <tr class="{{ r.partial ? 'bz-partial' : '' }}">
-            <td><b>{{ y }}</b>{% if r.partial %} <span class="fr-hint">Jan–{{ r.upTo }}</span>{% endif %}</td>
+          <tr class="{{ r.partial ? 'bz-partial' : '' }}{{ r.complete is defined and not r.complete ? ' bz-old' : '' }}" data-view="{{ view }}"{{ view == '12m' ? ' hidden' : '' }}>
+            <td><b>{{ r.label ?? y }}</b>{% if r.partial %} <span class="fr-hint">Jan–{{ r.upTo }}</span>{% endif %}{% if r.complete is defined and not r.complete %} <span class="fr-hint">unvollständig</span>{% endif %}</td>
             <td class="num">{{ f.n(r.schoolHours) }}</td><td class="num">{{ f.n(r.charterHours) }}</td>
             <td><div class="bz-stack thin"><div class="bz-s1" style="width:{{ sh }}%"></div><div class="bz-s2"></div></div><small class="fr-hint">{{ sh }} % Schulung</small></td>
             <td class="num">{{ f.eur(r.schoolNet) }}</td><td class="num">{{ f.eur(r.charterNet) }}</td>
             <td class="num">{{ tn > 0 ? (r.schoolNet / tn * 100)|round ~ ' %' : '–' }}</td>
           </tr>
-        {% endfor %}
+        {% endfor %}{% endfor %}
       </table>
     </div>
     <small class="fr-hint">Zuordnung über die Flugart jedes abgerechneten Flugs (Preisart Schule bzw. Charter; Flugarten ohne Berechnung zählen nicht). Der Schulungsumsatz enthält den Lehreranteil – im Altsystem steckte er meist im Flugzeugpreis, bei FlyRes ist er eine eigene Position.</small>
@@ -147,7 +151,7 @@
     </div>
     <div class="bz-box">
       <div class="bz-bh"><h4>Forderungen nach Fälligkeit</h4><a href="{{ path('modern_ledger_open') }}">offene Posten ›</a></div>
-      <table class="fr-dtable bz-t">
+      <table class="fr-dtable bz-t bz-fit">
         <tr><th>Offen</th><th class="num">Betrag</th><th class="num">Kunden</th></tr>
         {% for lbl, x in b.money.buckets %}
           <tr><td{{ loop.last ? ' class="bz-down"' : '' }}>{{ lbl }}</td><td class="num{{ loop.last ? ' bz-down' : '' }}"><b>{{ f.eur(x.sum) }}</b></td><td class="num">{{ x.customers }}</td></tr>
@@ -155,12 +159,12 @@
         <tr class="bz-sum"><td>Summe</td><td class="num">{{ f.eur(b.money.open) }}</td><td class="num">{{ b.money.openCustomers }}</td></tr>
       </table>
       <div class="bz-bh" style="margin-top:14px;"><h4>Kunden</h4></div>
-      <table class="fr-dtable bz-t">
-        <tr><th></th><th class="num">Zeitraum</th><th class="num bz-mut">davor</th></tr>
+      <table class="fr-dtable bz-t bz-fit">
+        <tr><th>Kennzahl</th><th class="num">Zeitraum</th><th class="num bz-mut">davor</th></tr>
         <tr><td>mit Rechnung</td><td class="num"><b>{{ c.customers }}</b></td><td class="num bz-mut">{{ p.customers }}</td></tr>
         <tr><td>davon neu</td><td class="num"><b>{{ c.newCustomers }}</b></td><td class="num bz-mut">{{ p.newCustomers }}</td></tr>
         <tr><td>Ø Umsatz je Kunde</td><td class="num"><b>{{ c.customers > 0 ? f.eur(c.revenue / c.customers) : '–' }}</b></td><td class="num bz-mut">{{ p.customers > 0 ? f.eur(p.revenue / p.customers) : '–' }}</td></tr>
-        <tr><td>davor dabei, jetzt nicht mehr</td><td class="num"><b>{{ c.lostCustomers }}</b></td><td class="num bz-mut"></td></tr>
+        <tr><td>davor Kunde, im Zeitraum ohne Rechnung</td><td class="num"><b>{{ c.lostCustomers }}</b></td><td class="num bz-mut"></td></tr>
         <tr><td>mit Vorauszahlungsrabatt (heute)</td><td class="num"><b>{{ b.discountCustomers }}</b></td><td class="num bz-mut"></td></tr>
       </table>
     </div>
@@ -191,6 +195,10 @@
   .bz-area small{font-size:12px;color:var(--fr-mut);}
   .bz-track{height:9px;background:var(--fr-blue-l);border-radius:5px;overflow:hidden;} .bz-track div{height:100%;background:var(--fr-blue);border-radius:5px;}
   .bz-scroll{overflow-x:auto;} .bz-t{min-width:520px;} .bz-t td,.bz-t th{white-space:nowrap;}
+  .bz-t.bz-fit{min-width:0;width:100%;} .bz-fit td:first-child{white-space:normal;} .bz-old td{color:var(--fr-mut);}
+  .bz-toggle{display:inline-flex;border:1px solid var(--fr-line);border-radius:9px;overflow:hidden;}
+  .bz-toggle button{font:inherit;font-size:13px;font-weight:600;border:none;background:#fff;color:var(--fr-blue-d);padding:8px 12px;min-height:36px;cursor:pointer;}
+  .bz-toggle button[aria-pressed="true"]{background:var(--fr-blue);color:#fff;}
   .bz-partial td{background:#f8fbfe;} .bz-sum td{font-weight:700;border-top:2px solid var(--fr-line);}
   .bz-split{display:flex;flex-direction:column;gap:6px;} .bz-sl{font-size:13px;font-weight:600;margin-top:4px;}
   .bz-sg{display:grid;grid-template-columns:70px minmax(0,1fr);gap:6px 10px;align-items:center;font-size:12px;color:var(--fr-mut);}
@@ -199,3 +207,16 @@
   .bz-s1{background:var(--fr-blue);color:#fff;display:flex;align-items:center;padding-left:8px;white-space:nowrap;}
   .bz-s2{flex:1;background:var(--fr-amber);color:#3d2600;display:flex;align-items:center;justify-content:flex-end;padding-right:8px;}
 </style>
+<script>
+  /* Jahrestabellen: Kalenderjahre oder je 12 Monate bis zum letzten abgeschlossenen Monat (gemerkt für die Sitzung). */
+  (function () {
+    var box = document.querySelector('.bz'); if (!box) { return; }
+    function show(v) {
+      box.querySelectorAll('tr[data-view]').forEach(function (tr) { tr.hidden = tr.getAttribute('data-view') !== v; });
+      box.querySelectorAll('.bz-toggle button').forEach(function (b) { b.setAttribute('aria-pressed', b.getAttribute('data-view') === v ? 'true' : 'false'); });
+      try { sessionStorage.setItem('fr_bz_view', v); } catch (e) {}
+    }
+    box.querySelectorAll('.bz-toggle button').forEach(function (b) { b.addEventListener('click', function () { show(b.getAttribute('data-view')); }); });
+    try { var v = sessionStorage.getItem('fr_bz_view'); if (v === '12m') { show(v); } } catch (e) {}
+  })();
+</script>

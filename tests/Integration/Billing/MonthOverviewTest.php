@@ -256,6 +256,11 @@ final class MonthOverviewTest extends DatabaseTestCase
         self::assertStringContainsString('+12,5 %', $html, 'gegen 80 € ein Jahr früher');
         self::assertStringContainsString('EAAA', $html);
         self::assertStringContainsString('Schulung und Charter', $html);
+        // Jahrestabellen auch als je 12 Monate bis zum letzten abgeschlossenen Monat
+        $m = ['Jan', 'Feb', 'Mär', 'Apr', 'Mai', 'Jun', 'Jul', 'Aug', 'Sep', 'Okt', 'Nov', 'Dez'];
+        self::assertStringContainsString('Je 12 Monate bis ' . $m[(int) $last->format('n') - 1], $html);
+        $start = $last->modify('-11 months');
+        self::assertStringContainsString($m[(int) $start->format('n') - 1] . ' ' . $start->format('Y') . ' – ' . $m[(int) $last->format('n') - 1] . ' ' . $last->format('Y'), $html);
 
         $plain = $this->createUser($this->em->find(\App\Entity\FresClient::class, $this->cid), 'chef', ['ROLE_PILOT', 'ROLE_ADMIN']);
         $this->loginAs($plain);

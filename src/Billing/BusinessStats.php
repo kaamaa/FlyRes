@@ -159,6 +159,25 @@ final class BusinessStats
         }
         unset($s);
 
+        // Gleitende 12-Monats-Zeiträume, die am letzten abgeschlossenen Monat enden (je ein Jahr zurück), mit Vergleich
+        $rolling = [];
+        $customersByWindow = $this->customersByWindow($cid, $last);
+        for ($k = 0, $end = $last; $end->format('Y') >= $firstYear; $k++, $end = $end->modify('-12 months')) {
+            $start = $end->modify('-11 months');
+            $s = self::sum($rows, $start, $end);
+            if ($s['revenue'] == 0.0 && $s['hours'] == 0.0) {
+                break;
+            }
+            $rolling[$k] = $s + ['label' => self::MONTHS[(int) $start->format('n')] . ' ' . $start->format('Y') . ' – '
+                . self::MONTHS[(int) $end->format('n')] . ' ' . $end->format('Y'), 'partial' => false,
+                'complete' => $start->format('Y') >= $firstYear, 'customers' => $customersByWindow[$k] ?? 0];
+        }
+        foreach ($rolling as $k => &$s) {
+            $p = $rolling[$k + 1] ?? null;
+            $s['change'] = $p && $p['complete'] && $p['revenue'] > 0 ? ($s['revenue'] - $p['revenue']) / $p['revenue'] * 100 : null;
+        }
+        unset($s);
+
         $cur  += $this->customers($cid, $from, $to);
         $prev += $this->customers($cid, $prevFrom, $prevTo);
         // Kunden, die davor eine Rechnung hatten, im Zeitraum aber keine mehr
@@ -168,7 +187,7 @@ final class BusinessStats
         return [
             'from' => $from, 'to' => $to, 'prevFrom' => $prevFrom, 'prevTo' => $prevTo, 'last' => $last,
             'cur' => $cur, 'prev' => $prev,
-            'series' => $series, 'planes' => $planes, 'yearRows' => $yearsOut,
+            'series' => $series, 'planes' => $planes, 'yearRows' => $yearsOut, 'rollingRows' => $rolling,
             'discountCustomers' => (int) $this->em->getConnection()->fetchOne(
                 'SELECT COUNT(*) FROM fres_account_billing WHERE clientid = ? AND discount_pct > 0', [$cid]),
         ];
@@ -296,7 +315,22 @@ final class BusinessStats
     }
 
     /**
-     * Geld heute (nicht zwischengespeichert): offene Forderungen nach Fälligkeit (aus den offenen Posten) und Guthaben
+     * Kunden mit Rechnung je gleitendem 12-Monats-Zeitraum (0 = die 12 Monate bis $last, 1 = die 12 davor, …).
+     * @return array<int, int>
+     */
+    private function customersByWindow(int $cid, \DateTimeImmutable $last): array
+    {
+        return array_map('intval', $this->em->getConnection()->fetchAllKeyValue(
+            "SELECT FLOOR(PERIOD_DIFF(?, EXTRACT(YEAR_MONTH FROM COALESCE(l.service_date, i.invoice_date))) / 12) AS w, COUNT(DISTINCT i.account_id)
+               FROM fres_invoice_line l JOIN fres_invoice i ON i.id = l.invoice_id
+              WHERE i.clientid = ? AND i.status = ? AND i.mode = 'echt' AND i.doc_type IN ('" . implode("','", self::PLUS) . "')
+                AND COALESCE(l.service_date, i.invoice_date) >= '2000-01-01' AND COALESCE(l.service_date, i.invoice_date) < ?
+              GROUP BY w",
+            [(int) $last->format('Ym'), $cid, Invoice::STATUS_CLOSED, $last->modify('+1 month')->format('Y-m-d')]));
+    }
+
+    /**
+     * Geld heute (10 Minuten zwischengespeichert): offene Forderungen nach Fälligkeit (aus den offenen Posten) und Guthaben
      * der Kunden (Konten im Plus).
      * @return array<string, mixed>
      */
