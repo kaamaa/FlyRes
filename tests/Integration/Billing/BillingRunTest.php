@@ -564,14 +564,15 @@ final class BillingRunTest extends DatabaseTestCase
         self::assertStringContainsString('normal 142,80 €/h', $this->content());
         self::assertStringContainsString('Pilot Test', $this->content());
         // Auswahl „Kunden mit Sonderpreis“ bietet nur Kunden mit Sonderpreis an (mit Flugzeug)
-        preg_match('~Kunden mit Sonderpreis.*?</select>~s', $this->content(), $sel);
+        preg_match('~Sonderpreise von.*?</select>~s', $this->content(), $sel);
         self::assertStringContainsString('kunde=' . $this->pilot->getId(), $sel[0]);
         self::assertStringContainsString($this->plane->getKennung(), $sel[0]);
         self::assertSame(1, substr_count($sel[0], 'kunde='), 'nur der eine Kunde mit Sonderpreis');
-        // Filter: nur Zeilen dieses Kunden bzw. für alle
+        // Filter: nur die Sonderpreise dieses Kunden, nicht der Normalpreis
         $this->get('/web/abrechnung/stammdaten/flugzeuge?kunde=' . $this->pilot->getId());
-        self::assertStringContainsString('Preise für', $this->content());
+        self::assertStringContainsString('Sonderpreise von', $this->content());
         self::assertStringContainsString('59,50', $this->content());
+        self::assertStringNotContainsString('142,80</td>', $this->content(), 'Normalpreis-Zeile ausgeblendet');
 
         // Schulungsflug A (50 Min.): Flugzeug 50 × 0,83333 = 41,67 − 10 % Rabatt; Lehrer 25,00 − 10 %
         $this->post('/web/abrechnung/lauf/anlegen', ['stichtag' => '2026-11-30', 'konten' => [$this->pilot->getId()]]);

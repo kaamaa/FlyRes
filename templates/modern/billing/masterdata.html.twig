@@ -268,33 +268,44 @@
   {% elseif tab == 'flugzeuge' %}
     {% set kinds = {charter: 'Charter', school: 'Schule'} %}
     {% set kq = kunde ? kunde.id : null %}
+    {% set gq = gruppe ? gruppe.id : null %}
+    {# Auswahl eines Kunden oder einer Gruppe: nur Sonderregeln zeigen, keine Normalpreise #}
+    {% set focus = kunde or gruppe %}
+    {% set fgid = gruppe ? gruppe.id : (kunde and kunde.group ? kunde.group.id : null) %}
     {% set sicht = app.request.query.get('sicht') == 'gruppen' ? 'gruppen' : null %}
     {% set av = showAll ? 'alle' : null %}
     <div class="fr-phead">
       <label class="fr-fl">Ordnen nach
         <select onchange="location.href=this.value">
-          <option value="{{ path('modern_billing', {tab: tab, anzeige: av, kunde: kq}) }}" {{ sicht ? '' : 'selected' }}>Flugzeugen</option>
-          <option value="{{ path('modern_billing', {tab: tab, anzeige: av, kunde: kq, sicht: 'gruppen'}) }}" {{ sicht ? 'selected' : '' }}>Für wen (Alle, Gruppen, Kunden)</option>
+          <option value="{{ path('modern_billing', {tab: tab, anzeige: av, kunde: kq, gruppe: gq}) }}" {{ sicht ? '' : 'selected' }}>Flugzeugen</option>
+          <option value="{{ path('modern_billing', {tab: tab, anzeige: av, kunde: kq, gruppe: gq, sicht: 'gruppen'}) }}" {{ sicht ? 'selected' : '' }}>Für wen (Alle, Gruppen, Kunden)</option>
         </select>
       </label>
       <label class="fr-fl">Anzeigen
         <select onchange="location.href=this.value">
-          <option value="{{ path('modern_billing', {tab: tab, kunde: kq, sicht: sicht}) }}" {{ showAll ? '' : 'selected' }}>Aktuelle und künftige Preise</option>
-          <option value="{{ path('modern_billing', {tab: tab, anzeige: 'alle', kunde: kq, sicht: sicht}) }}" {{ showAll ? 'selected' : '' }}>Alle Preise (mit Verlauf)</option>
+          <option value="{{ path('modern_billing', {tab: tab, kunde: kq, gruppe: gq, sicht: sicht}) }}" {{ showAll ? '' : 'selected' }}>Aktuelle und künftige Preise</option>
+          <option value="{{ path('modern_billing', {tab: tab, anzeige: 'alle', kunde: kq, gruppe: gq, sicht: sicht}) }}" {{ showAll ? 'selected' : '' }}>Alle Preise (mit Verlauf)</option>
         </select>
       </label>
-      <label class="fr-fl">Kunden mit Sonderpreis
-        {# nur Kunden, die bei einem Flugzeug einen Sonderpreis haben #}
+      <label class="fr-fl">Sonderpreise von
+        {# nur Preisgruppen und Kunden, die bei einem Flugzeug einen eigenen Preis haben #}
         <select onchange="location.href=this.value" style="min-width:240px;">
-          <option value="{{ path('modern_billing', {tab: tab, anzeige: av, sicht: sicht}) }}">{{ spFilterCustomers ? '– alle Preise –' : '– keine Sonderpreise –' }}</option>
+          <option value="{{ path('modern_billing', {tab: tab, anzeige: av, sicht: sicht}) }}">– alle Preise –</option>
+          {% if spFilterGroups %}<optgroup label="Preisgruppen">
+            {% for g in spFilterGroups %}
+              <option value="{{ path('modern_billing', {tab: tab, anzeige: av, sicht: sicht, gruppe: g.id}) }}" {{ gruppe and gruppe.id == g.id ? 'selected' : '' }}>Gruppe {{ g.name }} ({{ g.size }} Personen) · {{ g.planes|join(', ') }}</option>
+            {% endfor %}
+          </optgroup>{% endif %}
+          {% if spFilterCustomers %}<optgroup label="Kunden mit Sonderpreis">
           {% for c in spFilterCustomers %}
             <option value="{{ path('modern_billing', {tab: tab, anzeige: av, sicht: sicht, kunde: c.id}) }}" {{ kunde and kunde.id == c.id ? 'selected' : '' }}>{{ c.label }}{% if c.planes %} · {{ c.planes|join(', ') }}{% endif %}</option>
           {% endfor %}
+          </optgroup>{% endif %}
           {% if kunde and kunde.id not in spFilterCustomers|map(c => c.id) %}<option selected>{{ kunde.label }} (ohne Sonderpreis)</option>{% endif %}
         </select>
       </label>
       <datalist id="ac_kundenliste">{% for c in spCustomers %}<option value="{{ c.label }}" data-id="{{ c.id }}"></option>{% endfor %}</datalist>
-      {% if kunde %}<a class="fr-btn" href="{{ path('modern_billing', {tab: tab, anzeige: av, sicht: sicht}) }}">× alle Preise zeigen</a>{% endif %}
+      {% if focus %}<a class="fr-btn" href="{{ path('modern_billing', {tab: tab, anzeige: av, sicht: sicht}) }}">× alle Preise zeigen</a>{% endif %}
     </div>
     <div class="fr-pactions">
       {% if neu %}
@@ -306,9 +317,12 @@
     </div>
     <div class="fr-pbody">
       {% include 'modern/billing/_messages.html.twig' %}
-      {% if kunde %}
-        <div class="fr-msg" style="margin:0 0 14px;"><b>Preise für {{ kunde.label }}</b>{% if kunde.group %} · Preisgruppe <b>{{ kunde.group.name }}</b>{% endif %}.
-          Gezeigt wird nur, was für diesen Kunden gilt. Es gilt immer die genaueste Zeile: <b>Kunde</b> vor <b>Gruppe</b> vor <b>Alle</b>.</div>
+      {% if gruppe %}
+        <div class="fr-msg" style="margin:0 0 14px;"><b>Preise der Gruppe {{ gruppe.name }}</b>{% if groupSizes[gruppe.id] is defined %} ({{ groupSizes[gruppe.id] }} Personen){% endif %}.
+          Gezeigt werden nur die Gruppenpreise. Bei Flugzeugen ohne Gruppenpreis zahlt die Gruppe den Normalpreis; hat jemand aus der Gruppe einen eigenen Sonderpreis, gilt dieser.</div>
+      {% elseif kunde %}
+        <div class="fr-msg" style="margin:0 0 14px;"><b>Sonderpreise von {{ kunde.label }}</b>{% if kunde.group %} · Preisgruppe <b>{{ kunde.group.name }}</b>{% endif %}.
+          Gezeigt werden nur seine Sonderregeln – bei allen anderen Flugzeugen gilt der Normalpreis. Es gilt immer die genaueste Zeile: <b>Kunde</b> vor <b>Gruppe</b> vor <b>Alle</b>.</div>
       {% else %}
         <p class="fr-hint" style="margin:0 0 12px;">Hier stehen <b>alle</b> Flugzeugpreise: für alle, für eine Preisgruppe und Sonderpreise einzelner Kunden.
           Es gilt immer die genaueste Zeile: Kunde vor Gruppe vor Alle.
@@ -384,7 +398,7 @@
         {% set targets = [{key: 0, title: 'Alle (Normalpreis)', hint: 'gilt für jeden, der keinen Gruppen- oder Sonderpreis hat'}] %}
         {% for g in groups|filter(g => g.active) %}{% set targets = targets|merge([{key: g.id, title: 'Gruppe ' ~ g.name, hint: (groupSizes[g.id] ?? 0) ~ ' Personen' ~ (g.name == 'Fluglehrer' ? ' – alle, die als Fluglehrer markiert sind' : '')}]) %}{% endfor %}
         {% for t in targets %}
-          {% if not kunde or t.key == 0 or (kunde.group and kunde.group.id == t.key) %}
+          {% if not focus or (t.key != 0 and t.key == fgid) %}
           <div class="fr-acsec"><h3>{{ t.title }} <span class="fr-acard-sub">{{ t.hint }}</span></h3></div>
           {% set list = rateRows|filter(x => (x.row.entry.priceGroup ? x.row.entry.priceGroup.id : 0) == t.key and (showAll or x.row.status not in ['abgeloest', 'beendet'])) %}
           <table class="fr-dtable">
@@ -410,6 +424,7 @@
           </table>
           {% endif %}
         {% endfor %}
+        {% if not gruppe %}
         <div class="fr-acsec"><h3>Einzelne Kunden (Sonderpreise) <span class="fr-acard-sub">ersetzen den Flugzeugpreis für Schule und Charter</span></h3></div>
         {% set spList = specialRows|filter(r => not kunde or kunde.id in r.customers|map(c => c.id)) %}
         <table class="fr-dtable">
@@ -435,9 +450,15 @@
           {% endfor %}
           {% if not spList %}<tr><td colspan="8" class="fr-hint">Keine Sonderpreise{{ kunde ? ' für diesen Kunden' : '' }}.</td></tr>{% endif %}
         </table>
+        {% endif %}
       {% else %}
+      {% if focus and not (specialRows|filter(r => kunde and kunde.id in r.customers|map(c => c.id) and (showAll or not r.ended))) and not (fgid and rateRows|filter(x => x.row.entry.priceGroup and x.row.entry.priceGroup.id == fgid and (showAll or x.row.status not in ['abgeloest', 'beendet']))) %}
+        <div class="fr-empty">{{ gruppe ? 'Diese Gruppe hat keine eigenen Flugzeugpreise' : 'Dieser Kunde hat keine Sonderpreise' }} – es gilt der Normalpreis.</div>
+      {% endif %}
       {% for a in aircraft %}
-        {% set specialsHere = (specialsByPlane[a.id] ?? [])|filter(r => not kunde or kunde.id in r.customers|map(c => c.id)) %}
+        {% set specialsHere = gruppe ? [] : (specialsByPlane[a.id] ?? [])|filter(r => not kunde or kunde.id in r.customers|map(c => c.id)) %}
+        {% set groupHere = focus and fgid ? rateRows|filter(x => x.aircraftId == a.id and x.row.entry.priceGroup and x.row.entry.priceGroup.id == fgid and (showAll or x.row.status not in ['abgeloest', 'beendet'])) : [] %}
+        {% if not focus or specialsHere or groupHere %}
         <div class="fr-acsec">
           <h3>{{ a.kennung }} <span class="fr-acard-sub">{{ a.aircraft }}</span></h3>
           <form method="post" action="{{ path('modern_billing_aircraftdata_save', {id: a.id}) }}">
@@ -453,7 +474,7 @@
             {% for key, rows in groupsOfPlane %}
               {% for row in rows %}
                 {% set r = row.entry %}
-                {% set forCustomer = not kunde or not r.priceGroup or (kunde.group and kunde.group.id == r.priceGroup.id) %}
+                {% set forCustomer = not focus or (r.priceGroup and r.priceGroup.id == fgid) %}
                 {% if forCustomer and (showAll or row.status not in ['abgeloest', 'beendet']) and (not r.priceGroup or r.priceGroup.active) %}
                   <tr class="{{ row.status in ['abgeloest', 'beendet'] ? 'old' : '' }}">
                     <td>{% if r.priceGroup %}Gruppe <b>{{ r.priceGroup.name }}</b>{% if groupSizes[r.priceGroup.id] is defined %} <span class="fr-hint">({{ groupSizes[r.priceGroup.id] }})</span>{% endif %}{% else %}Alle{% endif %}</td>
@@ -518,7 +539,8 @@
             {% endfor %}
           </table>
         {% else %}
-          <div class="fr-empty" style="padding:14px;">{{ kunde ? 'Für diesen Kunden gilt hier kein Preis.' : 'Noch kein Preis.' }} <a href="{{ path('modern_billing', {tab: tab, neu: 1, flugzeug: a.id}) }}">Preis anlegen</a></div>
+          <div class="fr-empty" style="padding:14px;">Noch kein Preis. <a href="{{ path('modern_billing', {tab: tab, neu: 1, flugzeug: a.id}) }}">Preis anlegen</a></div>
+        {% endif %}
         {% endif %}
       {% else %}
         <div class="fr-empty">Keine aktiven Flugzeuge.</div>

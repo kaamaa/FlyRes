@@ -182,6 +182,14 @@ final class BillingMasterDataPagesTest extends DatabaseTestCase
         self::assertStringContainsString('Einzelne Kunden (Sonderpreise)', $html);
         self::assertStringContainsString('145,00', $html);
         self::assertStringContainsString('95,00', $html);
+
+        // Auswahl bietet die Gruppe an; gewählt → nur Gruppenpreise, kein Normalpreis
+        self::assertStringContainsString('gruppe=' . $g->getId(), $html);
+        $this->get('/web/abrechnung/stammdaten/flugzeuge?anzeige=alle&gruppe=' . $g->getId());
+        $html = $this->content();
+        self::assertStringContainsString('Preise der Gruppe Fluglehrer', $html);
+        self::assertStringContainsString('95,00', $html);
+        self::assertStringNotContainsString('145,00', $html);
     }
 
     /** Flugzeug, Preisgruppe und Löschen eines anderen Mandanten sind nicht erreichbar. */

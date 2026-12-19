@@ -736,7 +736,7 @@ final class BillingMasterDataController extends AbstractController
                 foreach ($aircraft as $a) {
                     foreach ($vars['rates'][$a->getId()] as $rows) {
                         foreach ($rows as $row) {
-                            $vars['rateRows'][] = ['kennung' => $a->getKennung(), 'row' => $row];
+                            $vars['rateRows'][] = ['kennung' => $a->getKennung(), 'aircraftId' => $a->getId(), 'row' => $row];
                         }
                     }
                     foreach ($vars['specialsByPlane'][$a->getId()] ?? [] as $sp) {
@@ -756,7 +756,20 @@ final class BillingMasterDataController extends AbstractController
                 $vars['spFilterCustomers'] = array_map(static fn ($c) => ['planes' => array_values($c['planes'])] + $c, $spFilter);
                 $vars['fuer']        = (string) ($query['fuer'] ?? ($post['fuer'] ?? 'alle'));
                 $vars['groupSizes']  = $this->data->priceGroupSizes($cid);
-                // Filter „Kunde“: nur Zeilen, die für ihn gelten (Alle, seine Preisgruppe, seine Sonderpreise)
+                // Auswahl: Preisgruppen mit eigenen Flugzeugpreisen (z. B. Fluglehrer), mit Flugzeugen
+                $grpFilter = [];
+                foreach ($vars['rateRows'] as $x) {
+                    $g = $x['row']['entry']->getPriceGroup();
+                    if ($g && $g->isActive() && ($vars['showAll'] || !in_array($x['row']['status'], ['abgeloest', 'beendet'], true))) {
+                        $grpFilter[$g->getId()] ??= ['id' => $g->getId(), 'name' => $g->getName(), 'size' => $vars['groupSizes'][$g->getId()] ?? 0, 'planes' => []];
+                        $grpFilter[$g->getId()]['planes'][$x['kennung']] = $x['kennung'];
+                    }
+                }
+                $vars['spFilterGroups'] = array_values(array_map(static fn ($g) => ['planes' => array_values($g['planes'])] + $g, $grpFilter));
+                // Filter „Gruppe“: nur die Preise dieser Preisgruppe
+                $gid = (int) ($query['gruppe'] ?? 0);
+                $vars['gruppe'] = $gid ? (array_values(array_filter($groups, static fn ($g) => $g->getId() === $gid))[0] ?? null) : null;
+                // Filter „Kunde“: nur seine Sonderregeln (seine Preisgruppe, seine Sonderpreise), nicht der Normalpreis
                 $kunde = (int) ($query['kunde'] ?? 0);
                 $vars['kunde'] = $kunde ? ['id' => $kunde, 'label' => array_column($vars['spCustomers'], 'label', 'id')[$kunde] ?? ('Kunde ' . $kunde),
                     'group' => $this->data->effectivePriceGroup($cid, $kunde)] : null;
