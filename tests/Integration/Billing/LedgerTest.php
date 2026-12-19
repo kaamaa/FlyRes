@@ -204,6 +204,44 @@ final class LedgerTest extends DatabaseTestCase
     }
 
     /**
+     * Zahlungseingang: Suche per Rechnungsnummer oder Name wählt das Konto, Zahlung wird gebucht wie auf dem Konto,
+     * danach zurück zur leeren Suche (Datum/Art bleiben); „Heute erfasst" mit Summe; Fehler kommen mit den Eingaben zurück.
+     */
+    public function testPaymentsPage(): void
+    {
+        $conn = $this->em->getConnection();
+        $this->import(true);
+        $conn->executeStatement("UPDATE fres_client_billing SET invoice_mode = 'echt' WHERE clientid = ?", [$this->tenant->getId()]);
+        $acc = (string) $this->pilot->getId();
+
+        self::assertSame(200, $this->get('/web/abrechnung/zahlungseingang'));
+        self::assertStringContainsString('Heute wurde noch keine Zahlung erfasst', $this->content());
+        self::assertSelectorTextContains('a.fr-nav.on', 'Zahlungseingang');
+
+        $this->get('/web/abrechnung/zahlungseingang?q=260001');
+        self::assertStringContainsString('name="konto" value="' . $acc . '"', $this->content(), 'Rechnungsnummer findet den Kunden');
+        self::assertStringContainsString('name="rechnung" value="260001"', $this->content());
+        $this->get('/web/abrechnung/zahlungseingang?q=flieger');
+        self::assertStringContainsString('name="konto" value="' . $acc . '"', $this->content(), 'ein Treffer: Kunde gleich gewählt');
+        $this->get('/web/abrechnung/zahlungseingang?q=gibtsnicht');
+        self::assertStringContainsString('gibt es keine abgeschlossene Rechnung und keinen Kunden', $this->content());
+
+        // Fehler: zurück mit Konto und Eingaben
+        $this->post('/web/abrechnung/zahlungseingang', ['konto' => $acc, 'name' => 'Flieger, Paula', 'betrag' => 'x', 'datum' => '2026-12-01', 'art' => 'bar']);
+        self::assertStringContainsString('konto=' . $acc, (string) $this->client->getResponse()->headers->get('Location'));
+
+        $this->post('/web/abrechnung/zahlungseingang', ['konto' => $acc, 'name' => 'Flieger, Paula', 'betrag' => '25,50', 'datum' => '2026-12-01', 'art' => 'lastschrift', 'rechnung' => '260001']);
+        $loc = (string) $this->client->getResponse()->headers->get('Location');
+        self::assertStringNotContainsString('konto=', $loc, 'nach dem Speichern zurück zur leeren Suche');
+        self::assertStringContainsString('art=lastschrift', $loc);
+        $this->client->followRedirect();
+        self::assertStringContainsString('Zahlung über 25,50 € für Flieger, Paula erfasst', $this->content());
+        self::assertStringContainsString('Heute erfasst (1)', $this->content());
+        self::assertStringContainsString('25,50 €', $this->content());
+        self::assertSame(['25.50', 'echt', 'R260001'], array_values($conn->fetchAssociative("SELECT amount, mode, reference FROM fres_ledger_entry WHERE source = 'flyres'")));
+    }
+
+    /**
      * Offene Posten: älteste Rechnung zuerst ausgeglichen, Zahlung mit Rechnungsnummer zuerst dorthin; Rest bis 5 €
      * ausbuchen (mit Grund), darüber nicht; Guthaben auszahlen höchstens bis zum Guthaben; Liste, CSV, Status am Beleg.
      */

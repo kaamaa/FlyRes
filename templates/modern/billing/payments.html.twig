@@ -1,0 +1,123 @@
+{# Abrechnung → Geld → Zahlungseingang: Kontoauszug Zeile für Zeile abarbeiten (Suche → Betrag → speichern → nächste Zeile), heute Erfasstes mit Summe. Nur Recht BILLING. #}
+{% extends 'modern/layout.html.twig' %}
+{% import 'modern/_pagehead.html.twig' as ph %}
+{% import 'modern/_icons.html.twig' as icon %}
+
+{% block title %}Zahlungseingang – FlyRes{% endblock %}
+{% block pagehead %}{% endblock %}
+
+{% block content %}
+  {{ ph.tabs([{label: 'Zahlungseingang', icon: 'euro', active: true, href: path('modern_payments')}]) }}
+
+  <style>
+    .pe-mut{color:var(--fr-mut);font-size:12.5px;}
+    .pe-box{border:1px solid var(--fr-line);border-radius:10px;padding:14px 16px;margin:0 0 16px;background:#fff;}
+    .pe-box h3{margin:0 0 8px;font-size:15px;}
+    .pe-pay{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:10px 16px;align-items:end;}
+    .pe-pay label{display:block;font-size:12.5px;font-weight:600;color:var(--fr-mut);margin-bottom:3px;}
+    .pe-pay input,.pe-pay select{width:100%;}
+    .pe-table td,.pe-table th{white-space:nowrap;}
+    .pe-table .num{text-align:right;font-variant-numeric:tabular-nums;}
+    .pe-pick{border:0;background:none;color:var(--fr-blue,#155189);font:inherit;font-weight:700;cursor:pointer;padding:0;}
+    .pe-sum td{font-weight:700;border-top:2px solid var(--fr-line);}
+  </style>
+
+  <div class="fr-panel">
+    <form class="fr-phead" method="get" action="{{ path('modern_payments') }}">
+      <label class="fr-fl" style="flex:1;min-width:260px;">Wer hat gezahlt? <small>Rechnungsnummer, Name oder Kundennummer aus dem Verwendungszweck</small>
+        <input type="search" name="q" value="{{ q }}" placeholder="z. B. 260123 oder Müller" autocomplete="off" {{ konto ? '' : 'autofocus' }}>
+      </label>
+      {% if prefill.datum %}<input type="hidden" name="datum" value="{{ prefill.datum }}">{% endif %}
+      {% if prefill.art %}<input type="hidden" name="art" value="{{ prefill.art }}">{% endif %}
+      <button class="fr-btn" type="submit">{{ icon.ic('search') }} Suchen</button>
+    </form>
+
+    <div class="fr-pbody">
+      {% include 'modern/billing/_messages.html.twig' with {errors: []} %}
+      {% if probe %}<div class="fr-msg" style="margin:0 0 14px;"><b>Probebetrieb:</b> Zahlungen werden angezeigt, zählen aber noch nicht zum echten Kontostand.</div>{% endif %}
+
+      {% if q and not konto %}
+        {% if hits %}
+          <div class="pe-box"><h3>{{ hits|length }} Treffer – wähle den Kunden</h3>
+            <table class="fr-dtable pe-table">
+              <thead><tr><th>Kunde</th><th>Kundennr.</th><th class="num">Kontostand</th></tr></thead>
+              <tbody>
+              {% for h in hits|slice(0, 30) %}
+                <tr><td><a href="{{ path('modern_payments', {konto: h.key, datum: prefill.datum ?: null, art: prefill.art ?: null}) }}"><b>{{ h.name }}</b></a></td>
+                  <td>{{ h.number ?? '–' }}</td>
+                  <td class="num">{{ h.balance|number_format(2, ',', '.') }} €{% if h.balance < -0.005 %} <span class="pe-mut">offen</span>{% elseif h.balance > 0.005 %} <span class="pe-mut">Guthaben</span>{% endif %}</td></tr>
+              {% endfor %}
+              </tbody>
+            </table>
+            {% if hits|length > 30 %}<p class="pe-mut">… und {{ hits|length - 30 }} weitere – such genauer.</p>{% endif %}
+          </div>
+        {% else %}
+          <div class="fr-msg err" style="margin:0 0 14px;">Zu „{{ q }}“ gibt es keine abgeschlossene Rechnung und keinen Kunden. Prüf die Schreibweise oder such nach dem Namen.</div>
+        {% endif %}
+      {% endif %}
+
+      {% if konto %}
+        <div class="pe-box">
+          <h3>{{ icon.ic('euro') }} {{ account ? account.name : 'Konto ' ~ konto }}{% if account and account.number %} <span class="pe-mut">Kundennr. {{ account.number }}</span>{% endif %}
+            {% if account %}<span class="pe-mut"> · Kontostand {{ account.balance|number_format(2, ',', '.') }} €</span>{% endif %}
+            <a class="pe-mut" style="margin-left:8px;" href="{{ path('modern_ledger_show', {konto: konto}) }}">Konto öffnen</a></h3>
+          {% if items %}
+            <table class="fr-dtable pe-table" style="margin-bottom:12px;">
+              <thead><tr><th>offener Posten <span class="pe-mut">– anklicken übernimmt Rechnung und Rest</span></th><th>Datum</th><th class="num">Betrag</th><th class="num">offen</th></tr></thead>
+              <tbody>
+              {% for i in items %}
+                <tr><td>{% if i.invNumber %}<button type="button" class="pe-pick" data-r="{{ i.invNumber }}" data-b="{{ i.rest|number_format(2, ',', '') }}">Rechnung {{ i.invNumber }}</button>{% else %}<button type="button" class="pe-pick" data-r="" data-b="{{ i.rest|number_format(2, ',', '') }}">{{ i.text ?? i.kind }}</button>{% endif %}</td>
+                  <td>{{ i.date|date('d.m.Y') }}</td><td class="num">{{ i.amount|number_format(2, ',', '.') }} €</td><td class="num"><b>{{ i.rest|number_format(2, ',', '.') }} €</b></td></tr>
+              {% endfor %}
+              </tbody>
+            </table>
+          {% else %}
+            <p class="pe-mut">Keine offenen Posten – eine Zahlung wird Guthaben.</p>
+          {% endif %}
+          <form id="pe-pay" class="pe-pay" method="post" action="{{ path('modern_payments_save') }}">
+            <input type="hidden" name="konto" value="{{ konto }}"><input type="hidden" name="name" value="{{ account ? account.name : '' }}">
+            <div><label for="pe-b">Betrag in €</label><input id="pe-b" type="text" name="betrag" value="{{ prefill.betrag }}" inputmode="decimal" placeholder="0,00" required autofocus></div>
+            <div><label for="pe-d">Datum der Gutschrift</label><input id="pe-d" type="date" name="datum" value="{{ prefill.datum ?: today }}" max="{{ today }}" required></div>
+            <div><label for="pe-a">Zahlungsart</label><select id="pe-a" name="art">{% for k, l in methods %}<option value="{{ k }}" {{ (prefill.art ?: 'ueberweisung') == k ? 'selected' : '' }}>{{ l }}</option>{% endfor %}</select></div>
+            <div><label for="pe-r">Rechnungsnummer <small>falls im Verwendungszweck</small></label><input id="pe-r" type="text" name="rechnung" value="{{ prefill.rechnung }}" maxlength="20"></div>
+            <div style="display:flex;gap:8px;"><button class="fr-btn" type="submit">{{ icon.ic('check') }} Zahlung speichern</button>
+              <a class="fr-btn" href="{{ path('modern_payments', {datum: prefill.datum ?: null, art: prefill.art ?: null}) }}">Abbrechen</a></div>
+          </form>
+          <p class="pe-mut" style="margin:8px 0 0;">FlyRes verteilt die Zahlung selbst: zuerst auf die genannte Rechnung, dann auf die älteste offene. Was übrig bleibt, wird Guthaben.</p>
+        </div>
+      {% elseif not q %}
+        <p class="pe-mut" style="margin:0 0 16px;">Nimm den Kontoauszug und arbeite ihn von oben nach unten ab: Rechnungsnummer oder Name eingeben, Enter, Betrag prüfen, Enter – und weiter mit der nächsten Zeile.
+          Datum und Zahlungsart bleiben von der letzten Zahlung stehen.</p>
+      {% endif %}
+
+      <h3 style="margin:18px 0 8px;font-size:15px;">Heute erfasst ({{ todayList|length }})</h3>
+      {% if todayList %}
+        <table class="fr-dtable pe-table">
+          <thead><tr><th>Erfasst</th><th>Kunde</th><th>Gutschrift am</th><th>Art</th><th>Rechnung</th><th class="num">Betrag</th><th>von</th></tr></thead>
+          <tbody>
+          {% for t in todayList %}
+            <tr><td>{{ t.created_at|date('H:i') }}</td>
+              <td><a href="{{ path('modern_ledger_show', {konto: t.key}) }}">{{ t.name }}</a>{% if t.mode == 'probe' %} <span class="pe-mut">(Probe)</span>{% endif %}</td>
+              <td>{{ t.entry_date|date('d.m.Y') }}</td><td>{{ methods[t.method]|default(t.method) }}</td>
+              <td>{{ t.reference ? t.reference|trim('R', 'left') : '–' }}</td>
+              <td class="num">{{ t.amount|number_format(2, ',', '.') }} €</td><td class="pe-mut">{{ t.created_by|split(':')|last }}</td></tr>
+          {% endfor %}
+          <tr class="pe-sum"><td colspan="5">Summe – mit dem Kontoauszug vergleichen</td><td class="num">{{ todayList|reduce((s, t) => s + t.amount, 0)|number_format(2, ',', '.') }} €</td><td></td></tr>
+          </tbody>
+        </table>
+        <p class="pe-mut">Eine falsch erfasste Zahlung stornierst du im Konto des Kunden (Name anklicken).</p>
+      {% else %}
+        <p class="pe-mut">Heute wurde noch keine Zahlung erfasst.</p>
+      {% endif %}
+    </div>
+  </div>
+  <script>
+    /* Offenen Posten anklicken: Rechnungsnummer und Rest ins Formular übernehmen. */
+    document.querySelectorAll('.pe-pick').forEach(function (b) {
+      b.addEventListener('click', function () {
+        document.getElementById('pe-r').value = b.dataset.r;
+        var f = document.getElementById('pe-b'); f.value = b.dataset.b; f.focus(); f.select();
+      });
+    });
+  </script>
+{% endblock %}

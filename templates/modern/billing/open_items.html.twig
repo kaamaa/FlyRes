@@ -50,7 +50,7 @@
               <td class="num">{{ r.paid > 0 ? r.paid|number_format(2, ',', '.') : '–' }}</td>
               <td class="num"><b>{{ r.rest|number_format(2, ',', '.') }}</b></td>
               <td><span class="op-pill {{ r.status }}">{{ statusNames[r.status] }}</span></td>
-              <td class="act"><a class="fr-iconbtn" href="{{ path('modern_ledger_show', {konto: r.key, betrag: r.rest|number_format(2, ',', ''), rechnung: r.invNumber ?? ''}) }}" title="Zahlung erfassen">{{ icon.ic('euro') }}</a></td>
+              <td class="act"><a class="fr-iconbtn" href="{{ path('modern_ledger_show', {konto: r.key, betrag: r.rest|number_format(2, ',', ''), rechnung: r.invNumber ?? ''}) }}" title="Zahlung erfassen">{{ icon.ic('euro') }} Zahlung</a></td>
             </tr>
           {% endfor %}
           </tbody>

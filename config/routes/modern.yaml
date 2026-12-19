@@ -512,6 +512,16 @@ modern_flights:
     methods: GET
 
 # Abrechnung → Rechnungen (Belegarchiv, zunächst nur System-Admins / Recht BILLING)
+modern_payments:
+    path: /web/abrechnung/zahlungseingang
+    controller: App\Controller\BillingPaymentsController::index
+    methods: GET
+
+modern_payments_save:
+    path: /web/abrechnung/zahlungseingang
+    controller: App\Controller\BillingPaymentsController::save
+    methods: POST
+
 modern_ledger:
     path: /web/abrechnung/konten
     controller: App\Controller\BillingLedgerController::index
