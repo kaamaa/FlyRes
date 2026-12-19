@@ -953,7 +953,7 @@ final class BillingRunTest extends DatabaseTestCase
         $id = (int) $conn->fetchOne("SELECT id FROM fres_invoice WHERE source = 'flyres'");
         $old = (int) $conn->fetchOne("SELECT id FROM fres_invoice WHERE number = '260001'");
         $this->get('/web/abrechnung/rechnungen/' . $old);
-        $this->get('/web/abrechnung/rechnungen/' . $id);
+        $this->get('/web/abrechnung/rechnungen/' . $id . '?von=liste');   // Entwurf eines Laufs öffnet sonst in der Monatsabrechnung
         self::assertStringContainsString('<a class="fr-tablink" href="/web/abrechnung/rechnungen/' . $id . '"', $this->content());
         self::assertStringContainsString('<a class="fr-tablink" href="/web/abrechnung/rechnungen/' . $old . '"', $this->content());
         self::assertStringContainsString('Entwurf', $this->content());

@@ -184,10 +184,18 @@ final class BillingInvoiceController extends AbstractController
         if ($inv['doc_type'] === \App\Billing\DeliveryNotes::TYPE && $inv['source'] === Invoice::SOURCE_FLYRES) {
             return $this->redirectToRoute('modern_invoice_delivery_show', ['id' => $id]);   // eigene Lieferschein-Seite
         }
-        // Menüpunkt: alter Lieferschein → Lieferscheine, Entwurf eines Abrechnungslaufs → Monatsabrechnung
+        // Menüpunkt: alter Lieferschein → Lieferscheine; aus der Monatsabrechnung geöffnet (?von=monat, gilt weiter, bis
+        // der Beleg aus der Rechnungsliste geöffnet wird) oder Entwurf eines Abrechnungslaufs → Monatsabrechnung
+        $ctxKey = 'rechnung.kontext.' . $inv['id'];
+        $von    = (string) $request->query->get('von');
+        if ($von === 'monat' || $von === 'liste') {
+            $request->getSession()->set($ctxKey, $von);
+        }
+        $inMonth = $inv['doc_type'] !== \App\Billing\DeliveryNotes::TYPE
+            && ($request->getSession()->get($ctxKey) ?? (($inv['run_id'] && $inv['status'] === Invoice::STATUS_DRAFT) ? 'monat' : 'liste')) === 'monat';
         if ($inv['doc_type'] === \App\Billing\DeliveryNotes::TYPE) {
             $request->attributes->set('_nav', 'lieferscheine');
-        } elseif ($inv['run_id'] && $inv['status'] === Invoice::STATUS_DRAFT) {
+        } elseif ($inMonth) {
             $request->attributes->set('_nav', 'monat');
         }
         $lines = $this->conn->fetchAllAssociative(
@@ -246,9 +254,12 @@ final class BillingInvoiceController extends AbstractController
         ] : null;
 
         $name = trim((string) ($account ? ($account['lastname'] ?: $account['firstname']) : $inv['name1']));
-        $this->tabs->touch('rechnungen', (string) $inv['id'],
-            ($inv['status'] === Invoice::STATUS_DRAFT ? 'Entwurf' : $inv['number']) . ($name !== '' ? ' · ' . mb_strimwidth($name, 0, 20, '…') : ''),
-            $this->generateUrl('modern_invoice_show', ['id' => $inv['id']]));
+        $tabLabel = ($inv['status'] === Invoice::STATUS_DRAFT ? 'Entwurf' : $inv['number']) . ($name !== '' ? ' · ' . mb_strimwidth($name, 0, 20, '…') : '');
+        if ($inMonth) {   // Reiter neben den Schritten der Monatsabrechnung
+            $this->tabs->touch('monat', 'R' . $inv['id'], $tabLabel, $this->generateUrl('modern_invoice_show', ['id' => $inv['id'], 'von' => 'monat']));
+        } else {
+            $this->tabs->touch('rechnungen', (string) $inv['id'], $tabLabel, $this->generateUrl('modern_invoice_show', ['id' => $inv['id']]));
+        }
 
         $cancelBlocker = $inv['status'] === Invoice::STATUS_CLOSED && in_array($inv['doc_type'], ['R', 'B'], true)
             ? ($this->cancel->blocker($inv, $this->em->find(ClientBilling::class, (int) $inv['clientid'])) ?? '') : null;
@@ -266,7 +277,7 @@ final class BillingInvoiceController extends AbstractController
 
         return $this->render('modern/billing/invoice.html.twig', [
             'payment' => $payment, 'paymentStatus' => \App\Billing\OpenItems::STATUS,
-            'openTabs' => $this->openTabs((string) $inv['id']),
+            'openTabs' => $inMonth ? [] : $this->openTabs((string) $inv['id']), 'inMonth' => $inMonth,
             'cancelBlocker' => $cancelBlocker,
             'dispatch' => $inv['source'] === Invoice::SOURCE_FLYRES && $inv['status'] === Invoice::STATUS_CLOSED && in_array($inv['doc_type'], InvoiceSender::TYPES, true)
                 ? $this->sender->recipient($inv) : null,

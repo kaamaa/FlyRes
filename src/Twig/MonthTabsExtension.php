@@ -45,18 +45,52 @@ final class MonthTabsExtension extends AbstractExtension
     {
         $cid   = $this->clientid();
         $month = $month !== null ? \DateTimeImmutable::createFromInterface($month)->modify('first day of this month')->setTime(0, 0) : $this->month();
-        $done  = $cid ? $this->overview->stepsFor($cid, $month)['done'] : [];
+        $done  = $cid ? $this->done($cid, $month) : [];
         $out   = [];
         foreach (self::STEPS as $n => $label) {
             $out[] = ['label' => $n . ' ' . $label, 'icon' => in_array($n, $done, true) ? 'check' : null, 'active' => $n === $step,
                 'href' => $n === 4 ? $this->urls->generate('modern_dispatch') : $this->urls->generate('modern_month', ['monat' => $month->format('Y-m'), 'schritt' => $n])];
         }
         foreach ($this->tabs->items('monat', $openKey) as $t) {
-            $out[] = $t + ['icon' => ['P' => 'pin', 'L' => 'chart'][$t['key'][0]] ?? 'plane', 'close' => ['area' => 'monat', 'key' => $t['key']]];
+            $out[] = $t + ['icon' => ['P' => 'pin', 'L' => 'chart', 'R' => 'file'][$t['key'][0]] ?? 'plane', 'close' => ['area' => 'monat', 'key' => $t['key']]];
         }
 
         return $out;
     }
+
+    /** Sekunden, die ein gemerkter Stand der Schritte gilt (Änderungen anderer Nutzer kommen spätestens dann an). */
+    public const STEPS_TTL = 120;
+
+    /**
+     * Erledigte Schritte des Monats – aus der Sitzung, solange der Stand frisch ist und seitdem nichts gespeichert wurde
+     * (jedes POST verwirft ihn, siehe MonthStepsInvalidator); sonst neu berechnet. Spart die doppelte Berechnung je Seite.
+     * @return list<int>
+     */
+    private function done(int $cid, \DateTimeImmutable $month): array
+    {
+        $session = $this->requests->getMainRequest()?->hasSession() ? $this->requests->getSession() : null;
+        $key     = 'monat.schritte.' . $cid . '.' . $month->format('Y-m');
+        $hit     = $session?->get($key);
+        if (is_array($hit) && $hit['at'] > microtime(true) - self::STEPS_TTL && $hit['at'] > (float) $session->get(self::INVALIDATED, 0)) {
+            return $hit['done'];
+        }
+        $done = $this->overview->stepsFor($cid, $month)['done'];
+        $this->rememberSteps($month, $done);
+
+        return $done;
+    }
+
+    /** Merkt den gerade berechneten Stand der Schritte (z. B. von der Monatsseite, die ihn ohnehin berechnet). */
+    public function rememberSteps(\DateTimeImmutable $month, array $done): void
+    {
+        $req = $this->requests->getMainRequest();
+        if ($req?->hasSession()) {
+            $req->getSession()->set('monat.schritte.' . $this->clientid() . '.' . $month->format('Y-m'), ['at' => microtime(true), 'done' => array_values($done)]);
+        }
+    }
+
+    /** Sitzungsschlüssel: Zeitpunkt der letzten Änderung (POST) – ältere gemerkte Schritte gelten nicht mehr. */
+    public const INVALIDATED = 'monat.schritte.verworfen';
 
     /** Merkt den gewählten Monat in der Sitzung. */
     public function remember(\DateTimeImmutable $month): void

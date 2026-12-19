@@ -265,9 +265,10 @@ final class MonthOverview
                     (SELECT COUNT(*) FROM fres_invoice_line l WHERE l.invoice_id = i.id AND l.flight_id IS NULL AND l.legacy_flight_no IS NULL AND l.gross <> 0) AS items
                FROM fres_invoice i
               WHERE i.clientid = ? AND i.source = 'altsystem' AND i.doc_type <> 'L'
+                AND i.invoice_date BETWEEN ? AND ?   -- nur Belege ab Monatsbeginn bis 12 Monate danach prüfen (Index, schnell)
                 AND EXISTS (SELECT 1 FROM fres_invoice_line l WHERE l.invoice_id = i.id AND l.service_date BETWEEN ? AND ?)
               ORDER BY i.name1, i.number",
-            [$cid, $month->format('Y-m-d'), self::lastDay($month)->format('Y-m-d')]);
+            [$cid, $month->format('Y-m-d'), $month->modify('+12 months')->format('Y-m-d'), $month->format('Y-m-d'), self::lastDay($month)->format('Y-m-d')]);
     }
 
     /** Abrechenbare Kunden bis Monatsende (geprüfte, offene Flüge und Shop-Verkäufe) – für „Rechnungen erstellen". */

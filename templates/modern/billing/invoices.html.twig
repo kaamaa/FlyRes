@@ -68,7 +68,7 @@
         <tbody>
         {% for r in rows %}
           <tr>
-            <td><a href="{{ path('modern_invoice_show', listQuery|merge({id: r.id})) }}"><b>{{ r.number }}</b></a>{% if r.mode == 'probe' %} <span class="iv-pill T" title="Probebetrieb – gilt nicht">Probe</span>{% endif %}</td>
+            <td><a href="{{ path('modern_invoice_show', listQuery|merge({id: r.id, von: 'liste'})) }}"><b>{{ r.number }}</b></a>{% if r.mode == 'probe' %} <span class="iv-pill T" title="Probebetrieb – gilt nicht">Probe</span>{% endif %}</td>
             <td><span class="iv-pill {{ r.doc_type }}">{{ types[r.doc_type] }}</span></td>
             <td>{{ r.invoice_date|date('d.m.Y') }}</td>
             <td>{{ r.name1 }}{% if r.name2 %} <span class="iv-mut">· {{ r.name2 }}</span>{% endif %}{% if r.city %} <span class="iv-mut">· {{ r.city }}</span>{% endif %}</td>

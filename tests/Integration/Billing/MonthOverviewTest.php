@@ -108,6 +108,18 @@ final class MonthOverviewTest extends DatabaseTestCase
         self::assertSame(['Anschrift fehlt'], $inv[$this->pilotB]['problems']);
         self::assertSame(['2', '1'], [(string) $inv[$this->pilotA]['flights'], (string) $inv[$this->pilotA]['items']]);
 
+        // Rechnung aus der Monatsabrechnung geöffnet: Menü bleibt bei Monatsabrechnung, Reiter neben den Schritten;
+        // aus der Rechnungsliste geöffnet: Menü Rechnungen
+        $invId = (int) $inv[$this->pilotA]['id'];
+        $this->client->request('GET', '/web/abrechnung/rechnungen/' . $invId . '?von=monat');
+        self::assertSelectorTextContains('.fr-tabrow', '1 Flugzeuge & Shop');
+        self::assertSelectorTextContains('.fr-tabrow .fr-tab.on', 'Entwurf');
+        self::assertSelectorTextContains('a.fr-nav.on', 'Monatsabrechnung');
+        $this->client->request('GET', '/web/abrechnung/rechnungen/' . $invId);
+        self::assertSelectorTextContains('.fr-tabrow', '1 Flugzeuge & Shop', 'ohne von= bleibt der zuletzt gewählte Zusammenhang');
+        $this->client->request('GET', '/web/abrechnung/rechnungen/' . $invId . '?von=liste');
+        self::assertSelectorTextNotContains('.fr-tabrow', '1 Flugzeuge & Shop');
+
         $this->client->request('GET', '/web/abrechnung/monat/platz/EDFE?monat=2026-11');
         $this->client->request('GET', '/web/abrechnung/monat?jahr=2026&mon=11');
         self::assertSelectorTextContains('.fr-pactions', 'Alle bereiten abschließen (1)');

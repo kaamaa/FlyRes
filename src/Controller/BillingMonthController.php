@@ -46,6 +46,7 @@ final class BillingMonthController extends AbstractController
         $invoices  = $this->overview->invoices($cid, $month);
         $legacy    = $invoices ? [] : $this->overview->legacyInvoices($cid, $month);
         $steps     = MonthOverview::steps($aircraft, $shop, $airfields, $invoices, (bool) $legacy);
+        $this->monthTabs->rememberSteps($month, $steps['done']);   // Reiter brauchen den Stand nicht noch einmal zu berechnen
         $s         = $this->em->find(ClientBilling::class, $cid);
         $step      = (int) $request->query->get('schritt') ?: ($steps['current'] ?: 3);
         if ($step === 4) {

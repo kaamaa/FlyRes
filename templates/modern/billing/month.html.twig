@@ -186,7 +186,7 @@
           <tbody>
           {% for i in legacy %}
             <tr>
-              <td><a href="{{ path('modern_invoice_show', {id: i.id}) }}">{{ i.name1 }}</a>{% if i.name2 %} <span class="mo-mut">{{ i.name2 }}</span>{% endif %}</td>
+              <td><a href="{{ path('modern_invoice_show', {id: i.id, von: 'monat'}) }}">{{ i.name1 }}</a>{% if i.name2 %} <span class="mo-mut">{{ i.name2 }}</span>{% endif %}</td>
               <td class="mo-mut">{{ i.flights }} {{ i.flights == 1 ? 'Flug' : 'Flüge' }}{% if i.items %} · {{ i.items }} weitere Posten{% endif %}</td>
               <td class="mo-num">{{ i.gross_total|number_format(2, ',', '.') }} €</td>
               <td class="mo-mut">{{ i.number }}{% if i.doc_type != 'R' %} ({{ {T: 'Storno', G: 'Gutschrift', B: 'Barverkauf'}[i.doc_type] ?? i.doc_type }}){% endif %}</td>
@@ -213,7 +213,7 @@
           <tbody>
           {% for i in invoices %}
             <tr>
-              <td><a href="{{ path('modern_invoice_show', {id: i.id}) }}">{{ i.name1 }}</a>{% if i.name2 %} <span class="mo-mut">{{ i.name2 }}</span>{% endif %}</td>
+              <td><a href="{{ path('modern_invoice_show', {id: i.id, von: 'monat'}) }}">{{ i.name1 }}</a>{% if i.name2 %} <span class="mo-mut">{{ i.name2 }}</span>{% endif %}</td>
               <td class="mo-mut">{{ i.flights }} {{ i.flights == 1 ? 'Flug' : 'Flüge' }}{% if i.items %} · {{ i.items }} Shop{% endif %}</td>
               <td class="mo-num">{{ i.gross_total|number_format(2, ',', '.') }} €</td>
               <td class="mo-mut">{{ i.send.channel == 'mail' ? 'Mail' : 'Post' }}</td>
